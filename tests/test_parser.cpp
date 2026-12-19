@@ -1,0 +1,490 @@
+/*
+ * Copyright (c) 2026 Heng Yuan
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+#include <algorithm>
+#include <clocale>
+#include <cmath>
+#include <cstdint>
+#include <cstdio>
+#include <cstring>
+#include <fstream>
+#include <limits>
+#include <memory>
+#include <sstream>
+#include <string>
+
+#include <cookjson.h>
+
+#include "unittest.h"
+
+using cookjson::Event;
+using cookjson::JsonError;
+using cookjson::JsonException;
+using cookjson::JsonParser;
+using cookjson::MemorySource;
+
+typedef cookmem::CachedMemContext<> MemCtx;
+
+// Gives out small chunks, each in new memory that is freed by the next
+// read ().  Address sanitizer then finds any use of an old chunk.
+class ChunkSource
+{
+public:
+    ChunkSource (const std::string& input, std::size_t chunkSize)
+    : m_input (input),
+      m_chunkSize (chunkSize),
+      m_pos (0)
+    {
+    }
+
+    bool
+    read (const char*& begin, const char*& end)
+    {
+        m_chunk.reset ();
+        const std::size_t size = (std::min) (m_chunkSize, m_input.size () - m_pos);
+        if (size == 0)
+        {
+            return false;
+        }
+        m_chunk.reset (new char[size]);
+        std::memcpy (m_chunk.get (), m_input.data () + m_pos, size);
+        m_pos += size;
+        begin = m_chunk.get ();
+        end = begin + size;
+        return true;
+    }
+
+private:
+    const std::string&      m_input;
+    std::size_t             m_chunkSize;
+    std::size_t             m_pos;
+    std::unique_ptr<char[]> m_chunk;
+};
+
+// Describe every event, or the error that ended the parsing.
+template<class Source>
+static std::string
+describe (Source& source, bool comments)
+{
+    std::ostringstream out;
+    MemCtx memCtx;
+    JsonParser<Source, MemCtx> parser (memCtx, source);
+    parser.setAllowComments (comments);
+    try
+    {
+        while (parser.hasNext ())
+        {
+            const Event event = parser.next ();
+            out << getEventName (event) << '@' << parser.getLocation ().line
+                << ':' << parser.getLocation ().column << ':' << parser.getLocation ().offset;
+            if (event == Event::KEY_NAME || event == Event::VALUE_STRING || event == Event::VALUE_NUMBER)
+            {
+                std::string str;
+                parser.getString (str);
+                out << '=' << str;
+            }
+            out << '\n';
+        }
+        parser.finish ();
+    }
+    catch (const JsonException& ex)
+    {
+        ASSERT_TRUE (!parser.hasNext ());
+        out << "error " << ex.what () << '\n';
+    }
+    return out.str ();
+}
+
+// Parse the input whole and in small chunks.  The results must be the same.
+static std::string
+parse (const std::string& json, bool comments = false)
+{
+    MemorySource source (json.data (), json.size ());
+    const std::string expected = describe (source, comments);
+    for (std::size_t size = 1; size <= 9; ++size)
+    {
+        ChunkSource chunks (json, size);
+        ASSERT_EQ (describe (chunks, comments), expected);
+    }
+    return expected;
+}
+
+static bool
+isValid (const std::string& json, bool comments = false)
+{
+    return parse (json, comments).find ("error ") == std::string::npos;
+}
+
+// Parse a JSON value that is a string.
+static std::string
+parseString (const std::string& json)
+{
+    const std::string result = parse (json);
+    const std::string prefix = "VALUE_STRING@1:1:0=";
+    ASSERT_EQ (result.compare (0, prefix.size (), prefix), 0);
+    return result.substr (prefix.size (), result.size () - prefix.size () - 1);
+}
+
+// Run a function on a parser that is at a number.
+template<class Function>
+static void
+withNumber (const char* json, Function function)
+{
+    MemCtx memCtx;
+    MemorySource source (json);
+    JsonParser<MemorySource, MemCtx> parser (memCtx, source);
+    ASSERT_TRUE (parser.next () == Event::VALUE_NUMBER);
+    function (parser);
+}
+
+typedef JsonParser<MemorySource, MemCtx> Parser;
+
+template<class Int>
+static Int
+toInt (const char* json)
+{
+    Int value = 0;
+    withNumber (json, [&] (Parser& parser) { value = parser.template getInt<Int> (); });
+    return value;
+}
+
+template<class Int>
+static bool
+isOutOfRange (const char* json)
+{
+    try
+    {
+        toInt<Int> (json);
+    }
+    catch (const JsonException& ex)
+    {
+        return ex.getError () == JsonError::RANGE;
+    }
+    return false;
+}
+
+static double
+toDouble (const char* json)
+{
+    double value = 0;
+    withNumber (json, [&] (Parser& parser) { value = parser.getDouble (); });
+    return value;
+}
+
+static void
+testEvents ()
+{
+    ASSERT_EQ (parse ("{\"a\": [1, true, false, null],\n \"b\": {}}"),
+               "START_OBJECT@1:1:0\n"
+               "KEY_NAME@1:2:1=a\n"
+               "START_ARRAY@1:7:6\n"
+               "VALUE_NUMBER@1:8:7=1\n"
+               "VALUE_TRUE@1:11:10\n"
+               "VALUE_FALSE@1:17:16\n"
+               "VALUE_NULL@1:24:23\n"
+               "END_ARRAY@1:28:27\n"
+               "KEY_NAME@2:2:31=b\n"
+               "START_OBJECT@2:7:36\n"
+               "END_OBJECT@2:8:37\n"
+               "END_OBJECT@2:9:38\n");
+    // Any value can be the root.
+    ASSERT_EQ (parse ("12"), "VALUE_NUMBER@1:1:0=12\n");
+    ASSERT_EQ (parse (" null "), "VALUE_NULL@1:2:1\n");
+    // A byte order mark is skipped.
+    ASSERT_EQ (parse ("\xef\xbb\xbf[]"), "START_ARRAY@1:1:3\nEND_ARRAY@1:2:4\n");
+}
+
+static void
+testStrings ()
+{
+    ASSERT_EQ (parseString ("\"\""), "");
+    ASSERT_EQ (parseString ("\"abc\""), "abc");
+    ASSERT_EQ (parseString ("\"\\\"\\\\\\/\\b\\f\\n\\r\\tx\""), "\"\\/\b\f\n\r\tx");
+    ASSERT_EQ (parseString ("\"a\\u0041\\u00e9\\u4E2d!\""), "aA\xc3\xa9\xe4\xb8\xad!");
+    ASSERT_EQ (parseString ("\"\\ud83d\\ude00\""), "\xf0\x9f\x98\x80");
+    ASSERT_EQ (parseString ("\"\xf0\x9f\x98\x80\""), "\xf0\x9f\x98\x80");
+    ASSERT_EQ (parseString ("\"a\\u0000b\""), std::string ("a\0b", 3));
+
+    const char* invalid[] =
+    {
+        "\"", "\"a", "\"\\", "\"\\x\"", "\"\\u12\"", "\"\\u12g4\"", "\"\n\"",
+        "\"\\ud83d\"", "\"\\ud83dx\"", "\"\\ud83d\\n\"", "\"\\ud83d\\u0041\"", "\"\\ude00\""
+    };
+    for (const char* json : invalid)
+    {
+        ASSERT_TRUE (!isValid (json));
+    }
+}
+
+static void
+testErrors ()
+{
+    const char* invalid[] =
+    {
+        "", " ", "[", "{", "]", "}", "[1", "[1,", "[1,]", "[,1]", "[1 2]", "[1}",
+        "{\"a\"", "{\"a\":", "{\"a\":1", "{\"a\":1,}", "{\"a\":]", "{\"a\" 1}",
+        "{\"a\",1}", "{1:2}", "{\"a\":1]", "{]", "[}", "tru", "trux", "nul", "[truefalse]",
+        "-", "-a", "01", "[01]", "1.", "1.x", ".5", "+1", "1e", "1e+", "1ex",
+        "[] []", "1 2", "// c\n1", "\xef\xbb[]"
+    };
+    for (const char* json : invalid)
+    {
+        ASSERT_TRUE (!isValid (json));
+    }
+    ASSERT_TRUE (!isValid (std::string ("[\0]", 3)));
+
+    ASSERT_EQ (parse ("[1,\n x]"),
+               "START_ARRAY@1:1:0\n"
+               "VALUE_NUMBER@1:2:1=1\n"
+               "error line 2, column 2, offset 5: unexpected character 'x'\n");
+    ASSERT_EQ (parse ("[1"),
+               "START_ARRAY@1:1:0\n"
+               "VALUE_NUMBER@1:2:1=1\n"
+               "error line 1, column 3, offset 2: unexpected end of input\n");
+}
+
+static void
+testComments ()
+{
+    ASSERT_EQ (parse ("/* a\n **/[// b\n1/**/]// c", true),
+               "START_ARRAY@2:5:9\n"
+               "VALUE_NUMBER@3:1:15=1\n"
+               "END_ARRAY@3:6:20\n");
+    ASSERT_TRUE (!isValid ("[/]", true));
+    ASSERT_TRUE (!isValid ("[/* ]", true));
+    ASSERT_TRUE (!isValid ("[/*/]", true));
+    ASSERT_TRUE (!isValid ("[// ]", true));
+}
+
+static void
+testIntegers ()
+{
+    ASSERT_EQ (toInt<std::int64_t> ("0"), 0);
+    ASSERT_EQ (toInt<std::int64_t> ("-0"), 0);
+    ASSERT_EQ (toInt<std::int8_t> ("127"), 127);
+    ASSERT_EQ (toInt<std::int8_t> ("-128"), -128);
+    ASSERT_TRUE (isOutOfRange<std::int8_t> ("128"));
+    ASSERT_TRUE (isOutOfRange<std::int8_t> ("-129"));
+    ASSERT_EQ (toInt<std::int32_t> ("-2147483648"), (std::numeric_limits<std::int32_t>::min) ());
+    ASSERT_TRUE (isOutOfRange<std::int32_t> ("2147483648"));
+    ASSERT_EQ (toInt<std::int64_t> ("9223372036854775807"), (std::numeric_limits<std::int64_t>::max) ());
+    ASSERT_EQ (toInt<std::int64_t> ("-9223372036854775808"), (std::numeric_limits<std::int64_t>::min) ());
+    ASSERT_TRUE (isOutOfRange<std::int64_t> ("9223372036854775808"));
+    ASSERT_TRUE (isOutOfRange<std::int64_t> ("-9223372036854775809"));
+    ASSERT_EQ (toInt<std::uint64_t> ("18446744073709551615"), (std::numeric_limits<std::uint64_t>::max) ());
+    ASSERT_TRUE (isOutOfRange<std::uint64_t> ("18446744073709551616"));
+    ASSERT_TRUE (isOutOfRange<std::uint64_t> ("99999999999999999999999"));
+    ASSERT_EQ (toInt<std::uint32_t> ("-0"), 0u);
+    ASSERT_TRUE (isOutOfRange<std::uint32_t> ("-1"));
+    ASSERT_TRUE (isOutOfRange<std::int64_t> ("1.0"));
+    ASSERT_TRUE (isOutOfRange<std::int64_t> ("1e2"));
+}
+
+static void
+testDoubles ()
+{
+    ASSERT_EQ (toDouble ("0"), 0.0);
+    ASSERT_TRUE (std::signbit (toDouble ("-0")));
+    ASSERT_EQ (toDouble ("0.1"), 0.1);
+    ASSERT_EQ (toDouble ("-123.456"), -123.456);
+    ASSERT_EQ (toDouble ("999999999999999"), 999999999999999.0);
+    ASSERT_EQ (toDouble ("3.141592653589793238"), 3.141592653589793238);
+    ASSERT_EQ (toDouble ("1.5E+3"), 1500.0);
+    ASSERT_EQ (toDouble ("2.2250738585072014e-308"), 2.2250738585072014e-308);
+    ASSERT_EQ (toDouble ("5e-324"), 5e-324);
+    ASSERT_TRUE (std::isinf (toDouble ("1e999")));
+
+    // The result does not depend on the locale.
+    const char* locales[] = { "de_DE.UTF-8", "fr_FR.UTF-8", "German" };
+    for (const char* name : locales)
+    {
+        if (std::setlocale (LC_NUMERIC, name) != nullptr)
+        {
+            ASSERT_EQ (toDouble ("1234.5678901234567890"), 1234.5678901234567890);
+            std::setlocale (LC_NUMERIC, "C");
+        }
+    }
+}
+
+static void
+testState ()
+{
+    MemCtx memCtx;
+    MemorySource source ("[1]");
+    Parser parser (memCtx, source);
+
+    auto fails = [&] (void (*function) (Parser&))
+    {
+        try
+        {
+            function (parser);
+        }
+        catch (const JsonException& ex)
+        {
+            return ex.getError () == JsonError::STATE;
+        }
+        return false;
+    };
+
+    ASSERT_TRUE (fails ([] (Parser& p) { p.getString (); }));
+    ASSERT_EQ (parser.getDepth (), 0u);
+    parser.next ();
+    ASSERT_EQ (parser.getDepth (), 1u);
+    ASSERT_TRUE (fails ([] (Parser& p) { p.getInt (); }));
+    ASSERT_TRUE (fails ([] (Parser& p) { p.getDouble (); }));
+    ASSERT_TRUE (fails ([] (Parser& p) { p.isIntegralNumber (); }));
+    ASSERT_TRUE (fails ([] (Parser& p) { p.finish (); }));
+    parser.next ();
+    ASSERT_TRUE (parser.isIntegralNumber ());
+    parser.next ();
+    ASSERT_TRUE (!parser.hasNext ());
+    ASSERT_TRUE (fails ([] (Parser& p) { p.next (); }));
+    parser.finish ();
+}
+
+static void
+testMemory ()
+{
+    // Strings without escapes refer to the input, and nothing is allocated
+    // for them.
+    const char* json = "\"abc\"";
+    MemCtx memCtx;
+    {
+        MemorySource source (json);
+        Parser parser (memCtx, source);
+        parser.next ();
+        ASSERT_TRUE (parser.getString ().data () == json + 1);
+        ASSERT_EQ (memCtx.forEachAllocation ([] (const void*, std::size_t) {}), 0u);
+
+        cookjson::String<MemCtx> str ((cookjson::StringAllocator<MemCtx> (memCtx)));
+        parser.getString (str);
+        ASSERT_TRUE (str == "abc");
+    }
+
+    // Long tokens and deep nesting use the context, and free everything.
+    {
+        const std::string text = std::string (3000, '[') + "\"\\n" + std::string (100000, 'x') + "\"" + std::string (3000, ']');
+        MemorySource source (text.data (), text.size ());
+        Parser parser (memCtx, source);
+        while (parser.hasNext ())
+        {
+            if (parser.next () == Event::VALUE_STRING)
+            {
+                ASSERT_EQ (parser.getDepth (), 3000u);
+                ASSERT_EQ (parser.getString ().size (), 100001u);
+                ASSERT_TRUE (memCtx.forEachAllocation ([] (const void*, std::size_t) {}) > 0);
+            }
+        }
+    }
+    ASSERT_EQ (memCtx.forEachAllocation ([] (const void*, std::size_t) {}), 0u);
+
+    // The parser works in a fixed amount of memory, and reports when it is
+    // too small.
+    {
+        typedef cookmem::MemContext<cookmem::FixedArena, cookmem::NoActionMemLogger> FixedContext;
+        static char memory[32768];
+        cookmem::FixedArena arena (memory, sizeof (memory));
+        cookmem::NoActionMemLogger logger;
+        FixedContext fixedCtx (arena, logger);
+
+        MemorySource source ("[\"a\\tb\"]");
+        JsonParser<MemorySource, FixedContext> parser (fixedCtx, source);
+        parser.next ();
+        parser.next ();
+        ASSERT_TRUE (parser.getString () == "a\tb");
+
+        const std::string text = "\"\\n" + std::string (100000, 'x') + "\"";
+        MemorySource largeSource (text.data (), text.size ());
+        JsonParser<MemorySource, FixedContext> largeParser (fixedCtx, largeSource);
+        bool failed = false;
+        try
+        {
+            largeParser.next ();
+        }
+        catch (const std::bad_alloc&)
+        {
+            failed = true;
+        }
+        ASSERT_TRUE (failed);
+        ASSERT_TRUE (!largeParser.hasNext ());
+    }
+}
+
+// Parse the files shared with the Java tests.
+static void
+testFiles (const std::string& dir)
+{
+    const char* names[] =
+    {
+        "binary", "binary2", "comment", "comment2", "complex1", "complex1_pretty", "data3", "double",
+        "empty", "emptystring", "large", "long", "nested1", "nested2", "number", "number2", "number3",
+        "number4", "string", "string2", "string3", "string4", "types"
+    };
+    for (const char* name : names)
+    {
+        const std::string path = dir + "/" + name + ".json";
+        std::ifstream stream (path.c_str (), std::ios::binary);
+        std::ostringstream content;
+        content << stream.rdbuf ();
+        const std::string json = content.str ();
+        ASSERT_TRUE (!json.empty ());
+
+        MemorySource source (json.data (), json.size ());
+        const std::string expected = describe (source, true);
+        if (expected.find ("\nerror ") != std::string::npos)
+        {
+            std::cerr << path << ": " << expected.substr (expected.find ("\nerror ")) << std::endl;
+            std::exit (1);
+        }
+
+        MemCtx memCtx;
+        stream.clear ();
+        stream.seekg (0);
+        cookjson::StreamSource<MemCtx> streamSource (memCtx, stream, 1000);
+        ASSERT_EQ (describe (streamSource, true), expected);
+
+        std::FILE* file = std::fopen (path.c_str (), "rb");
+        ASSERT_TRUE (file != nullptr);
+        cookjson::FileSource<MemCtx> fileSource (memCtx, file);
+        ASSERT_EQ (describe (fileSource, true), expected);
+        std::fclose (file);
+    }
+
+    MemCtx memCtx;
+    std::ifstream missing ((dir + "/missing").c_str ());
+    cookjson::StreamSource<MemCtx> missingSource (memCtx, missing);
+    ASSERT_EQ (describe (missingSource, false), "error cannot read the input stream\n");
+}
+
+int
+main (int argc, const char* argv[])
+{
+    if (argc != 2)
+    {
+        std::cerr << "Usage: " << argv[0] << " [test data directory]" << std::endl;
+        return 1;
+    }
+    testEvents ();
+    testStrings ();
+    testErrors ();
+    testComments ();
+    testIntegers ();
+    testDoubles ();
+    testState ();
+    testMemory ();
+    testFiles (argv[1]);
+    std::cout << "All tests passed." << std::endl;
+    return 0;
+}

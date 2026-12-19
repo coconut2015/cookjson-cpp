@@ -1,0 +1,122 @@
+/*
+ * Copyright (c) 2026 Heng Yuan
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+#ifndef COOKJSON_EXCEPTION_H
+#define COOKJSON_EXCEPTION_H
+
+#include <cstdint>
+#include <cstdio>
+#include <exception>
+
+namespace cookjson
+{
+
+/**
+ * A position in the JSON input.
+ */
+struct Location
+{
+    std::uint64_t   line;       ///< line number, starting from 1
+    std::uint64_t   column;     ///< column number in bytes, starting from 1
+    std::uint64_t   offset;     ///< offset in bytes, starting from 0
+};
+
+/**
+ * The type of an error reported by JsonException.
+ */
+enum class JsonError
+{
+    SYNTAX,         ///< the input is not valid JSON
+    UNEXPECTED_EOF, ///< the input ended inside of a JSON value
+    STATE,          ///< a function was called at the wrong parser event
+    RANGE,          ///< the number does not fit in the requested type
+    IO              ///< the input could not be read
+};
+
+/**
+ * The exception thrown by this library.  It does not allocate memory.
+ *
+ * Allocation failures are reported with std::bad_alloc instead.
+ */
+class JsonException : public std::exception
+{
+public:
+    /**
+     * Constructor.
+     *
+     * @param   error
+     *          the type of the error.
+     * @param   msg
+     *          the error message.
+     * @param   location
+     *          where the error is.
+     */
+    JsonException (JsonError error, const char* msg, const Location& location)
+    : m_error (error),
+      m_location (location)
+    {
+        std::snprintf (m_msg, sizeof (m_msg), "line %llu, column %llu, offset %llu: %s",
+                       static_cast<unsigned long long> (location.line),
+                       static_cast<unsigned long long> (location.column),
+                       static_cast<unsigned long long> (location.offset),
+                       msg);
+    }
+
+    /**
+     * Constructor for errors that are not related to an input position.
+     *
+     * @param   error
+     *          the type of the error.
+     * @param   msg
+     *          the error message.
+     */
+    JsonException (JsonError error, const char* msg)
+    : m_error (error),
+      m_location ()
+    {
+        std::snprintf (m_msg, sizeof (m_msg), "%s", msg);
+    }
+
+    /**
+     * Get the error type.
+     *
+     * @return  the error type.
+     */
+    JsonError getError () const { return m_error; }
+
+    /**
+     * Get the error location.
+     *
+     * @return  the error location.  The line number is 0 if the error is not
+     *          related to an input position.
+     */
+    const Location& getLocation () const { return m_location; }
+
+    /**
+     * Get the error message, which includes the location.
+     *
+     * @return  the error message.
+     */
+    const char* what () const noexcept override { return m_msg; }
+
+private:
+    JsonError   m_error;
+    Location    m_location;
+    char        m_msg[192];
+};
+
+}   // namespace cookjson
+
+#endif  // COOKJSON_EXCEPTION_H

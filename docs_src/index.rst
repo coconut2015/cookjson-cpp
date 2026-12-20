@@ -58,11 +58,11 @@ What it does not do
 
 cookjson-cpp does not write JSON.
 
-Status
-------
+Version
+-------
 
-The documentation is for version |version|, which is in development. There is
-no release yet.
+This is the documentation of the ``master`` branch. The latest version is |version|, see the
+`releases <https://github.com/coconut2015/cookjson-cpp/releases>`__.
 
 cookjson-cpp is licensed under the `Apache License 2.0
 <https://www.apache.org/licenses/LICENSE-2.0>`__.

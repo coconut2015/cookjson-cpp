@@ -14,15 +14,14 @@ Requirements
 With CMake
 ----------
 
-CMake can download cookjson-cpp. There is no release yet, so this takes the
-``master`` branch. Use a commit instead to always get the same version:
+CMake can download cookjson-cpp:
 
 .. code-block:: cmake
 
    include (FetchContent)
    FetchContent_Declare (cookjson-cpp
        GIT_REPOSITORY https://github.com/coconut2015/cookjson-cpp.git
-       GIT_TAG        master)
+       GIT_TAG        v1.0.0)
    FetchContent_MakeAvailable (cookjson-cpp)
 
    target_link_libraries (your_program PRIVATE cookjson::cookjson)
@@ -36,6 +35,20 @@ If you have a copy of the repository in your project, use this instead:
 
 The target adds the include directory and asks for C++11. The tests are not built
 as part of another project.
+
+You can also install it, to share it between projects:
+
+.. code-block:: bash
+
+   cmake -S cookjson-cpp -B build -DCOOKJSON_BUILD_TESTS=OFF
+   cmake --install build --prefix /usr/local
+
+A project then finds it with:
+
+.. code-block:: cmake
+
+   find_package (cookjson 1.0 REQUIRED)
+   target_link_libraries (your_program PRIVATE cookjson::cookjson)
 
 Without CMake
 -------------
@@ -54,6 +67,15 @@ One header has everything, in the namespace ``cookjson``:
 .. code-block:: cpp
 
    #include <cookjson.h>
+
+``COOKJSON_VERSION`` is the version as one number, such as ``10000`` for 1.0.0:
+
+.. code-block:: cpp
+
+   #if COOKJSON_VERSION >= 10000
+
+Versions with the same first number are compatible: a program that works with 1.0 also works
+with later versions up to 2.0.
 
 Next steps
 ----------

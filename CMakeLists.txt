@@ -58,7 +58,14 @@ if (COOKJSON_BUILD_BENCHMARKS)
 	endif ()
 
 	foreach (name benchmark_rapidjson benchmark_rapidjson_simd)
-		add_executable (${name} benchmarks/benchmark.cpp)
+		add_executable (${name}
+			benchmarks/count_memory.cpp
+			benchmarks/find_tokens.cpp
+			benchmarks/get_values.cpp
+			benchmarks/inputs.cpp
+			benchmarks/main.cpp
+			benchmarks/measure.cpp
+			benchmarks/read_files.cpp)
 		target_link_libraries (${name} PRIVATE cookjson::cookjson)
 		target_include_directories (${name} SYSTEM PRIVATE "${COOKJSON_RAPIDJSON_INCLUDE}")
 	endforeach ()

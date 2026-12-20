@@ -13,6 +13,21 @@ This needs CMake 3.18, and downloads RapidJSON.  To use a copy that you have, ad
 `-DRAPIDJSON_INCLUDE_DIR=<path>/include`.  JSON files can be given as arguments, and
 `-t <milliseconds>` changes the time of each sample.
 
+## Files
+
+Each benchmark is in a file that starts with its description, and has the code for both
+libraries.  The files repeat some code, so that each can be read on its own.
+
+| File | Benchmark |
+| --- | --- |
+| [find_tokens.cpp](find_tokens.cpp) | Check the syntax and count the tokens |
+| [get_values.cpp](get_values.cpp) | Get every string and number |
+| [read_files.cpp](read_files.cpp) | Get them from a `FILE` or `std::istream` |
+| [count_memory.cpp](count_memory.cpp) | Count the memory allocations |
+
+`benchmark.h`, `inputs.cpp`, `measure.cpp` and `main.cpp` have the documents and the
+measuring, and do not use either library.
+
 ## What is compared
 
 * **Find the tokens** checks the syntax and counts the tokens.  Numbers are not

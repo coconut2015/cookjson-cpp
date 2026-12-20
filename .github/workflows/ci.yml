@@ -1,0 +1,134 @@
+# Builds and tests cookjson-cpp with GCC and Clang on Linux, Apple Clang on macOS, and MSVC on
+# Windows, as C++11 and C++20 (C++14 is the oldest for MSVC). Also runs the tests with sanitizers.
+#
+# The test data is in the cookjson repository, at a pinned commit. To move to a newer one, change
+# COOKJSON_COMMIT.
+#
+# Setup: add the repository upload token from codecov.io as the CODECOV_TOKEN secret (Settings >
+# Secrets and variables > Actions).
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  COOKJSON_COMMIT: 3dc4cfeda40301c6e7a7679271ccd2fa57d61e03
+
+jobs:
+  build:
+    name: Build and test (${{ matrix.name }}, C++${{ matrix.std }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: GCC, os: ubuntu-latest, cxx: g++, std: 11, flags: -Wall -Wextra -Werror }
+          - { name: GCC, os: ubuntu-latest, cxx: g++, std: 20, flags: -Wall -Wextra -Werror }
+          - { name: Clang, os: ubuntu-latest, cxx: clang++, std: 11, flags: -Wall -Wextra -Werror }
+          - { name: Clang, os: ubuntu-latest, cxx: clang++, std: 20, flags: -Wall -Wextra -Werror }
+          - { name: Apple Clang, os: macos-latest, cxx: clang++, std: 11, flags: -Wall -Wextra -Werror }
+          # with "-", since the shell changes "/EHsc" to a path
+          - { name: MSVC, os: windows-latest, cxx: cl, std: 14, flags: -EHsc -W3 }
+          - { name: MSVC, os: windows-latest, cxx: cl, std: 20, flags: -EHsc -W3 }
+          - name: Clang with sanitizers
+            os: ubuntu-latest
+            cxx: clang++
+            std: 11
+            flags: -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+
+      - name: Check out the test data
+        uses: actions/checkout@v7
+        with:
+          repository: coconut2015/cookjson
+          ref: ${{ env.COOKJSON_COMMIT }}
+          path: cookjson
+          sparse-checkout: tests/data
+
+      # CMake finds MSVC by itself with the Visual Studio generator
+      - name: Configure
+        env:
+          CXX: ${{ matrix.cxx != 'cl' && matrix.cxx || '' }}
+        run: >
+          cmake -S . -B build
+          -DCMAKE_BUILD_TYPE=Release
+          -DCMAKE_CXX_STANDARD=${{ matrix.std }}
+          "-DCMAKE_CXX_FLAGS=${{ matrix.flags }}"
+          "-DCOOKJSON_TEST_DATA=$PWD/cookjson/tests/data"
+
+      - name: Build
+        run: cmake --build build --config Release
+
+      - name: Test
+        run: ctest --test-dir build -C Release --output-on-failure
+
+  coverage:
+    name: Coverage
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+
+      - name: Check out the test data
+        uses: actions/checkout@v7
+        with:
+          repository: coconut2015/cookjson
+          ref: ${{ env.COOKJSON_COMMIT }}
+          path: cookjson
+          sparse-checkout: tests/data
+
+      - name: Build and test
+        run: |
+          cmake -S . -B build -DCMAKE_CXX_COMPILER=g++ -DCMAKE_BUILD_TYPE=Debug \
+            -DCMAKE_CXX_FLAGS=--coverage "-DCOOKJSON_TEST_DATA=$PWD/cookjson/tests/data"
+          cmake --build build
+          ctest --test-dir build --output-on-failure
+
+      # GCC adds a branch for an exception to almost every call, and Codecov counts a line with a
+      # branch not taken as a miss. --merge-lines counts a line once, not once for each instance of
+      # its template.
+      - name: Coverage report
+        run: |
+          pipx install gcovr
+          gcovr --root . --filter 'include/' --exclude-throw-branches --merge-lines \
+            --xml coverage.xml --print-summary build
+
+      # TODO: turn this on when CODECOV_TOKEN is the token of cookjson-cpp, not of cookcc-cpp
+      - name: Upload coverage to Codecov
+        if: false
+        uses: codecov/codecov-action@v7
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          files: ./coverage.xml
+          disable_search: true
+          flags: unit
+          fail_ci_if_error: false
+
+  benchmarks:
+    name: Build the benchmarks
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+
+      # The speeds on a shared machine do not mean much, but the programs check that the parsers
+      # agree
+      - name: Build and run
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCOOKJSON_BUILD_TESTS=OFF \
+            -DCOOKJSON_BUILD_BENCHMARKS=ON
+          cmake --build build -j "$(nproc)"
+          build/benchmark_rapidjson -t 0.1
+          build/benchmark_rapidjson_simd -t 0.1

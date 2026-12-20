@@ -24,13 +24,14 @@ namespace cookjson
 {
 
 /**
- * A position in the JSON input.
+ * A position in the JSON input.  Columns and offsets count the characters of
+ * the source: bytes for UTF-8, and 16-bit code units for UTF-16.
  */
 struct Location
 {
     std::uint64_t   line;       ///< line number, starting from 1
-    std::uint64_t   column;     ///< column number in bytes, starting from 1
-    std::uint64_t   offset;     ///< offset in bytes, starting from 0
+    std::uint64_t   column;     ///< column number, starting from 1
+    std::uint64_t   offset;     ///< offset, starting from 0
 };
 
 /**

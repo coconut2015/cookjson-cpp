@@ -19,10 +19,9 @@
 #include <cstddef>
 #include <cstdio>
 #include <istream>
+#include <memory>
+#include <vector>
 
-#include <cookmem.h>
-
-#include "buffer.h"
 #include "exception.h"
 #include "string.h"
 
@@ -35,6 +34,12 @@
  * It sets begin and end to the next chunk and returns true, or returns false
  * at the end of the input.  A chunk only has to stay valid until the next
  * read () call, and can have any size.
+ *
+ * A source of UTF-16 has char16_t instead of char in read (), and declares it:
+ *
+ *     typedef char16_t char_type;
+ *
+ * The code units are in the byte order of the machine.
  */
 namespace cookjson
 {
@@ -44,17 +49,24 @@ const std::size_t DEFAULT_READ_SIZE = 8192;
 
 /**
  * Reads from memory owned by the caller.  The memory is not copied.
+ *
+ * @tparam  Char
+ *          char for UTF-8, or char16_t for UTF-16.
  */
-class MemorySource
+template<class Char>
+class BasicMemorySource
 {
 public:
+    /** The character type of the input. */
+    typedef Char    char_type;
+
     /**
      * Constructor.
      *
      * @param   input
-     *          the UTF-8 input, which must outlive this source.
+     *          the input, which must outlive this source.
      */
-    explicit MemorySource (const StringRef& input)
+    explicit BasicMemorySource (const BasicStringRef<Char>& input)
     : m_input (input),
       m_done (false)
     {
@@ -64,11 +76,11 @@ public:
      * Constructor.
      *
      * @param   data
-     *          the UTF-8 input, which must outlive this source.
+     *          the input, which must outlive this source.
      * @param   size
-     *          the number of bytes.
+     *          the number of characters.
      */
-    MemorySource (const char* data, std::size_t size)
+    BasicMemorySource (const Char* data, std::size_t size)
     : m_input (data, size),
       m_done (false)
     {
@@ -76,7 +88,7 @@ public:
 
     /** Get the next chunk. */
     bool
-    read (const char*& begin, const char*& end)
+    read (const Char*& begin, const Char*& end)
     {
         if (m_done)
         {
@@ -89,40 +101,51 @@ public:
     }
 
 private:
-    StringRef   m_input;
-    bool        m_done;
+    BasicStringRef<Char>    m_input;
+    bool                    m_done;
 };
 
+/** Reads UTF-8 from memory. */
+typedef BasicMemorySource<char>     MemorySource;
+/** Reads UTF-16 from memory. */
+typedef BasicMemorySource<char16_t> Utf16MemorySource;
+
 /**
- * Reads from a C FILE.  The caller opens and closes the file.
+ * Reads UTF-8 from a C FILE.  The caller opens and closes the file.
+ *
+ * @tparam  Allocator
+ *          the allocator for the read buffer.
  */
-template<class MemCtx = cookmem::CachedMemContext<> >
+template<class Allocator = std::allocator<char> >
 class FileSource
 {
 public:
     /**
      * Constructor.
      *
-     * @param   memCtx
-     *          the memory context for the read buffer.
      * @param   file
      *          the file, which should be opened in binary mode.
      * @param   bufferSize
      *          the size of the read buffer.  It must not be 0.
+     * @param   allocator
+     *          the allocator for the read buffer.
      */
-    FileSource (MemCtx& memCtx, std::FILE* file, std::size_t bufferSize = DEFAULT_READ_SIZE)
-    : m_buffer (memCtx),
-      m_file (file),
-      m_bufferSize (bufferSize)
+    explicit FileSource (std::FILE* file,
+                         std::size_t bufferSize = DEFAULT_READ_SIZE,
+                         const Allocator& allocator = Allocator ())
+    : m_buffer (bufferSize, '\0', allocator),
+      m_file (file)
     {
-        m_buffer.reserve (bufferSize);
     }
+
+    FileSource (const FileSource&) = delete;
+    FileSource& operator= (const FileSource&) = delete;
 
     /** Get the next chunk. */
     bool
     read (const char*& begin, const char*& end)
     {
-        const std::size_t size = std::fread (m_buffer.data (), 1, m_bufferSize, m_file);
+        const std::size_t size = std::fread (m_buffer.data (), 1, m_buffer.size (), m_file);
         if (size == 0 && std::ferror (m_file))
         {
             throw JsonException (JsonError::IO, "cannot read the input file");
@@ -133,41 +156,48 @@ public:
     }
 
 private:
-    Buffer<MemCtx>  m_buffer;
-    std::FILE*      m_file;
-    std::size_t     m_bufferSize;
+    typedef typename std::allocator_traits<Allocator>::template rebind_alloc<char>  CharAllocator;
+
+    std::vector<char, CharAllocator>    m_buffer;
+    std::FILE*                          m_file;
 };
 
 /**
- * Reads from a std::istream.
+ * Reads UTF-8 from a std::istream.
+ *
+ * @tparam  Allocator
+ *          the allocator for the read buffer.
  */
-template<class MemCtx = cookmem::CachedMemContext<> >
+template<class Allocator = std::allocator<char> >
 class StreamSource
 {
 public:
     /**
      * Constructor.
      *
-     * @param   memCtx
-     *          the memory context for the read buffer.
      * @param   stream
      *          the stream, which should be opened in binary mode.
      * @param   bufferSize
      *          the size of the read buffer.  It must not be 0.
+     * @param   allocator
+     *          the allocator for the read buffer.
      */
-    StreamSource (MemCtx& memCtx, std::istream& stream, std::size_t bufferSize = DEFAULT_READ_SIZE)
-    : m_buffer (memCtx),
-      m_stream (stream),
-      m_bufferSize (bufferSize)
+    explicit StreamSource (std::istream& stream,
+                           std::size_t bufferSize = DEFAULT_READ_SIZE,
+                           const Allocator& allocator = Allocator ())
+    : m_buffer (bufferSize, '\0', allocator),
+      m_stream (stream)
     {
-        m_buffer.reserve (bufferSize);
     }
+
+    StreamSource (const StreamSource&) = delete;
+    StreamSource& operator= (const StreamSource&) = delete;
 
     /** Get the next chunk. */
     bool
     read (const char*& begin, const char*& end)
     {
-        m_stream.read (m_buffer.data (), static_cast<std::streamsize> (m_bufferSize));
+        m_stream.read (m_buffer.data (), static_cast<std::streamsize> (m_buffer.size ()));
         const std::size_t size = static_cast<std::size_t> (m_stream.gcount ());
         // A stream that could not be opened has failbit without eofbit.
         if (size == 0 && !m_stream.eof ())
@@ -180,9 +210,10 @@ public:
     }
 
 private:
-    Buffer<MemCtx>  m_buffer;
-    std::istream&   m_stream;
-    std::size_t     m_bufferSize;
+    typedef typename std::allocator_traits<Allocator>::template rebind_alloc<char>  CharAllocator;
+
+    std::vector<char, CharAllocator>    m_buffer;
+    std::istream&                       m_stream;
 };
 
 }   // namespace cookjson

@@ -27,35 +27,23 @@
 #define COOKJSON_HAS_STRING_VIEW 0
 #endif
 
-#include <cookmem.h>
-
 namespace cookjson
 {
 
 /**
- * A string that allocates from a cookmem memory context.
- *
- * Construct it with an allocator for the context:
- *
- *     cookjson::String<MemCtx> str (cookjson::StringAllocator<MemCtx> (memCtx));
- */
-template<class MemCtx>
-using StringAllocator = cookmem::Allocator<char, cookmem::MemContextProvider<MemCtx> >;
-
-/** See StringAllocator. */
-template<class MemCtx>
-using String = std::basic_string<char, std::char_traits<char>, StringAllocator<MemCtx> >;
-
-/**
  * A reference to characters owned by something else.  It does not allocate
  * memory, and the characters are not NUL terminated.
+ *
+ * @tparam  Char
+ *          the character type.
  */
-class StringRef
+template<class Char>
+class BasicStringRef
 {
 public:
     /** Constructor for an empty string. */
-    StringRef ()
-    : m_data (""),
+    BasicStringRef ()
+    : m_data (emptyString ()),
       m_size (0)
     {
     }
@@ -68,7 +56,7 @@ public:
      * @param   size
      *          the number of characters.
      */
-    StringRef (const char* data, std::size_t size)
+    BasicStringRef (const Char* data, std::size_t size)
     : m_data (data),
       m_size (size)
     {
@@ -80,46 +68,58 @@ public:
      * @param   str
      *          a NUL terminated string.
      */
-    StringRef (const char* str)
+    BasicStringRef (const Char* str)
     : m_data (str),
-      m_size (std::strlen (str))
+      m_size (std::char_traits<Char>::length (str))
     {
     }
 
     /** @return  the characters, which are not NUL terminated. */
-    const char* data () const { return m_data; }
+    const Char* data () const { return m_data; }
     /** @return  the number of characters. */
     std::size_t size () const { return m_size; }
     /** @return  whether the string is empty. */
     bool empty () const { return m_size == 0; }
     /** @return  the start of the characters. */
-    const char* begin () const { return m_data; }
+    const Char* begin () const { return m_data; }
     /** @return  the end of the characters. */
-    const char* end () const { return m_data + m_size; }
+    const Char* end () const { return m_data + m_size; }
 
 #if COOKJSON_HAS_STRING_VIEW
-    /** Convert to std::string_view. */
-    operator std::string_view () const { return std::string_view (m_data, m_size); }
+    /** Convert to a standard string view. */
+    operator std::basic_string_view<Char> () const { return std::basic_string_view<Char> (m_data, m_size); }
 #endif
 
     /** Compare the characters of two strings. */
     friend bool
-    operator== (const StringRef& a, const StringRef& b)
+    operator== (const BasicStringRef& a, const BasicStringRef& b)
     {
-        return a.m_size == b.m_size && std::memcmp (a.m_data, b.m_data, a.m_size) == 0;
+        return a.m_size == b.m_size && std::memcmp (a.m_data, b.m_data, a.m_size * sizeof (Char)) == 0;
     }
 
     /** Compare the characters of two strings. */
     friend bool
-    operator!= (const StringRef& a, const StringRef& b)
+    operator!= (const BasicStringRef& a, const BasicStringRef& b)
     {
         return !(a == b);
     }
 
 private:
-    const char*     m_data;
+    static const Char*
+    emptyString ()
+    {
+        static const Char empty[1] = {};
+        return empty;
+    }
+
+    const Char*     m_data;
     std::size_t     m_size;
 };
+
+/** A reference to UTF-8 characters. */
+typedef BasicStringRef<char>        StringRef;
+/** A reference to UTF-16 code units. */
+typedef BasicStringRef<char16_t>    Utf16StringRef;
 
 }   // namespace cookjson
 

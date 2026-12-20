@@ -26,5 +26,6 @@
 #include "cookjson/source.h"
 #include "cookjson/string.h"
 #include "cookjson/value.h"
+#include "cookjson/version.h"
 
 #endif  // COOKJSON_H

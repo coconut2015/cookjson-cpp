@@ -31,10 +31,9 @@ _docs = pathlib.Path(__file__).resolve().parent
 _root = _docs.parent
 sys.path.insert(0, str(_docs / '_ext'))
 
-# the version in CMakeLists.txt
-_cmake = _root / 'CMakeLists.txt'
-version = re.search(r'project \(CookJson VERSION ([0-9.]+)',
-                    _cmake.read_text(encoding='utf-8')).group(1)
+_header = (_root / 'include/cookjson/version.h').read_text(encoding='utf-8')
+version = '.'.join(re.search(r'#define COOKJSON_VERSION_%s ([0-9]+)' % part, _header).group(1)
+                   for part in ('MAJOR', 'MINOR', 'PATCH'))
 release = version
 
 extensions = ['breathe', 'sphinx.ext.extlinks', 'sphinx.ext.githubpages', 'ai_text']

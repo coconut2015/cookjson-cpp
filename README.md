@@ -56,13 +56,14 @@ Add the `include` directory to your include path, or use CMake:
 include (FetchContent)
 FetchContent_Declare (cookjson-cpp
     GIT_REPOSITORY https://github.com/coconut2015/cookjson-cpp.git
-    GIT_TAG        master)
+    GIT_TAG        v1.0.0)
 FetchContent_MakeAvailable (cookjson-cpp)
 
 target_link_libraries (your_program PRIVATE cookjson::cookjson)
 ```
 
-There is no release yet.  Use a commit instead of `master` to always get the same version.
+It can also be installed for `find_package (cookjson)`, see the
+[installation](https://coconut2015.github.io/cookjson-cpp/getting-started/installation.html) page.
 
 ## Documentation
 

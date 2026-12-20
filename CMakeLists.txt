@@ -1,6 +1,21 @@
 cmake_minimum_required (VERSION 3.14)
 
-project (CookJson VERSION 0.1.0 LANGUAGES CXX)
+# The version is in include/cookjson/version.h.  CMake runs again if it changes.
+set (COOKJSON_VERSION_HEADER "${CMAKE_CURRENT_SOURCE_DIR}/include/cookjson/version.h")
+file (READ "${COOKJSON_VERSION_HEADER}" COOKJSON_VERSION_TEXT)
+foreach (part MAJOR MINOR PATCH)
+	if (NOT COOKJSON_VERSION_TEXT MATCHES "#define COOKJSON_VERSION_${part} ([0-9]+)")
+		message (FATAL_ERROR "COOKJSON_VERSION_${part} is not in ${COOKJSON_VERSION_HEADER}")
+	endif ()
+	set (COOKJSON_VERSION_${part} "${CMAKE_MATCH_1}")
+endforeach ()
+set_property (DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${COOKJSON_VERSION_HEADER}")
+
+project (CookJson
+	VERSION ${COOKJSON_VERSION_MAJOR}.${COOKJSON_VERSION_MINOR}.${COOKJSON_VERSION_PATCH}
+	LANGUAGES CXX)
+
+include (GNUInstallDirs)
 
 if (CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
 	set (COOKJSON_IS_TOP_LEVEL ON)
@@ -12,6 +27,10 @@ option (COOKJSON_BUILD_TESTS
 	"Build the CookJson tests and examples."
 	${COOKJSON_IS_TOP_LEVEL})
 
+option (COOKJSON_INSTALL
+	"Install the headers, and the files for find_package (cookjson)."
+	${COOKJSON_IS_TOP_LEVEL})
+
 option (COOKJSON_BUILD_BENCHMARKS
 	"Build the benchmarks, which need RapidJSON and CMake 3.18."
 	OFF)
@@ -19,8 +38,35 @@ option (COOKJSON_BUILD_BENCHMARKS
 # CookJson is header-only.
 add_library (cookjson INTERFACE)
 add_library (cookjson::cookjson ALIAS cookjson)
-target_include_directories (cookjson INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/include")
+target_include_directories (cookjson INTERFACE
+	"$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>"
+	"$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>")
 target_compile_features (cookjson INTERFACE cxx_std_11)
+
+if (COOKJSON_INSTALL)
+	include (CMakePackageConfigHelpers)
+	set (COOKJSON_INSTALL_CMAKEDIR "${CMAKE_INSTALL_DATADIR}/cookjson/cmake")
+
+	install (DIRECTORY include/ DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}")
+	install (TARGETS cookjson EXPORT cookjsonTargets)
+	install (EXPORT cookjsonTargets
+		NAMESPACE cookjson::
+		DESTINATION "${COOKJSON_INSTALL_CMAKEDIR}")
+
+	configure_package_config_file (
+		cmake/cookjsonConfig.cmake.in
+		"${CMAKE_CURRENT_BINARY_DIR}/cookjsonConfig.cmake"
+		INSTALL_DESTINATION "${COOKJSON_INSTALL_CMAKEDIR}")
+	# Headers do not depend on the architecture.
+	write_basic_package_version_file (
+		"${CMAKE_CURRENT_BINARY_DIR}/cookjsonConfigVersion.cmake"
+		COMPATIBILITY SameMajorVersion
+		ARCH_INDEPENDENT)
+	install (FILES
+		"${CMAKE_CURRENT_BINARY_DIR}/cookjsonConfig.cmake"
+		"${CMAKE_CURRENT_BINARY_DIR}/cookjsonConfigVersion.cmake"
+		DESTINATION "${COOKJSON_INSTALL_CMAKEDIR}")
+endif ()
 
 # The test data is in the cookjson repository.
 set (COOKJSON_TEST_DATA "${CMAKE_CURRENT_SOURCE_DIR}/../cookjson/tests/data"
@@ -50,6 +96,19 @@ if (COOKJSON_BUILD_TESTS)
 	add_executable (example_dom examples/example_dom.cpp)
 	target_link_libraries (example_dom PRIVATE cookjson::cookjson)
 	add_test (NAME example_dom COMMAND example_dom)
+
+	# Install to the build directory, and use that from another project.
+	if (COOKJSON_INSTALL)
+		add_test (NAME install
+			COMMAND "${CMAKE_COMMAND}"
+				"-DBUILD_DIR=${CMAKE_CURRENT_BINARY_DIR}"
+				"-DVERSION=${PROJECT_VERSION}"
+				"-DCONFIG=$<CONFIG>"
+				"-DGENERATOR=${CMAKE_GENERATOR}"
+				"-DPLATFORM=${CMAKE_GENERATOR_PLATFORM}"
+				"-DCOMPILER=${CMAKE_CXX_COMPILER}"
+				-P "${CMAKE_CURRENT_SOURCE_DIR}/tests/install/test_install.cmake")
+	endif ()
 
 	# The examples of the documentation, with the output that it shows.
 	set (COOKJSON_DOCS_EXAMPLES dom errors events nested numbers source utf16)

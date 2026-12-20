@@ -383,6 +383,15 @@ testContainers ()
 
     // Long keys and keys that are not ASCII are cut in the message.
     JsonValue empty = JsonValue::createObject ();
+    try
+    {
+        empty["a\n\x7f~"];
+        ASSERT_TRUE (false);
+    }
+    catch (const JsonException& ex)
+    {
+        ASSERT_EQ (std::string (ex.what ()), "the object does not have the key \"a??~\"");
+    }
     ASSERT_TRUE (getError ([&] { empty[std::string (1000, '\xff')]; }) == JsonError::NOT_FOUND);
 }
 

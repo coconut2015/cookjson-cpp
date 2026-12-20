@@ -373,12 +373,18 @@ testStrings ()
     ASSERT_EQ (parseString ("\"a\\u0041\\u00e9\\u4E2d!\""), "aA\xc3\xa9\xe4\xb8\xad!");
     ASSERT_EQ (parseString ("\"\\ud83d\\ude00\""), "\xf0\x9f\x98\x80");
     ASSERT_EQ (parseString ("\"\xf0\x9f\x98\x80\""), "\xf0\x9f\x98\x80");
+    // next to the surrogates
+    ASSERT_EQ (parseString ("\"\\ud7ff\\ue000                \""), "\xed\x9f\xbf\xee\x80\x80                ");
+    ASSERT_EQ (parseString ("\"\\ud800\\udc00\\udbff\\udfff                \""),
+               "\xf0\x90\x80\x80\xf4\x8f\xbf\xbf                ");
     ASSERT_EQ (parseString ("\"a\\u0000b\""), std::string ("a\0b", 3));
 
     const char* invalid[] =
     {
         "\"", "\"a", "\"\\", "\"\\x\"", "\"\\u12\"", "\"\\u12g4\"", "\"\n\"",
-        "\"\\ud83d\"", "\"\\ud83dx\"", "\"\\ud83d\\n\"", "\"\\ud83d\\u0041\"", "\"\\ude00\""
+        "\"\\ud83d\"", "\"\\ud83dx\"", "\"\\ud83d\\n\"", "\"\\ud83d\\u0041\"", "\"\\ude00\"",
+        "\"\\ud83d\\ue000\"", "\"\\ud83d\\ue000                \"", "\"\\ud83d\\ud83d                \"",
+        "\"\\ud83d\\n                \"", "\"\\ude00                \"", "\"\\x                \""
     };
     for (const char* json : invalid)
     {
@@ -784,6 +790,49 @@ testMemory ()
     ASSERT_EQ (heap.count, 0u);
 }
 
+static void
+testLocation ()
+{
+    MemorySource source ("[1,\n  x]");
+    JsonParser<MemorySource> parser (source);
+    parser.next ();
+    parser.next ();
+    try
+    {
+        parser.next ();
+        ASSERT_TRUE (false);
+    }
+    catch (const JsonException& ex)
+    {
+        ASSERT_EQ (ex.getLocation ().line, 2u);
+        ASSERT_EQ (ex.getLocation ().column, 3u);
+        ASSERT_EQ (ex.getLocation ().offset, 6u);
+    }
+}
+
+// Reading from a file that is only open for writing fails.
+static void
+testReadError ()
+{
+    const char* path = "test_parser.tmp";
+    std::FILE* file = std::fopen (path, "wb");
+    ASSERT_TRUE (file != nullptr);
+    JsonError error = JsonError::SYNTAX;
+    try
+    {
+        cookjson::FileSource<> source (file);
+        JsonParser<cookjson::FileSource<> > parser (source);
+        parser.next ();
+    }
+    catch (const JsonException& ex)
+    {
+        error = ex.getError ();
+    }
+    std::fclose (file);
+    std::remove (path);
+    ASSERT_TRUE (error == JsonError::IO);
+}
+
 // Parse the files of the cookjson repository.
 static void
 testFiles (const std::string& dir)
@@ -854,6 +903,8 @@ main (int argc, const char* argv[])
     testUtf16 ();
     testState ();
     testMemory ();
+    testLocation ();
+    testReadError ();
     testFiles (argv[1]);
     std::cout << "All tests passed." << std::endl;
     return 0;

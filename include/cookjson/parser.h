@@ -794,41 +794,48 @@ private:
         }
         startEvent ();
 
+        // The most likely values are first.  MSVC is much slower with a switch.
         Event event;
-        switch (ch)
+        if (ch == '"')
         {
-            case '{':
-                pushLevel (true);
-                m_state = State::FIRST_KEY;
-                return Event::START_OBJECT;
-            case '[':
-                pushLevel (false);
-                m_state = State::FIRST_ELEMENT;
-                return Event::START_ARRAY;
-            case '"':
-                readString ();
-                event = Event::VALUE_STRING;
-                break;
-            case 't':
-                readLiteral ("rue");
-                event = Event::VALUE_TRUE;
-                break;
-            case 'f':
-                readLiteral ("alse");
-                event = Event::VALUE_FALSE;
-                break;
-            case 'n':
-                readLiteral ("ull");
-                event = Event::VALUE_NULL;
-                break;
-            default:
-                if (ch != '-' && !isDigit (ch))
-                {
-                    throwUnexpected (ch);
-                }
-                readNumber (ch);
-                event = Event::VALUE_NUMBER;
-                break;
+            readString ();
+            event = Event::VALUE_STRING;
+        }
+        else if (ch == '{')
+        {
+            pushLevel (true);
+            m_state = State::FIRST_KEY;
+            return Event::START_OBJECT;
+        }
+        else if (ch == '[')
+        {
+            pushLevel (false);
+            m_state = State::FIRST_ELEMENT;
+            return Event::START_ARRAY;
+        }
+        else if (isDigit (ch) || ch == '-')
+        {
+            readNumber (ch);
+            event = Event::VALUE_NUMBER;
+        }
+        else if (ch == 't')
+        {
+            readLiteral ("rue");
+            event = Event::VALUE_TRUE;
+        }
+        else if (ch == 'f')
+        {
+            readLiteral ("alse");
+            event = Event::VALUE_FALSE;
+        }
+        else if (ch == 'n')
+        {
+            readLiteral ("ull");
+            event = Event::VALUE_NULL;
+        }
+        else
+        {
+            throwUnexpected (ch);
         }
         endValue ();
         return event;

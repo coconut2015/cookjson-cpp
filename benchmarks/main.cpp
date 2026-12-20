@@ -17,9 +17,10 @@
 /*
  * Compares the speed of CookJson and RapidJSON.
  *
- *     benchmark_rapidjson [-t milliseconds] [file.json ...]
+ *     benchmark_rapidjson [-t milliseconds] [-b benchmark] [file.json ...]
  *
- * It uses generated documents and the given files.
+ * It uses generated documents and the given files.  -b runs only one benchmark,
+ * such as -b writeValues.
  */
 #include <cstdlib>
 #include <cstring>
@@ -27,6 +28,22 @@
 #include <iostream>
 
 #include "benchmark.h"
+
+struct Benchmark
+{
+    const char* name;
+    void (*run) (const std::vector<Input>&);
+};
+
+static const Benchmark BENCHMARKS[] =
+{
+    { "findTokens", findTokens },
+    { "getValues", getValues },
+    { "readFiles", readFiles },
+    { "buildDom", buildDom },
+    { "writeValues", writeValues },
+    { "countMemory", countMemory }
+};
 
 int
 main (int argc, const char* argv[])
@@ -43,11 +60,16 @@ main (int argc, const char* argv[])
 #endif
 
     std::vector<Input> inputs = makeInputs ();
+    std::string only;
     for (int i = 1; i < argc; ++i)
     {
         if (std::strcmp (argv[i], "-t") == 0 && i + 1 < argc)
         {
             sampleSeconds = std::atof (argv[++i]) / 1000;
+        }
+        else if (std::strcmp (argv[i], "-b") == 0 && i + 1 < argc)
+        {
+            only = argv[++i];
         }
         else
         {
@@ -59,14 +81,22 @@ main (int argc, const char* argv[])
         fail ("the time must be positive");
     }
 
-    std::cout << "\nSpeeds are in MB of input per second.  Higher is better.\n";
+    std::cout << "\nSpeeds are in MB of JSON per second.  Higher is better.\n";
     try
     {
-        findTokens (inputs);
-        getValues (inputs);
-        readFiles (inputs);
-        buildDom (inputs);
-        countMemory (inputs);
+        bool found = false;
+        for (const Benchmark& benchmark : BENCHMARKS)
+        {
+            if (only.empty () || only == benchmark.name)
+            {
+                benchmark.run (inputs);
+                found = true;
+            }
+        }
+        if (!found)
+        {
+            fail ("there is no benchmark " + only);
+        }
     }
     catch (const std::exception& ex)
     {

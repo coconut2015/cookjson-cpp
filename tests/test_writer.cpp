@@ -26,6 +26,7 @@
 #include <string>
 #include <type_traits>
 #include <utility>
+#include <vector>
 
 #include <cookjson.h>
 
@@ -242,6 +243,46 @@ testStrings ()
     ASSERT_TRUE (json == u"[\"\u00e9\\n\U0001f600\",\"" + std::u16string (5000, u'\u4e2d') + u"\",-1.5,true]");
 }
 
+// A string of each length up to more than what is copied at once, with a special
+// character at each position.
+template<class Output, class Char>
+static void
+testEscapePositions ()
+{
+    for (std::size_t size = 0; size <= 80; ++size)
+    {
+        for (std::size_t position = 0; position <= size; ++position)
+        {
+            // The characters have exactly this size, so that sanitizers find reads behind the end.
+            std::vector<Char> text (size);
+            std::basic_string<Char> expected (1, '"');
+            for (std::size_t i = 0; i < size; ++i)
+            {
+                // 0x7f, 0x80 and more are not special, also if they are next to a special one.
+                text[i] = static_cast<Char> (i == position ? "\"\\\n"[(size + i) % 3] : static_cast<int> (0x7f + i % 4));
+                if (i == position)
+                {
+                    expected += '\\';
+                }
+                expected += i == position && text[i] == '\n' ? static_cast<Char> ('n') : text[i];
+            }
+            expected += '"';
+
+            // Start at different positions of the buffer.
+            std::basic_string<Char> json;
+            Output output (json);
+            JsonWriter<Output> writer (output);
+            writer.startArray ();
+            const std::vector<Char> before (930 + (size * 7 + position) % 95, 'x');
+            writer.write ({ before.data (), before.size () });
+            writer.write ({ text.data (), size });
+            writer.endArray ();
+            writer.finish ();
+            ASSERT_TRUE (json.substr (before.size () + 4) == expected + static_cast<Char> (']'));
+        }
+    }
+}
+
 static void
 testStructures ()
 {
@@ -378,6 +419,47 @@ testWrongCalls ()
     writer.endArray ();
     writer.finish ();
     ASSERT_EQ (json, "[null]");
+}
+
+static void
+testAllocator ()
+{
+    Heap heap = { 0, 0, 100000 };
+    {
+        typedef JsonWriter<StringOutput, TestAllocator<int> > CustomWriter;     // has to be rebound
+        std::string json;
+        StringOutput output (json);
+        CustomWriter writer (output, 0, false, TestAllocator<int> (heap));
+        for (int i = 0; i < 100; ++i)
+        {
+            writer.startArray ();
+        }
+        ASSERT_TRUE (heap.count > 0);
+        for (int i = 0; i < 100; ++i)
+        {
+            writer.endArray ();
+        }
+        writer.finish ();
+        ASSERT_EQ (json, std::string (100, '[') + std::string (100, ']'));
+
+        // Not enough memory
+        heap.limit = heap.bytes;
+        CustomWriter failed (output, 0, false, TestAllocator<int> (heap));
+        bool thrown = false;
+        try
+        {
+            failed.startArray ();
+        }
+        catch (const std::bad_alloc&)
+        {
+            thrown = true;
+        }
+        ASSERT_TRUE (thrown);
+        // It must not finish as if the value was there.
+        ASSERT_TRUE (getError ([&] { failed.write (1); }) == JsonError::STATE);
+        ASSERT_TRUE (getError ([&] { failed.finish (); }) == JsonError::STATE);
+    }
+    ASSERT_EQ (heap.count, 0u);
 }
 
 static void
@@ -567,9 +649,12 @@ main (int argc, const char* argv[])
     testValues ();
     testDoubles ();
     testStrings ();
+    testEscapePositions<StringOutput, char> ();
+    testEscapePositions<Utf16StringOutput, char16_t> ();
     testStructures ();
     testPointers ();
     testWrongCalls ();
+    testAllocator ();
     testBOM ();
     testDom ();
     testOutputs ();

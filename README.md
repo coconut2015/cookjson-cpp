@@ -249,6 +249,22 @@ Without SIMD in RapidJSON, cookjson-cpp is much faster with long strings, and Ra
 20% faster with records.  RapidJSON is about 5 times as fast with small nested arrays.
 cookjson-cpp needs less memory for most documents.
 
+### Writer
+
+Both writers get the same strings and numbers.
+
+[![Speed of the writers of cookjson-cpp and RapidJSON with UTF-8](benchmarks/write-utf8.svg)](benchmarks/README.md)
+
+The number of documents on which `JsonWriter` is faster is
+
+| | RapidJSON | RapidJSON with SIMD |
+| --- | ---: | ---: |
+| Apple M6 | 17 of 18 | 15 of 18 |
+| GCC, x64 | 16 of 18 | 12 of 18 |
+| MSVC, x64 | 15 of 18 | 9 of 18 |
+
+RapidJSON with SIMD is faster with long strings, and RapidJSON is faster with brackets on x64.
+
 ## Using the DOM
 
 `parseJson (text)` reads a document in memory, and `readValue (parser)` reads the value at the

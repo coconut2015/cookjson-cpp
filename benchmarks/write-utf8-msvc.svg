@@ -1,0 +1,113 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="860" height="630" viewBox="0 0 860 630" font-family="system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif" role="img">
+<title>CookJson and RapidJSON, writer, UTF-8, MSVC 19.52, x64</title>
+<rect width="860" height="630" fill="#ffffff"/>
+<text x="20" y="30" font-size="18" font-weight="600" fill="#191919">CookJson and RapidJSON, writer, UTF-8, MSVC 19.52, x64</text>
+<text x="20" y="50" font-size="12.5" fill="#666666">Writing the same strings and numbers to memory.  Dots are the median of 3 runs, lines their range.</text>
+<circle cx="26.0" cy="72" r="6" fill="#f47230" stroke="#ffffff" stroke-width="1.5"></circle>
+<text x="38" y="76" font-size="12.5" fill="#191919">compared with RapidJSON</text>
+<circle cx="231.6" cy="72" r="6" fill="#00b894" stroke="#ffffff" stroke-width="1.5"></circle>
+<text x="243.6" y="76" font-size="12.5" fill="#191919">compared with RapidJSON with SIMD</text>
+<line x1="268.0" x2="268.0" y1="114" y2="582" stroke="#e6e6e6"/>
+<text x="268.0" y="599" font-size="11.5" fill="#666666" text-anchor="middle">0.5×</text>
+<line x1="398.0" x2="398.0" y1="114" y2="582" stroke="#666666" stroke-width="1.5"/>
+<text x="398.0" y="599" font-size="11.5" fill="#666666" text-anchor="middle">1×</text>
+<line x1="528.0" x2="528.0" y1="114" y2="582" stroke="#e6e6e6"/>
+<text x="528.0" y="599" font-size="11.5" fill="#666666" text-anchor="middle">2×</text>
+<line x1="700.0" x2="700.0" y1="114" y2="582" stroke="#e6e6e6"/>
+<text x="700.0" y="599" font-size="11.5" fill="#666666" text-anchor="middle">5×</text>
+<line x1="830.0" x2="830.0" y1="114" y2="582" stroke="#e6e6e6"/>
+<text x="830.0" y="599" font-size="11.5" fill="#666666" text-anchor="middle">10×</text>
+<text x="390.0" y="107" font-size="11.5" fill="#666666" text-anchor="end">RapidJSON is faster</text>
+<text x="406.0" y="107" font-size="11.5" fill="#666666" text-anchor="start">cookjson is faster</text>
+<text x="510.0" y="618" font-size="11.5" fill="#666666" text-anchor="middle">times as fast as RapidJSON, log scale</text>
+<text x="176" y="131.0" font-size="12.5" fill="#191919" text-anchor="end">paragraphs.json</text>
+<line x1="566.9" x2="752.2" y1="121.5" y2="121.5" stroke="#f47230" stroke-width="2" stroke-opacity="0.45"/>
+<circle cx="597.2" cy="121.5" r="5" fill="#f47230" stroke="#ffffff" stroke-width="1.5"><title>paragraphs.json, compared with RapidJSON: 2.89 (2.46 to 6.61)</title></circle>
+<line x1="346.1" x2="403.0" y1="132.5" y2="132.5" stroke="#00b894" stroke-width="2" stroke-opacity="0.45"/>
+<circle cx="390.8" cy="132.5" r="5" fill="#00b894" stroke="#ffffff" stroke-width="1.5"><title>paragraphs.json, compared with RapidJSON with SIMD: 0.96 (0.76 to 1.03)</title></circle>
+<text x="176" y="157.0" font-size="12.5" fill="#191919" text-anchor="end">long strings</text>
+<line x1="475.7" x2="634.6" y1="147.5" y2="147.5" stroke="#f47230" stroke-width="2" stroke-opacity="0.45"/>
+<circle cx="558.7" cy="147.5" r="5" fill="#f47230" stroke="#ffffff" stroke-width="1.5"><title>long strings, compared with RapidJSON: 2.35 (1.51 to 3.53)</title></circle>
+<line x1="350.3" x2="392.2" y1="158.5" y2="158.5" stroke="#00b894" stroke-width="2" stroke-opacity="0.45"/>
+<circle cx="369.2" cy="158.5" r="5" fill="#00b894" stroke="#ffffff" stroke-width="1.5"><title>long strings, compared with RapidJSON with SIMD: 0.86 (0.78 to 0.97)</title></circle>
+<text x="176" y="183.0" font-size="12.5" fill="#191919" text-anchor="end">alotofkeys.json</text>
+<line x1="544.3" x2="672.8" y1="173.5" y2="173.5" stroke="#f47230" stroke-width="2" stroke-opacity="0.45"/>
+<circle cx="549.2" cy="173.5" r="5" fill="#f47230" stroke="#ffffff" stroke-width="1.5"><title>alotofkeys.json, compared with RapidJSON: 2.24 (2.18 to 4.33)</title></circle>
+<line x1="354.2" x2="409.0" y1="184.5" y2="184.5" stroke="#00b894" stroke-width="2" stroke-opacity="0.45"/>
+<circle cx="373.8" cy="184.5" r="5" fill="#00b894" stroke="#ffffff" stroke-width="1.5"><title>alotofkeys.json, compared with RapidJSON with SIMD: 0.88 (0.79 to 1.06)</title></circle>
+<text x="176" y="209.0" font-size="12.5" fill="#191919" text-anchor="end">\u escapes</text>
+<line x1="451.3" x2="585.2" y1="199.5" y2="199.5" stroke="#f47230" stroke-width="2" stroke-opacity="0.45"/>
+<circle cx="519.8" cy="199.5" r="5" fill="#f47230" stroke="#ffffff" stroke-width="1.5"><title>\u escapes, compared with RapidJSON: 1.91 (1.33 to 2.71)</title></circle>
+<line x1="278.7" x2="320.2" y1="210.5" y2="210.5" stroke="#00b894" stroke-width="2" stroke-opacity="0.45"/>
+<circle cx="296.2" cy="210.5" r="5" fill="#00b894" stroke="#ffffff" stroke-width="1.5"><title>\u escapes, compared with RapidJSON with SIMD: 0.58 (0.53 to 0.66)</title></circle>
+<text x="176" y="235.0" font-size="12.5" fill="#191919" text-anchor="end">mixed.json</text>
+<line x1="459.6" x2="536.3" y1="225.5" y2="225.5" stroke="#f47230" stroke-width="2" stroke-opacity="0.45"/>
+<circle cx="499.7" cy="225.5" r="5" fill="#f47230" stroke="#ffffff" stroke-width="1.5"><title>mixed.json, compared with RapidJSON: 1.72 (1.39 to 2.09)</title></circle>
+<line x1="437.9" x2="453.8" y1="236.5" y2="236.5" stroke="#00b894" stroke-width="2" stroke-opacity="0.45"/>
+<circle cx="444.0" cy="236.5" r="5" fill="#00b894" stroke="#ffffff" stroke-width="1.5"><title>mixed.json, compared with RapidJSON with SIMD: 1.28 (1.24 to 1.35)</title></circle>
+<text x="176" y="261.0" font-size="12.5" fill="#191919" text-anchor="end">sample.json</text>
+<line x1="473.1" x2="551.1" y1="251.5" y2="251.5" stroke="#f47230" stroke-width="2" stroke-opacity="0.45"/>
+<circle cx="495.5" cy="251.5" r="5" fill="#f47230" stroke="#ffffff" stroke-width="1.5"><title>sample.json, compared with RapidJSON: 1.68 (1.49 to 2.26)</title></circle>
+<line x1="507.0" x2="522.4" y1="262.5" y2="262.5" stroke="#00b894" stroke-width="2" stroke-opacity="0.45"/>
+<circle cx="511.2" cy="262.5" r="5" fill="#00b894" stroke="#ffffff" stroke-width="1.5"><title>sample.json, compared with RapidJSON with SIMD: 1.83 (1.79 to 1.94)</title></circle>
+<text x="176" y="287.0" font-size="12.5" fill="#191919" text-anchor="end">records, indented</text>
+<line x1="319.2" x2="487.2" y1="277.5" y2="277.5" stroke="#f47230" stroke-width="2" stroke-opacity="0.45"/>
+<circle cx="482.0" cy="277.5" r="5" fill="#f47230" stroke="#ffffff" stroke-width="1.5"><title>records, indented, compared with RapidJSON: 1.56 (0.66 to 1.61)</title></circle>
+<line x1="417.6" x2="458.6" y1="288.5" y2="288.5" stroke="#00b894" stroke-width="2" stroke-opacity="0.45"/>
+<circle cx="444.7" cy="288.5" r="5" fill="#00b894" stroke="#ffffff" stroke-width="1.5"><title>records, indented, compared with RapidJSON with SIMD: 1.28 (1.11 to 1.38)</title></circle>
+<text x="176" y="313.0" font-size="12.5" fill="#191919" text-anchor="end">large.json</text>
+<line x1="437.9" x2="475.2" y1="303.5" y2="303.5" stroke="#f47230" stroke-width="2" stroke-opacity="0.45"/>
+<circle cx="472.3" cy="303.5" r="5" fill="#f47230" stroke="#ffffff" stroke-width="1.5"><title>large.json, compared with RapidJSON: 1.49 (1.24 to 1.51)</title></circle>
+<line x1="429.4" x2="479.2" y1="314.5" y2="314.5" stroke="#00b894" stroke-width="2" stroke-opacity="0.45"/>
+<circle cx="450.4" cy="314.5" r="5" fill="#00b894" stroke="#ffffff" stroke-width="1.5"><title>large.json, compared with RapidJSON with SIMD: 1.32 (1.18 to 1.54)</title></circle>
+<text x="176" y="339.0" font-size="12.5" fill="#191919" text-anchor="end">Chinese strings</text>
+<line x1="435.1" x2="621.5" y1="329.5" y2="329.5" stroke="#f47230" stroke-width="2" stroke-opacity="0.45"/>
+<circle cx="469.9" cy="329.5" r="5" fill="#f47230" stroke="#ffffff" stroke-width="1.5"><title>Chinese strings, compared with RapidJSON: 1.47 (1.22 to 3.29)</title></circle>
+<line x1="369.2" x2="417.6" y1="340.5" y2="340.5" stroke="#00b894" stroke-width="2" stroke-opacity="0.45"/>
+<circle cx="394.5" cy="340.5" r="5" fill="#00b894" stroke="#ffffff" stroke-width="1.5"><title>Chinese strings, compared with RapidJSON with SIMD: 0.98 (0.86 to 1.11)</title></circle>
+<text x="176" y="365.0" font-size="12.5" fill="#191919" text-anchor="end">one small record</text>
+<line x1="435.7" x2="492.6" y1="355.5" y2="355.5" stroke="#f47230" stroke-width="2" stroke-opacity="0.45"/>
+<circle cx="450.0" cy="355.5" r="5" fill="#f47230" stroke="#ffffff" stroke-width="1.5"><title>one small record, compared with RapidJSON: 1.32 (1.22 to 1.66)</title></circle>
+<line x1="423.7" x2="463.4" y1="366.5" y2="366.5" stroke="#00b894" stroke-width="2" stroke-opacity="0.45"/>
+<circle cx="445.1" cy="366.5" r="5" fill="#00b894" stroke="#ffffff" stroke-width="1.5"><title>one small record, compared with RapidJSON with SIMD: 1.29 (1.15 to 1.42)</title></circle>
+<text x="176" y="391.0" font-size="12.5" fill="#191919" text-anchor="end">escaped strings</text>
+<line x1="432.7" x2="463.6" y1="381.5" y2="381.5" stroke="#f47230" stroke-width="2" stroke-opacity="0.45"/>
+<circle cx="447.3" cy="381.5" r="5" fill="#f47230" stroke="#ffffff" stroke-width="1.5"><title>escaped strings, compared with RapidJSON: 1.30 (1.20 to 1.42)</title></circle>
+<line x1="450.6" x2="486.6" y1="392.5" y2="392.5" stroke="#00b894" stroke-width="2" stroke-opacity="0.45"/>
+<circle cx="461.6" cy="392.5" r="5" fill="#00b894" stroke="#ffffff" stroke-width="1.5"><title>escaped strings, compared with RapidJSON with SIMD: 1.40 (1.32 to 1.60)</title></circle>
+<text x="176" y="417.0" font-size="12.5" fill="#191919" text-anchor="end">17 digit decimals</text>
+<line x1="439.1" x2="444.9" y1="407.5" y2="407.5" stroke="#f47230" stroke-width="2" stroke-opacity="0.45"/>
+<circle cx="444.5" cy="407.5" r="5" fill="#f47230" stroke="#ffffff" stroke-width="1.5"><title>17 digit decimals, compared with RapidJSON: 1.28 (1.25 to 1.28)</title></circle>
+<line x1="441.1" x2="452.0" y1="418.5" y2="418.5" stroke="#00b894" stroke-width="2" stroke-opacity="0.45"/>
+<circle cx="443.9" cy="418.5" r="5" fill="#00b894" stroke="#ffffff" stroke-width="1.5"><title>17 digit decimals, compared with RapidJSON with SIMD: 1.28 (1.26 to 1.33)</title></circle>
+<text x="176" y="443.0" font-size="12.5" fill="#191919" text-anchor="end">short strings</text>
+<line x1="379.0" x2="446.5" y1="433.5" y2="433.5" stroke="#f47230" stroke-width="2" stroke-opacity="0.45"/>
+<circle cx="424.3" cy="433.5" r="5" fill="#f47230" stroke="#ffffff" stroke-width="1.5"><title>short strings, compared with RapidJSON: 1.15 (0.90 to 1.30)</title></circle>
+<line x1="419.3" x2="440.6" y1="444.5" y2="444.5" stroke="#00b894" stroke-width="2" stroke-opacity="0.45"/>
+<circle cx="440.1" cy="444.5" r="5" fill="#00b894" stroke="#ffffff" stroke-width="1.5"><title>short strings, compared with RapidJSON with SIMD: 1.25 (1.12 to 1.25)</title></circle>
+<text x="176" y="469.0" font-size="12.5" fill="#191919" text-anchor="end">records</text>
+<line x1="367.9" x2="433.6" y1="459.5" y2="459.5" stroke="#f47230" stroke-width="2" stroke-opacity="0.45"/>
+<circle cx="419.1" cy="459.5" r="5" fill="#f47230" stroke="#ffffff" stroke-width="1.5"><title>records, compared with RapidJSON: 1.12 (0.85 to 1.21)</title></circle>
+<line x1="355.3" x2="385.7" y1="470.5" y2="470.5" stroke="#00b894" stroke-width="2" stroke-opacity="0.45"/>
+<circle cx="368.6" cy="470.5" r="5" fill="#00b894" stroke="#ffffff" stroke-width="1.5"><title>records, compared with RapidJSON with SIMD: 0.85 (0.80 to 0.94)</title></circle>
+<text x="176" y="495.0" font-size="12.5" fill="#191919" text-anchor="end">short decimals</text>
+<line x1="417.2" x2="417.5" y1="485.5" y2="485.5" stroke="#f47230" stroke-width="2" stroke-opacity="0.45"/>
+<circle cx="417.3" cy="485.5" r="5" fill="#f47230" stroke="#ffffff" stroke-width="1.5"><title>short decimals, compared with RapidJSON: 1.11 (1.11 to 1.11)</title></circle>
+<line x1="409.3" x2="421.9" y1="496.5" y2="496.5" stroke="#00b894" stroke-width="2" stroke-opacity="0.45"/>
+<circle cx="416.7" cy="496.5" r="5" fill="#00b894" stroke="#ffffff" stroke-width="1.5"><title>short decimals, compared with RapidJSON with SIMD: 1.10 (1.06 to 1.14)</title></circle>
+<text x="176" y="521.0" font-size="12.5" fill="#191919" text-anchor="end">literals</text>
+<line x1="360.2" x2="387.2" y1="511.5" y2="511.5" stroke="#f47230" stroke-width="2" stroke-opacity="0.45"/>
+<circle cx="360.8" cy="511.5" r="5" fill="#f47230" stroke="#ffffff" stroke-width="1.5"><title>literals, compared with RapidJSON: 0.82 (0.82 to 0.94)</title></circle>
+<line x1="346.3" x2="383.6" y1="522.5" y2="522.5" stroke="#00b894" stroke-width="2" stroke-opacity="0.45"/>
+<circle cx="362.7" cy="522.5" r="5" fill="#00b894" stroke="#ffffff" stroke-width="1.5"><title>literals, compared with RapidJSON with SIMD: 0.83 (0.76 to 0.93)</title></circle>
+<text x="176" y="547.0" font-size="12.5" fill="#191919" text-anchor="end">integers</text>
+<line x1="345.6" x2="353.9" y1="537.5" y2="537.5" stroke="#f47230" stroke-width="2" stroke-opacity="0.45"/>
+<circle cx="348.4" cy="537.5" r="5" fill="#f47230" stroke="#ffffff" stroke-width="1.5"><title>integers, compared with RapidJSON: 0.77 (0.76 to 0.79)</title></circle>
+<line x1="337.6" x2="360.5" y1="548.5" y2="548.5" stroke="#00b894" stroke-width="2" stroke-opacity="0.45"/>
+<circle cx="352.8" cy="548.5" r="5" fill="#00b894" stroke="#ffffff" stroke-width="1.5"><title>integers, compared with RapidJSON with SIMD: 0.79 (0.72 to 0.82)</title></circle>
+<text x="176" y="573.0" font-size="12.5" fill="#191919" text-anchor="end">nested arrays</text>
+<line x1="288.3" x2="327.9" y1="563.5" y2="563.5" stroke="#f47230" stroke-width="2" stroke-opacity="0.45"/>
+<circle cx="322.2" cy="563.5" r="5" fill="#f47230" stroke="#ffffff" stroke-width="1.5"><title>nested arrays, compared with RapidJSON: 0.67 (0.56 to 0.69)</title></circle>
+<line x1="298.0" x2="338.8" y1="574.5" y2="574.5" stroke="#00b894" stroke-width="2" stroke-opacity="0.45"/>
+<circle cx="325.1" cy="574.5" r="5" fill="#00b894" stroke="#ffffff" stroke-width="1.5"><title>nested arrays, compared with RapidJSON with SIMD: 0.68 (0.59 to 0.73)</title></circle>
+</svg>

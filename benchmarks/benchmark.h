@@ -72,12 +72,12 @@ struct Result
 // Keep the compiler from removing the work.
 void use (const Result& result);
 
-// One way to parse a document.
+// One way to parse or write a document.
 struct Case
 {
     std::string                             name;
     bool                                    exact;  // whether the numbers are exact
-    std::function<Result (std::uint64_t)>   run;    // parse this many times
+    std::function<Result (std::uint64_t)>   run;    // do it this many times
 };
 
 // The loop is in the function, so that its call does not matter.
@@ -127,6 +127,7 @@ void findTokens (const std::vector<Input>& inputs);     // find_tokens.cpp
 void getValues (const std::vector<Input>& inputs);      // get_values.cpp
 void readFiles (const std::vector<Input>& inputs);      // read_files.cpp
 void buildDom (const std::vector<Input>& inputs);       // build_dom.cpp
+void writeValues (const std::vector<Input>& inputs);    // write_values.cpp
 void countMemory (const std::vector<Input>& inputs);    // count_memory.cpp
 
 #endif  // COOKJSON_BENCHMARK_H

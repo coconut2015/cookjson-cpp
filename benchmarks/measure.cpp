@@ -56,7 +56,7 @@ measure (const Case& item, std::uint64_t count)
     return std::chrono::duration<double> (std::chrono::steady_clock::now () - start).count ();
 }
 
-// Find how often to parse in each sample.
+// Find how often to run a case in each sample.
 static std::uint64_t
 findCount (const Case& item)
 {

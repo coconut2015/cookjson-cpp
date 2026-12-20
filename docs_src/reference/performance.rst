@@ -15,7 +15,7 @@ In short, for the parser:
 - The default mode of RapidJSON is faster with decimals, but can be wrong in the last
   digits.
 
-For the DOM, see :ref:`performance-dom`.
+For the DOM, see :ref:`performance-dom`, and for writing, :ref:`performance-writer`.
 
 UTF-8
 -----
@@ -47,11 +47,55 @@ exact numbers.
   is faster on 13 of the 18.
 - cookjson-cpp needs less memory for most documents, but twice as much for small nested arrays.
 
+.. _performance-writer:
+
+Writing
+-------
+
+Both writers get the same keys, strings and numbers, and write them to a string in memory.
+
+.. image:: ../../benchmarks/write-utf8.svg
+   :alt: Speed of the writers of cookjson-cpp and RapidJSON with UTF-8
+
+- With UTF-8, ``JsonWriter`` is faster on 17 of the 18 documents, and on 15 if RapidJSON uses
+  SIMD instructions. RapidJSON with SIMD is faster with long strings.
+- With UTF-16, it is faster on 9 of the 18. RapidJSON is faster with short strings and brackets.
+- ``toJson ()`` is faster than writing the ``Document`` of RapidJSON on 17 of the 18.
+- ``JsonWriter`` always checks that the calls make a valid document. RapidJSON only does in a
+  debug build.
+
+On x64, the number of documents on which ``JsonWriter`` is faster is:
+
+.. list-table::
+   :header-rows: 1
+
+   * -
+     - UTF-8
+     - UTF-8, SIMD in RapidJSON
+     - UTF-16
+   * - GCC
+     - 16 of 18
+     - 12 of 18
+     - 12 of 18
+   * - MSVC
+     - 15 of 18
+     - 9 of 18
+     - 14 of 18
+
+.. image:: ../../benchmarks/write-utf8-gcc.svg
+   :alt: How many times as fast as RapidJSON the writer of cookjson-cpp is with UTF-8 and GCC
+
+.. image:: ../../benchmarks/write-utf8-msvc.svg
+   :alt: How many times as fast as RapidJSON the writer of cookjson-cpp is with UTF-8 and MSVC
+
+There, RapidJSON is faster with documents that are mostly brackets. MSVC is also slower with
+integers and literals.
+
 GCC and MSVC
 ------------
 
-The charts above are from an Apple M6, and these are from x64 computers. They show how many
-times as fast as RapidJSON cookjson-cpp is, so dots on the right of 1 mean that cookjson-cpp is
+The charts of the parser above are from an Apple M6, and these are from x64 computers. They show
+how many times as fast as RapidJSON cookjson-cpp is, so dots on the right of 1 mean that cookjson-cpp is
 faster. The dot is the median of three runs, and the line goes from the lowest to the highest.
 
 .. image:: ../../benchmarks/utf8-gcc.svg
@@ -178,8 +222,8 @@ About the numbers
 -----------------
 
 The charts in MB per second are from one computer, an Apple M6 with Apple clang 21, on
-2026-12-19. Those for GCC and MSVC are from three runs on shared machines with AMD EPYC
-processors, with GCC 15.2 and MSVC 19.52. Those runs differ, often by 10 to 30%, so small
+2026-12-19, and 2026-12-20 for writing. Those for GCC and MSVC are from three runs on shared machines with AMD EPYC
+processors (for writing, also Intel Xeon), with GCC 15.2 and MSVC 19.52. Those runs differ, often by 10 to 30%, so small
 differences do not mean much.
 
 :source:`benchmarks/README.md <benchmarks/README.md>` has all numbers, also for files and

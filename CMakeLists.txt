@@ -174,7 +174,8 @@ if (COOKJSON_BUILD_BENCHMARKS)
 			benchmarks/inputs.cpp
 			benchmarks/main.cpp
 			benchmarks/measure.cpp
-			benchmarks/read_files.cpp)
+			benchmarks/read_files.cpp
+			benchmarks/write_values.cpp)
 		target_link_libraries (${name} PRIVATE cookjson::cookjson)
 		target_include_directories (${name} SYSTEM PRIVATE "${COOKJSON_RAPIDJSON_INCLUDE}")
 	endforeach ()

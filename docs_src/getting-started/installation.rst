@@ -36,7 +36,7 @@ If you have a copy of the repository in your project, use this instead:
 The target adds the include directory and asks for C++11. The tests are not built
 as part of another project.
 
-You can also install it, to share it between projects:
+You can also install it, to share it between projects. ``cmake --install`` needs CMake 3.15:
 
 .. code-block:: bash
 

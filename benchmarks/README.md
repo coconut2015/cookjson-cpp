@@ -52,8 +52,8 @@ The program first checks that the parsers find the same tokens, text and numbers
 
 MB of input per second, so higher is better.  Apple M6, Apple clang 21, `-O3`,
 RapidJSON commit `297637bc`, 2026-12-19.  SIMD is NEON.  Each is the fastest of 30
-samples, from two runs with `-t 10`.  `large.json` is from the test data, and the other files are from the
-RapidJSON repository.
+samples, from two runs with `-t 10`.  `large.json` is from the test data, and the other files
+are from the RapidJSON repository.
 
 ### Charts
 

@@ -1,13 +1,20 @@
 cookjson-cpp
 ============
 
-cookjson-cpp is a pull parser for JSON in C++11, which can also build a tree of values (a
-DOM). Your code asks for the next
-event, and reads strings and numbers when it wants them:
+cookjson-cpp reads JSON in C++11. It can read a document into memory, as a tree of values (a
+DOM):
 
 .. code-block:: cpp
 
    #include <cookjson.h>
+
+   cookjson::JsonValue root = cookjson::parseJson ("{ \"items\": [ { \"id\": 12 } ] }");
+   int id = root["items"][0]["id"].getInt<int> ();
+
+It is also a pull parser, which does not keep the document. Your code asks for the next event,
+and reads strings and numbers when it wants them:
+
+.. code-block:: cpp
 
    cookjson::MemorySource source ("{ \"id\": 12 }");
    cookjson::JsonParser<cookjson::MemorySource> parser (source);
@@ -20,13 +27,14 @@ event, and reads strings and numbers when it wants them:
        }
    }
 
+**Two ways to read.**
+   Use :doc:`the DOM <guide/dom>` for values in any order, or to keep or change them. Use
+   :doc:`the events <guide/events>` of the parser for large documents, or to fill your own
+   classes. Both work together: ``readValue ()`` reads a part of a document into memory.
+
 **You call the parser.**
    There is no handler to write. A nested object is a function call, and what you
    have read so far is in local variables.
-
-**Values in memory when you want them.**
-   ``parseJson ()`` reads a whole document, and ``readValue ()`` any part of one. See
-   :doc:`guide/dom`.
 
 **Headers only.**
    There is nothing to link, and no dependency other than the standard library.
@@ -126,4 +134,4 @@ Where to go next
   :doc:`getting-started/quick-start`.
 - Reading objects inside of objects? See :doc:`guide/nested`.
 - Need the whole document in memory? See :doc:`guide/dom`.
-- Looking something up? See :doc:`reference/parser`.
+- Looking something up? See :doc:`reference/value` and :doc:`reference/parser`.

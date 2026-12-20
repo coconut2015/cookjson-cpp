@@ -1,7 +1,7 @@
 Numbers
 =======
 
-Every number is a ``VALUE_NUMBER``. You choose the type when you read it:
+For the parser, every number is a ``VALUE_NUMBER``. You choose the type when you read it:
 
 .. code-block:: cpp
 
@@ -30,6 +30,24 @@ Other types
 
 ``getString ()`` returns a number as it is in the document. Use it for types such as
 decimals or big integers.
+
+Values in memory
+----------------
+
+In a ``JsonValue``, every number has the type ``JsonType::NUMBER``. ``getInt<T> ()``,
+``getDouble ()`` and ``isIntegralNumber ()`` work in the same way, and ``isInt<T> ()`` tells if
+``getInt<T> ()`` works:
+
+.. code-block:: cpp
+
+   if (value.isInt<int> ())
+   {
+       int count = value.getInt<int> ();
+   }
+
+The text is not kept, so ``getString ()`` does not work for numbers there. Integers are exact if
+they fit in 64 bits, signed or not. Larger ones are the closest ``double``, and
+``isIntegralNumber ()`` is still true for them.
 
 An example
 ----------

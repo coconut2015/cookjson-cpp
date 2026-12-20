@@ -4,6 +4,8 @@ Events
 The parser turns a document into events. ``next ()`` moves to the next one and
 returns it, and ``getEvent ()`` returns the current one again.
 
+If you would rather have the document in memory, see :doc:`dom`.
+
 .. list-table::
    :header-rows: 1
    :widths: 35 65

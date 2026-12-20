@@ -48,6 +48,12 @@ depth tells where it ends:
 Call it at the value, not at its key. If it is not an object or array, there is
 nothing to do, since the next ``next ()`` moves past it.
 
+Reading a part into memory
+--------------------------
+
+If it is easier to have an object or array in memory, ``readValue (parser)`` reads it at its
+start event, and the loop goes on after it. See :doc:`dom`.
+
 Checking the type
 -----------------
 

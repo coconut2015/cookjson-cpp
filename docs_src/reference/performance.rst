@@ -5,7 +5,7 @@ How fast cookjson-cpp is, compared with `RapidJSON
 <https://github.com/Tencent/rapidjson>`__. Both get every string and number of a document,
 with exact numbers.
 
-In short:
+In short, for the parser:
 
 - With UTF-8, cookjson-cpp is faster on 14 of the 18 documents, and on 15 of them if
   RapidJSON uses SIMD instructions. cookjson-cpp does not need those.
@@ -15,7 +15,7 @@ In short:
 - The default mode of RapidJSON is faster with decimals, but can be wrong in the last
   digits.
 
-This is for the parser. Values in memory are further down.
+For the DOM, see :ref:`performance-dom`.
 
 UTF-8
 -----
@@ -30,6 +30,8 @@ UTF-16
 
 .. image:: ../../benchmarks/utf16.svg
    :alt: Speed of cookjson-cpp and RapidJSON with UTF-16
+
+.. _performance-dom:
 
 Values in memory
 ----------------

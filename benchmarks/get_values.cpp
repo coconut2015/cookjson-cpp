@@ -194,8 +194,9 @@ template<class Char>
 void
 addRow (Table& table, const std::string& name, const std::basic_string<Char>& json)
 {
-    const unsigned EXACT = rapidjson::kParseFullPrecisionFlag;
-    const unsigned DEFAULT = rapidjson::kParseDefaultFlags;
+    // static, since MSVC cannot use them in a lambda otherwise
+    static const unsigned EXACT = rapidjson::kParseFullPrecisionFlag;
+    static const unsigned DEFAULT = rapidjson::kParseDefaultFlags;
     std::vector<Char> copy (json.size () + 1);
 
     table.add (name, json.size () * sizeof (Char),

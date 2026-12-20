@@ -115,8 +115,17 @@ jobs:
           fail_ci_if_error: false
 
   benchmarks:
-    name: Build the benchmarks
-    runs-on: ubuntu-latest
+    name: Build the benchmarks (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: GCC, os: ubuntu-latest, dir: build }
+          - { name: MSVC, os: windows-latest, dir: build/Release }
+    defaults:
+      run:
+        shell: bash
     steps:
       - name: Check out
         uses: actions/checkout@v7
@@ -127,6 +136,6 @@ jobs:
         run: |
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCOOKJSON_BUILD_TESTS=OFF \
             -DCOOKJSON_BUILD_BENCHMARKS=ON
-          cmake --build build -j "$(nproc)"
-          build/benchmark_rapidjson -t 0.1
-          build/benchmark_rapidjson_simd -t 0.1
+          cmake --build build --config Release -j 4
+          ${{ matrix.dir }}/benchmark_rapidjson -t 0.1
+          ${{ matrix.dir }}/benchmark_rapidjson_simd -t 0.1

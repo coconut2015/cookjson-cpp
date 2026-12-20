@@ -216,9 +216,39 @@ fits (const JsonValue& value)
     }
 }
 
+// All ways in which a number can fit or not fit in a type.
+template<class Int>
+static void
+testInteger ()
+{
+    const Int min = (std::numeric_limits<Int>::min) ();
+    const Int max = (std::numeric_limits<Int>::max) ();
+    ASSERT_TRUE (fits<Int> (JsonValue (min)) && JsonValue (min).getInt<Int> () == min);
+    ASSERT_TRUE (fits<Int> (JsonValue (max)) && JsonValue (max).getInt<Int> () == max);
+    ASSERT_TRUE (fits<Int> (JsonValue (0)) && fits<Int> (parseJson ("-0")));
+    ASSERT_EQ (fits<Int> (JsonValue (-1)), std::is_signed<Int>::value);
+    ASSERT_EQ (fits<Int> (JsonValue (INT64_MIN)), std::is_signed<Int>::value && sizeof (Int) == 8);
+    ASSERT_EQ (fits<Int> (JsonValue (INT64_MAX)), sizeof (Int) == 8);
+    ASSERT_EQ (fits<Int> (JsonValue (UINT64_MAX)), !std::is_signed<Int>::value && sizeof (Int) == 8);
+    ASSERT_TRUE (!fits<Int> (parseJson ("18446744073709551616")) && !fits<Int> (parseJson ("-9223372036854775809")));
+    ASSERT_TRUE (!fits<Int> (JsonValue (1.0)));
+    ASSERT_TRUE (!JsonValue ().isInt<Int> () && !JsonValue ("1").isInt<Int> ());
+}
+
 static void
 testNumbers ()
 {
+    testInteger<signed char> ();
+    testInteger<unsigned char> ();
+    testInteger<short> ();
+    testInteger<unsigned short> ();
+    testInteger<int> ();
+    testInteger<unsigned int> ();
+    testInteger<long> ();
+    testInteger<unsigned long> ();
+    testInteger<long long> ();
+    testInteger<unsigned long long> ();
+
     ASSERT_EQ (JsonValue (INT64_MIN).getInt (), INT64_MIN);
     ASSERT_EQ (JsonValue (INT64_MAX).getInt (), INT64_MAX);
     ASSERT_EQ (JsonValue (UINT64_MAX).getInt<std::uint64_t> (), UINT64_MAX);

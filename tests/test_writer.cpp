@@ -315,6 +315,39 @@ testWrongCalls ()
 }
 
 static void
+testBOM ()
+{
+    std::string json;
+    StringOutput output (json);
+    Writer writer (output, 2, true);
+    writer.startArray ();
+    writer.write (1);
+    writer.endArray ();
+    writer.finish ();
+    ASSERT_EQ (json, "\xef\xbb\xbf[\n  1\n]");
+    ASSERT_EQ (toJson (parseJson (json)), "[1]");
+
+    std::u16string json16;
+    Utf16StringOutput output16 (json16);
+    JsonWriter<Utf16StringOutput> writer16 (output16, 0, true);
+    writer16.write (u"a");
+    writer16.finish ();
+    ASSERT_TRUE (json16 == u"\ufeff\"a\"");
+    ASSERT_TRUE (toJson (parseJson (json16)) == u"\"a\"");
+
+    // A file that starts with a byte order mark can be read again.
+    std::stringstream stream;
+    cookjson::Utf16StreamOutput streamOutput (stream);
+    JsonWriter<cookjson::Utf16StreamOutput> streamWriter (streamOutput, 0, true);
+    streamWriter.write (u"\u4e2d");
+    streamWriter.finish ();
+    ASSERT_EQ (stream.str ().size (), 8u);
+    cookjson::Utf16StreamSource<> source (stream);
+    cookjson::JsonParser<cookjson::Utf16StreamSource<> > parser (source);
+    ASSERT_TRUE (toJson (cookjson::readValue (parser)) == u"\"\u4e2d\"");
+}
+
+static void
 testDom ()
 {
     for (const std::string json : { "null", "[]", "{}", "-0", "-0.0", "0", "2.0", "18446744073709551615",
@@ -470,6 +503,7 @@ main (int argc, const char* argv[])
     testStrings ();
     testStructures ();
     testWrongCalls ();
+    testBOM ();
     testDom ();
     testOutputs ();
     testFiles (argv[1]);

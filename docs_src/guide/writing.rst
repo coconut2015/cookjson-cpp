@@ -90,8 +90,26 @@ The output is the template parameter of the writer:
 If writing fails, there is an exception with ``JsonError::IO``. Files and streams can keep the
 last part in a buffer of their own, so also check the result of closing them.
 
-UTF-16 is in the byte order of the machine, without a byte order mark. ``Utf16FileSource<>``
-and ``Utf16StreamSource<>`` can read it.
+UTF-16 is in the byte order of the machine. ``Utf16FileSource<>`` and ``Utf16StreamSource<>``
+can read it.
+
+Byte order mark
+~~~~~~~~~~~~~~~
+
+Some programs need a byte order mark (BOM) at the start of a file to recognize UTF-8 or UTF-16.
+There is none by default. To write one, give ``true`` after the number of spaces to indent with:
+
+.. code-block:: cpp
+
+   cookjson::JsonWriter<cookjson::Utf16FileOutput> writer (output, 0, true);
+   writer.write (root);
+   writer.finish ();
+
+It works with every output, and writes the mark in the encoding of the output. The parser skips
+a byte order mark, so it can read these files too.
+
+Other outputs
+~~~~~~~~~~~~~
 
 For anything else, write a class with a function ``write ()``:
 

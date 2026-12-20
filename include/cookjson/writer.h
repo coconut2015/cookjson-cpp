@@ -65,10 +65,14 @@ public:
      * @param   indent
      *          the number of spaces to indent each level with, or 0 to write
      *          everything in one line.
+     * @param   writeBOM
+     *          whether to start with a byte order mark, for programs that need
+     *          one to recognize the encoding.
      * @param   allocator
      *          the allocator for the memory of the writer.
      */
-    explicit JsonWriter (Output& output, unsigned int indent = 0, const Allocator& allocator = Allocator ())
+    explicit JsonWriter (Output& output, unsigned int indent = 0, bool writeBOM = false,
+                         const Allocator& allocator = Allocator ())
     : m_output (output),
       m_buffer (BUFFER_SIZE, char_type (), RebindAllocator<char_type> (allocator)),
       m_levels (RebindAllocator<State> (allocator)),
@@ -76,6 +80,10 @@ public:
       m_indent (indent),
       m_state (State::ROOT)
     {
+        if (writeBOM)
+        {
+            setEnd (addBOM (getEnd ()));
+        }
     }
 
     JsonWriter (const JsonWriter&) = delete;
@@ -339,6 +347,24 @@ private:
     char_type* getEnd () { return m_buffer.data () + m_size; }
 
     void setEnd (const char_type* end) { m_size = static_cast<std::size_t> (end - m_buffer.data ()); }
+
+    /** Add a byte order mark in UTF-8. */
+    static char*
+    addBOM (char* pos)
+    {
+        *pos++ = '\xef';
+        *pos++ = '\xbb';
+        *pos++ = '\xbf';
+        return pos;
+    }
+
+    /** Add a byte order mark in UTF-16. */
+    static char16_t*
+    addBOM (char16_t* pos)
+    {
+        *pos++ = 0xfeff;
+        return pos;
+    }
 
     /** Start a key or an element: write the comma, and a new line. */
     void

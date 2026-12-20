@@ -34,8 +34,9 @@ jobs:
           - { name: Clang, os: ubuntu-latest, cxx: clang++, std: 11, flags: -Wall -Wextra -Werror }
           - { name: Clang, os: ubuntu-latest, cxx: clang++, std: 20, flags: -Wall -Wextra -Werror }
           - { name: Apple Clang, os: macos-latest, cxx: clang++, std: 11, flags: -Wall -Wextra -Werror }
-          - { name: MSVC, os: windows-latest, cxx: cl, std: 14, flags: /EHsc /W3 }
-          - { name: MSVC, os: windows-latest, cxx: cl, std: 20, flags: /EHsc /W3 }
+          # with "-", since the shell changes "/EHsc" to a path
+          - { name: MSVC, os: windows-latest, cxx: cl, std: 14, flags: -EHsc -W3 }
+          - { name: MSVC, os: windows-latest, cxx: cl, std: 20, flags: -EHsc -W3 }
           - name: Clang with sanitizers
             os: ubuntu-latest
             cxx: clang++
@@ -103,7 +104,9 @@ jobs:
           gcovr --root . --filter 'include/' --exclude-throw-branches \
             --xml coverage.xml --print-summary build
 
+      # TODO: turn this on when CODECOV_TOKEN is the token of cookjson-cpp, not of cookcc-cpp
       - name: Upload coverage to Codecov
+        if: false
         uses: codecov/codecov-action@v7
         with:
           token: ${{ secrets.CODECOV_TOKEN }}

@@ -17,6 +17,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <fstream>
 #include <limits>
@@ -77,7 +78,6 @@ getError (Function function)
     }
     std::cerr << "There was no exception." << std::endl;
     std::exit (1);
-    return JsonError::SYNTAX;
 }
 
 // Write one value.

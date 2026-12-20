@@ -1,0 +1,91 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="860" height="612" viewBox="0 0 860 612" font-family="system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif" role="img">
+<title>CookJson and RapidJSON, writer, UTF-16</title>
+<rect width="860" height="612" fill="#ffffff"/>
+<text x="20" y="30" font-size="18" font-weight="600" fill="#191919">CookJson and RapidJSON, writer, UTF-16</text>
+<text x="20" y="50" font-size="12.5" fill="#666666">Writing the same strings and numbers to memory. Further right is faster.</text>
+<circle cx="26.0" cy="72" r="6" fill="#257de0" stroke="#ffffff" stroke-width="1.5"></circle>
+<text x="38" y="76" font-size="12.5" fill="#191919">cookjson</text>
+<circle cx="123.6" cy="72" r="6" fill="#f47230" stroke="#ffffff" stroke-width="1.5"></circle>
+<text x="135.6" y="76" font-size="12.5" fill="#191919">RapidJSON</text>
+<line x1="307.9" x2="307.9" y1="96" y2="564" stroke="#e6e6e6"/>
+<text x="307.9" y="581" font-size="11.5" fill="#666666" text-anchor="middle">1,000</text>
+<line x1="444.8" x2="444.8" y1="96" y2="564" stroke="#e6e6e6"/>
+<text x="444.8" y="581" font-size="11.5" fill="#666666" text-anchor="middle">2,000</text>
+<line x1="625.8" x2="625.8" y1="96" y2="564" stroke="#e6e6e6"/>
+<text x="625.8" y="581" font-size="11.5" fill="#666666" text-anchor="middle">5,000</text>
+<line x1="762.7" x2="762.7" y1="96" y2="564" stroke="#e6e6e6"/>
+<text x="762.7" y="581" font-size="11.5" fill="#666666" text-anchor="middle">10,000</text>
+<text x="510.0" y="600" font-size="11.5" fill="#666666" text-anchor="middle">MB per second, log scale</text>
+<text x="176" y="113.0" font-size="12.5" fill="#191919" text-anchor="end">long strings</text>
+<line x1="663.5" x2="802.7" y1="109.0" y2="109.0" stroke="#b5b5b5" stroke-width="2"/>
+<circle cx="663.5" cy="109.0" r="6" fill="#f47230" stroke="#ffffff" stroke-width="1.5"><title>long strings, RapidJSON: 6,052 MB/s</title></circle>
+<circle cx="802.7" cy="109.0" r="6" fill="#257de0" stroke="#ffffff" stroke-width="1.5"><title>long strings, cookjson: 12,244 MB/s</title></circle>
+<text x="176" y="139.0" font-size="12.5" fill="#191919" text-anchor="end">Chinese strings</text>
+<line x1="570.0" x2="709.1" y1="135.0" y2="135.0" stroke="#b5b5b5" stroke-width="2"/>
+<circle cx="570.0" cy="135.0" r="6" fill="#f47230" stroke="#ffffff" stroke-width="1.5"><title>Chinese strings, RapidJSON: 3,770 MB/s</title></circle>
+<circle cx="709.1" cy="135.0" r="6" fill="#257de0" stroke="#ffffff" stroke-width="1.5"><title>Chinese strings, cookjson: 7,621 MB/s</title></circle>
+<text x="176" y="165.0" font-size="12.5" fill="#191919" text-anchor="end">paragraphs.json</text>
+<line x1="638.7" x2="756.6" y1="161.0" y2="161.0" stroke="#b5b5b5" stroke-width="2"/>
+<circle cx="638.7" cy="161.0" r="6" fill="#f47230" stroke="#ffffff" stroke-width="1.5"><title>paragraphs.json, RapidJSON: 5,336 MB/s</title></circle>
+<circle cx="756.6" cy="161.0" r="6" fill="#257de0" stroke="#ffffff" stroke-width="1.5"><title>paragraphs.json, cookjson: 9,694 MB/s</title></circle>
+<text x="176" y="191.0" font-size="12.5" fill="#191919" text-anchor="end">17 digit decimals</text>
+<line x1="332.2" x2="409.6" y1="187.0" y2="187.0" stroke="#b5b5b5" stroke-width="2"/>
+<circle cx="332.2" cy="187.0" r="6" fill="#f47230" stroke="#ffffff" stroke-width="1.5"><title>17 digit decimals, RapidJSON: 1,131 MB/s</title></circle>
+<circle cx="409.6" cy="187.0" r="6" fill="#257de0" stroke="#ffffff" stroke-width="1.5"><title>17 digit decimals, cookjson: 1,673 MB/s</title></circle>
+<text x="176" y="217.0" font-size="12.5" fill="#191919" text-anchor="end">alotofkeys.json</text>
+<line x1="631.5" x2="692.8" y1="213.0" y2="213.0" stroke="#b5b5b5" stroke-width="2"/>
+<circle cx="631.5" cy="213.0" r="6" fill="#f47230" stroke="#ffffff" stroke-width="1.5"><title>alotofkeys.json, RapidJSON: 5,146 MB/s</title></circle>
+<circle cx="692.8" cy="213.0" r="6" fill="#257de0" stroke="#ffffff" stroke-width="1.5"><title>alotofkeys.json, cookjson: 7,020 MB/s</title></circle>
+<text x="176" y="243.0" font-size="12.5" fill="#191919" text-anchor="end">sample.json</text>
+<line x1="498.6" x2="545.6" y1="239.0" y2="239.0" stroke="#b5b5b5" stroke-width="2"/>
+<circle cx="498.6" cy="239.0" r="6" fill="#f47230" stroke="#ffffff" stroke-width="1.5"><title>sample.json, RapidJSON: 2,626 MB/s</title></circle>
+<circle cx="545.6" cy="239.0" r="6" fill="#257de0" stroke="#ffffff" stroke-width="1.5"><title>sample.json, cookjson: 3,331 MB/s</title></circle>
+<text x="176" y="269.0" font-size="12.5" fill="#191919" text-anchor="end">short decimals</text>
+<line x1="217.3" x2="263.8" y1="265.0" y2="265.0" stroke="#b5b5b5" stroke-width="2"/>
+<circle cx="217.3" cy="265.0" r="6" fill="#f47230" stroke="#ffffff" stroke-width="1.5"><title>short decimals, RapidJSON: 632 MB/s</title></circle>
+<circle cx="263.8" cy="265.0" r="6" fill="#257de0" stroke="#ffffff" stroke-width="1.5"><title>short decimals, cookjson: 800 MB/s</title></circle>
+<text x="176" y="295.0" font-size="12.5" fill="#191919" text-anchor="end">one small record</text>
+<line x1="454.3" x2="490.0" y1="291.0" y2="291.0" stroke="#b5b5b5" stroke-width="2"/>
+<circle cx="454.3" cy="291.0" r="6" fill="#f47230" stroke="#ffffff" stroke-width="1.5"><title>one small record, RapidJSON: 2,098 MB/s</title></circle>
+<circle cx="490.0" cy="291.0" r="6" fill="#257de0" stroke="#ffffff" stroke-width="1.5"><title>one small record, cookjson: 2,514 MB/s</title></circle>
+<text x="176" y="321.0" font-size="12.5" fill="#191919" text-anchor="end">mixed.json</text>
+<line x1="577.2" x2="580.0" y1="317.0" y2="317.0" stroke="#b5b5b5" stroke-width="2"/>
+<circle cx="577.2" cy="317.0" r="6" fill="#f47230" stroke="#ffffff" stroke-width="1.5"><title>mixed.json, RapidJSON: 3,909 MB/s</title></circle>
+<circle cx="580.0" cy="317.0" r="6" fill="#257de0" stroke="#ffffff" stroke-width="1.5"><title>mixed.json, cookjson: 3,965 MB/s</title></circle>
+<text x="176" y="347.0" font-size="12.5" fill="#191919" text-anchor="end">integers</text>
+<line x1="425.0" x2="427.7" y1="343.0" y2="343.0" stroke="#b5b5b5" stroke-width="2"/>
+<circle cx="427.7" cy="343.0" r="6" fill="#f47230" stroke="#ffffff" stroke-width="1.5"><title>integers, RapidJSON: 1,834 MB/s</title></circle>
+<circle cx="425.0" cy="343.0" r="6" fill="#257de0" stroke="#ffffff" stroke-width="1.5"><title>integers, cookjson: 1,809 MB/s</title></circle>
+<text x="176" y="373.0" font-size="12.5" fill="#191919" text-anchor="end">records</text>
+<line x1="529.3" x2="545.0" y1="369.0" y2="369.0" stroke="#b5b5b5" stroke-width="2"/>
+<circle cx="545.0" cy="369.0" r="6" fill="#f47230" stroke="#ffffff" stroke-width="1.5"><title>records, RapidJSON: 3,321 MB/s</title></circle>
+<circle cx="529.3" cy="369.0" r="6" fill="#257de0" stroke="#ffffff" stroke-width="1.5"><title>records, cookjson: 3,068 MB/s</title></circle>
+<text x="176" y="399.0" font-size="12.5" fill="#191919" text-anchor="end">short strings</text>
+<line x1="485.1" x2="503.1" y1="395.0" y2="395.0" stroke="#b5b5b5" stroke-width="2"/>
+<circle cx="503.1" cy="395.0" r="6" fill="#f47230" stroke="#ffffff" stroke-width="1.5"><title>short strings, RapidJSON: 2,686 MB/s</title></circle>
+<circle cx="485.1" cy="395.0" r="6" fill="#257de0" stroke="#ffffff" stroke-width="1.5"><title>short strings, cookjson: 2,452 MB/s</title></circle>
+<text x="176" y="425.0" font-size="12.5" fill="#191919" text-anchor="end">records, indented</text>
+<line x1="529.3" x2="549.8" y1="421.0" y2="421.0" stroke="#b5b5b5" stroke-width="2"/>
+<circle cx="549.8" cy="421.0" r="6" fill="#f47230" stroke="#ffffff" stroke-width="1.5"><title>records, indented, RapidJSON: 3,402 MB/s</title></circle>
+<circle cx="529.3" cy="421.0" r="6" fill="#257de0" stroke="#ffffff" stroke-width="1.5"><title>records, indented, cookjson: 3,067 MB/s</title></circle>
+<text x="176" y="451.0" font-size="12.5" fill="#191919" text-anchor="end">\u escapes</text>
+<line x1="565.8" x2="605.0" y1="447.0" y2="447.0" stroke="#b5b5b5" stroke-width="2"/>
+<circle cx="605.0" cy="447.0" r="6" fill="#f47230" stroke="#ffffff" stroke-width="1.5"><title>\u escapes, RapidJSON: 4,501 MB/s</title></circle>
+<circle cx="565.8" cy="447.0" r="6" fill="#257de0" stroke="#ffffff" stroke-width="1.5"><title>\u escapes, cookjson: 3,689 MB/s</title></circle>
+<text x="176" y="477.0" font-size="12.5" fill="#191919" text-anchor="end">literals</text>
+<line x1="381.3" x2="425.0" y1="473.0" y2="473.0" stroke="#b5b5b5" stroke-width="2"/>
+<circle cx="425.0" cy="473.0" r="6" fill="#f47230" stroke="#ffffff" stroke-width="1.5"><title>literals, RapidJSON: 1,809 MB/s</title></circle>
+<circle cx="381.3" cy="473.0" r="6" fill="#257de0" stroke="#ffffff" stroke-width="1.5"><title>literals, cookjson: 1,450 MB/s</title></circle>
+<text x="176" y="503.0" font-size="12.5" fill="#191919" text-anchor="end">large.json</text>
+<line x1="535.0" x2="582.5" y1="499.0" y2="499.0" stroke="#b5b5b5" stroke-width="2"/>
+<circle cx="582.5" cy="499.0" r="6" fill="#f47230" stroke="#ffffff" stroke-width="1.5"><title>large.json, RapidJSON: 4,016 MB/s</title></circle>
+<circle cx="535.0" cy="499.0" r="6" fill="#257de0" stroke="#ffffff" stroke-width="1.5"><title>large.json, cookjson: 3,157 MB/s</title></circle>
+<text x="176" y="529.0" font-size="12.5" fill="#191919" text-anchor="end">escaped strings</text>
+<line x1="487.9" x2="538.3" y1="525.0" y2="525.0" stroke="#b5b5b5" stroke-width="2"/>
+<circle cx="538.3" cy="525.0" r="6" fill="#f47230" stroke="#ffffff" stroke-width="1.5"><title>escaped strings, RapidJSON: 3,211 MB/s</title></circle>
+<circle cx="487.9" cy="525.0" r="6" fill="#257de0" stroke="#ffffff" stroke-width="1.5"><title>escaped strings, cookjson: 2,487 MB/s</title></circle>
+<text x="176" y="555.0" font-size="12.5" fill="#191919" text-anchor="end">nested arrays</text>
+<line x1="283.8" x2="366.9" y1="551.0" y2="551.0" stroke="#b5b5b5" stroke-width="2"/>
+<circle cx="366.9" cy="551.0" r="6" fill="#f47230" stroke="#ffffff" stroke-width="1.5"><title>nested arrays, RapidJSON: 1,348 MB/s</title></circle>
+<circle cx="283.8" cy="551.0" r="6" fill="#257de0" stroke="#ffffff" stroke-width="1.5"><title>nested arrays, cookjson: 885 MB/s</title></circle>
+</svg>

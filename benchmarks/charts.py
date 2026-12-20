@@ -5,13 +5,15 @@
     build/benchmark_rapidjson_simd > simd.md
     benchmarks/charts.py plain.md simd.md [before.md]
 
-This writes utf8.svg and utf16.svg to the current directory.  With the results
-of an older version, it also writes before-after.svg.
+This writes utf8.svg and utf16.svg for the parser, and write-utf8.svg and
+write-utf16.svg for the writer, to the current directory.  With the results of an older
+version, it also writes before-after.svg.  Benchmarks that are not in the results, such as
+with -b, are left out.
 
     benchmarks/charts.py --ratios gcc "GCC 15.2, x64" plain1.md simd1.md [plain2.md simd2.md ...]
 
 This is for computers whose speed changes from run to run, such as shared ones.  It
-writes utf8-gcc.svg and utf16-gcc.svg, with how many times as fast as RapidJSON
+writes the same charts as utf8-gcc.svg and so on, with how many times as fast as RapidJSON
 cookjson is.  Both are from the same run, and the dot is the median of the runs.
 """
 import math
@@ -154,30 +156,40 @@ def dot(x, y, color, hollow, title=None, radius=6):
     return f'<circle cx="{x:.1f}" cy="{y}" r="{radius}" fill="{color}" stroke="#ffffff" stroke-width="1.5">{tip}</circle>'
 
 
+# The start of the file name, the section without the encoding, what cookjson is compared
+# with, the title, and the description.
+CHARTS = (
+    ("", "get the values", "RapidJSON exact", "", "Getting every string and number from memory, with exact numbers."),
+    ("write-", "write the values", "RapidJSON", "writer, ", "Writing the same strings and numbers to memory."),
+)
+
+
 def column(sections, section, name):
     return {key: row[name] for key, row in sections[section].items()}
 
 
-def ratios(runs, section):
+def ratios(runs, section, rapid_name):
     """Get {input: [ratio of each run]}."""
     cook = [column(run, section, "cookjson") for run in runs]
-    rapid = [column(run, section, "RapidJSON exact") for run in runs]
+    rapid = [column(run, section, rapid_name) for run in runs]
     return {name: [c[name] / r[name] for c, r in zip(cook, rapid)] for name in cook[0]}
 
 
 def main_ratios(suffix, system, *paths):
     plain, simd = [load(path) for path in paths[::2]], [load(path) for path in paths[1::2]]
-    note = ("Getting every string and number from memory, with exact numbers.  "
-            f"Dots are the median of {len(plain)} runs, lines their range.")
-    for encoding in ("UTF-8", "UTF-16"):
-        section = f"{encoding}, get the values"
-        series = [("compared with RapidJSON", ORANGE, ratios(plain, section))]
-        if encoding == "UTF-8":     # RapidJSON has no SIMD code for UTF-16
-            series.append(("compared with RapidJSON with SIMD", AQUA, ratios(simd, section)))
-        data = series[0][2]
-        draw_ratios(f"{encoding.lower().replace('-', '')}-{suffix}.svg",
-                    f"CookJson and RapidJSON, {encoding}, {system}", note, series,
-                    sorted(data, key=lambda name: -statistics.median(data[name])))
+    for prefix, kind, rapid_name, title, note in CHARTS:
+        for encoding in ("UTF-8", "UTF-16"):
+            section = f"{encoding}, {kind}"
+            if section not in plain[0]:
+                continue
+            series = [("compared with RapidJSON", ORANGE, ratios(plain, section, rapid_name))]
+            if encoding == "UTF-8":     # RapidJSON has no SIMD code for UTF-16
+                series.append(("compared with RapidJSON with SIMD", AQUA, ratios(simd, section, rapid_name)))
+            data = series[0][2]
+            draw_ratios(f"{prefix}{encoding.lower().replace('-', '')}-{suffix}.svg",
+                        f"CookJson and RapidJSON, {title}{encoding}, {system}",
+                        f"{note}  Dots are the median of {len(plain)} runs, lines their range.", series,
+                        sorted(data, key=lambda name: -statistics.median(data[name])))
 
 
 def main():
@@ -187,27 +199,27 @@ def main():
     if len(sys.argv) not in (3, 4):
         sys.exit(__doc__)
     plain, simd = load(sys.argv[1]), load(sys.argv[2])
-    note = "Getting every string and number from memory, with exact numbers. Further right is faster."
 
-    utf8 = "UTF-8, get the values"
-    cook = column(plain, utf8, "cookjson")
-    rapid = column(plain, utf8, "RapidJSON exact")
-    rapid_simd = column(simd, utf8, "RapidJSON exact")
-    names = sorted(cook, key=lambda name: -cook[name] / rapid[name])
-    draw("utf8.svg", "CookJson and RapidJSON, UTF-8", note,
-         [("cookjson", BLUE, False, cook), ("RapidJSON", ORANGE, False, rapid),
-          ("RapidJSON with SIMD", AQUA, False, rapid_simd)], names)
-
-    utf16 = "UTF-16, get the values"
-    cook16 = column(plain, utf16, "cookjson")
-    rapid16 = column(plain, utf16, "RapidJSON exact")
-    draw("utf16.svg", "CookJson and RapidJSON, UTF-16", note,
-         [("cookjson", BLUE, False, cook16), ("RapidJSON", ORANGE, False, rapid16)],
-         sorted(cook16, key=lambda name: -cook16[name] / rapid16[name]))
+    for prefix, kind, rapid_name, title, note in CHARTS:
+        for encoding in ("UTF-8", "UTF-16"):
+            section = f"{encoding}, {kind}"
+            if section not in plain:
+                continue
+            cook = column(plain, section, "cookjson")
+            rapid = column(plain, section, rapid_name)
+            series = [("cookjson", BLUE, False, cook), ("RapidJSON", ORANGE, False, rapid)]
+            if encoding == "UTF-8":
+                series.append(("RapidJSON with SIMD", AQUA, False, column(simd, section, rapid_name)))
+            draw(f"{prefix}{encoding.lower().replace('-', '')}.svg",
+                 f"CookJson and RapidJSON, {title}{encoding}", f"{note} Further right is faster.", series,
+                 sorted(cook, key=lambda name: -cook[name] / rapid[name]))
 
     if len(sys.argv) == 4:
-        before = column(load(sys.argv[3]), utf8, "cookjson")
-        draw("before-after.svg", "CookJson before and after, UTF-8", note,
+        section = "UTF-8, get the values"
+        cook = column(plain, section, "cookjson")
+        rapid = column(plain, section, "RapidJSON exact")
+        before = column(load(sys.argv[3]), section, "cookjson")
+        draw("before-after.svg", "CookJson before and after, UTF-8", CHARTS[0][4] + " Further right is faster.",
              [("cookjson before", BLUE, True, before), ("cookjson after", BLUE, False, cook),
               ("RapidJSON", ORANGE, False, rapid)],
              sorted(cook, key=lambda name: -cook[name] / before[name]), arrow=True)

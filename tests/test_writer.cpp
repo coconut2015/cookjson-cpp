@@ -422,6 +422,44 @@ testWrongCalls ()
 }
 
 static void
+testAllocator ()
+{
+    Heap heap = { 0, 0, 100000 };
+    {
+        typedef JsonWriter<StringOutput, TestAllocator<int> > CustomWriter;     // has to be rebound
+        std::string json;
+        StringOutput output (json);
+        CustomWriter writer (output, 0, false, TestAllocator<int> (heap));
+        for (int i = 0; i < 100; ++i)
+        {
+            writer.startArray ();
+        }
+        ASSERT_TRUE (heap.count > 0);
+        for (int i = 0; i < 100; ++i)
+        {
+            writer.endArray ();
+        }
+        writer.finish ();
+        ASSERT_EQ (json, std::string (100, '[') + std::string (100, ']'));
+
+        // Not enough memory
+        heap.limit = heap.bytes;
+        CustomWriter failed (output, 0, false, TestAllocator<int> (heap));
+        bool thrown = false;
+        try
+        {
+            failed.startArray ();
+        }
+        catch (const std::bad_alloc&)
+        {
+            thrown = true;
+        }
+        ASSERT_TRUE (thrown);
+    }
+    ASSERT_EQ (heap.count, 0u);
+}
+
+static void
 testBOM ()
 {
     std::string json;
@@ -613,6 +651,7 @@ main (int argc, const char* argv[])
     testStructures ();
     testPointers ();
     testWrongCalls ();
+    testAllocator ();
     testBOM ();
     testDom ();
     testOutputs ();

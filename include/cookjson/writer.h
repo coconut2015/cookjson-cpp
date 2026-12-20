@@ -40,7 +40,8 @@ namespace cookjson
  * Writes JSON piece by piece.
  *
  * The output gets the last part in finish (), so always call it at the end.
- * After an exception from the output, the writer cannot be used anymore.
+ * After an exception from the output or the allocator, the writer cannot be used
+ * anymore.
  *
  * @tparam  Output
  *          the type of the output, such as StringOutput.  It also decides

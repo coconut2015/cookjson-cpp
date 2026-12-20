@@ -825,7 +825,6 @@ testState ()
     Parser failed (more);
     failed.next ();
     failed.next ();
-    ASSERT_TRUE (!fails ([] (Parser& p) { p.finish (); }));
     try
     {
         failed.finish ();

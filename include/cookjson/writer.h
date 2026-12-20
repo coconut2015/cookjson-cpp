@@ -48,14 +48,24 @@ namespace cookjson
  *          between UTF-8 and UTF-16.
  * @tparam  Allocator
  *          the allocator for the memory of the writer.
+ * @since   1.0
  */
 template<class Output, class Allocator = std::allocator<char> >
 class JsonWriter
 {
 public:
-    /** The character type. */
+    /**
+     * The character type.
+     *
+     * @since   1.0
+     */
     typedef typename Output::char_type  char_type;
-    /** The type of references to strings. */
+
+    /**
+     * The type of references to strings.
+     *
+     * @since   1.0
+     */
     typedef BasicStringRef<char_type>   string_ref_type;
 
     /**
@@ -71,6 +81,7 @@ public:
      *          one to recognize the encoding.
      * @param   allocator
      *          the allocator for the memory of the writer.
+     * @since   1.0
      */
     explicit JsonWriter (Output& output, unsigned int indent = 0, bool writeBOM = false,
                          const Allocator& allocator = Allocator ())
@@ -95,6 +106,7 @@ public:
      * @throws  JsonException
      *          with JsonError::STATE if a value is not valid here, such as in an
      *          object without a key, or after the document is complete.
+     * @since   1.0
      */
     void startObject () { startStructure ('{', State::FIRST_KEY); }
 
@@ -106,6 +118,7 @@ public:
      * @throws  JsonException
      *          with JsonError::STATE if this is not where an object needs a
      *          key.
+     * @since   1.0
      */
     void
     startObject (const string_ref_type& key)
@@ -122,10 +135,15 @@ public:
      * @throws  JsonException
      *          with JsonError::STATE if this is not where an object needs a
      *          key.
+     * @since   1.0
      */
     void startObject (const char_type* key) { startObject (string_ref_type (key)); }
 
-    /** Not available, since a key cannot be null. */
+    /**
+     * Not available, since a key cannot be null.
+     *
+     * @since   1.0
+     */
     void startObject (std::nullptr_t) = delete;
 
     /**
@@ -134,6 +152,7 @@ public:
      * @throws  JsonException
      *          with JsonError::STATE if this is not in an object, or if a key has
      *          no value yet.
+     * @since   1.0
      */
     void endObject () { endStructure ('}', State::FIRST_KEY, State::NEXT_KEY, "endObject ()"); }
 
@@ -142,6 +161,7 @@ public:
      *
      * @throws  JsonException
      *          with JsonError::STATE if a value is not valid here.
+     * @since   1.0
      */
     void startArray () { startStructure ('[', State::FIRST_ELEMENT); }
 
@@ -153,6 +173,7 @@ public:
      * @throws  JsonException
      *          with JsonError::STATE if this is not where an object needs a
      *          key.
+     * @since   1.0
      */
     void
     startArray (const string_ref_type& key)
@@ -169,10 +190,15 @@ public:
      * @throws  JsonException
      *          with JsonError::STATE if this is not where an object needs a
      *          key.
+     * @since   1.0
      */
     void startArray (const char_type* key) { startArray (string_ref_type (key)); }
 
-    /** Not available, since a key cannot be null. */
+    /**
+     * Not available, since a key cannot be null.
+     *
+     * @since   1.0
+     */
     void startArray (std::nullptr_t) = delete;
 
     /**
@@ -180,6 +206,7 @@ public:
      *
      * @throws  JsonException
      *          with JsonError::STATE if this is not in an array.
+     * @since   1.0
      */
     void endArray () { endStructure (']', State::FIRST_ELEMENT, State::NEXT_ELEMENT, "endArray ()"); }
 
@@ -193,6 +220,7 @@ public:
      * @throws  JsonException
      *          with JsonError::STATE if this is not where an object needs a
      *          key.
+     * @since   1.0
      */
     void
     writeKey (const string_ref_type& key)
@@ -221,10 +249,15 @@ public:
      * @throws  JsonException
      *          with JsonError::STATE if this is not where an object needs a
      *          key.
+     * @since   1.0
      */
     void writeKey (const char_type* key) { writeKey (string_ref_type (key)); }
 
-    /** Not available, since a key cannot be null. */
+    /**
+     * Not available, since a key cannot be null.
+     *
+     * @since   1.0
+     */
     void writeKey (std::nullptr_t) = delete;
 
     /**
@@ -232,6 +265,7 @@ public:
      *
      * @throws  JsonException
      *          with JsonError::STATE if a value is not valid here.
+     * @since   1.0
      */
     void
     write (std::nullptr_t)
@@ -242,10 +276,13 @@ public:
     /**
      * Write true or false.  Pointers do not convert to it.
      *
+     * @tparam  T
+     *          bool.
      * @param   value
      *          the value.
      * @throws  JsonException
      *          with JsonError::STATE if a value is not valid here.
+     * @since   1.0
      */
     template<class T, typename std::enable_if<std::is_same<T, bool>::value, int>::type = 0>
     void
@@ -264,10 +301,13 @@ public:
     /**
      * Write an integer of any type, but not a character such as 'a'.
      *
+     * @tparam  T
+     *          the integer type.
      * @param   value
      *          the value.
      * @throws  JsonException
      *          with JsonError::STATE if a value is not valid here.
+     * @since   1.0
      */
     template<class T, typename std::enable_if<IsJsonInteger<T>::value, int>::type = 0>
     void
@@ -285,12 +325,15 @@ public:
      * It gets the fewest digits that are still read as the same double, and a
      * fraction or an exponent, such as 2.0.
      *
+     * @tparam  T
+     *          the floating point type.
      * @param   value
      *          the value.
      * @throws  JsonException
      *          with JsonError::RANGE if it is infinite or not a number, since
      *          JSON does not have these, or with JsonError::STATE if a value is
      *          not valid here.
+     * @since   1.0
      */
     template<class T, typename std::enable_if<std::is_floating_point<T>::value, int>::type = 0>
     void
@@ -315,6 +358,7 @@ public:
      *          the string.
      * @throws  JsonException
      *          with JsonError::STATE if a value is not valid here.
+     * @since   1.0
      */
     void
     write (const string_ref_type& text)
@@ -330,16 +374,22 @@ public:
      *          write (nullptr) to write null.
      * @throws  JsonException
      *          with JsonError::STATE if a value is not valid here.
+     * @since   1.0
      */
     void write (const char_type* text) { write (string_ref_type (text)); }
 
     /**
      * Write a string.
      *
+     * @tparam  Traits
+     *          the character traits of the string.
+     * @tparam  StringAllocator
+     *          the allocator of the string.
      * @param   text
      *          the string.
      * @throws  JsonException
      *          with JsonError::STATE if a value is not valid here.
+     * @since   1.0
      */
     template<class Traits, class StringAllocator>
     void
@@ -351,11 +401,14 @@ public:
     /**
      * Write a value with everything in it.
      *
+     * @tparam  ValueAllocator
+     *          the allocator of the value.
      * @param   value
      *          the value.
      * @throws  JsonException
      *          with JsonError::RANGE if a number in it is infinite, or with
      *          JsonError::STATE if a value is not valid here.
+     * @since   1.0
      */
     template<class ValueAllocator>
     void
@@ -397,12 +450,15 @@ public:
     /**
      * Write a key and its value.
      *
+     * @tparam  T
+     *          the type of the value.
      * @param   key
      *          the key.
      * @param   value
      *          anything that write (value) accepts.
      * @throws  JsonException
      *          as writeKey (key) and write (value) do.
+     * @since   1.0
      */
     template<class T>
     void
@@ -415,12 +471,15 @@ public:
     /**
      * Write a key and its value.
      *
+     * @tparam  T
+     *          the type of the value.
      * @param   key
      *          the key, a NUL terminated string.  It must not be a null pointer.
      * @param   value
      *          anything that write (value) accepts.
      * @throws  JsonException
      *          as writeKey (key) and write (value) do.
+     * @since   1.0
      */
     template<class T>
     void
@@ -429,7 +488,13 @@ public:
         write (string_ref_type (key), value);
     }
 
-    /** Not available, since a key cannot be null. */
+    /**
+     * Not available, since a key cannot be null.
+     *
+     * @tparam  T
+     *          the type of the value.
+     * @since   1.0
+     */
     template<class T>
     void write (std::nullptr_t, const T& value) = delete;
 
@@ -441,6 +506,7 @@ public:
      *          with JsonError::STATE if there is no value, or if an object or
      *          array was not ended.  Errors of the output also come through,
      *          here and from all functions that write something.
+     * @since   1.0
      */
     void
     finish ()
@@ -745,6 +811,10 @@ private:
 /**
  * Write a value to a string, as JSON.
  *
+ * @tparam  Char
+ *          char for UTF-8, or char16_t for UTF-16.
+ * @tparam  Allocator
+ *          the allocator of the value.
  * @param   value
  *          the value.
  * @param   indent
@@ -753,6 +823,7 @@ private:
  * @return  a std::string, or a std::u16string for a Utf16JsonValue.
  * @throws  JsonException
  *          with JsonError::RANGE if a number is infinite or not a number.
+ * @since   1.0
  */
 template<class Char, class Allocator>
 std::basic_string<Char>

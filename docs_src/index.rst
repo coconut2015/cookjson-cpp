@@ -1,8 +1,8 @@
 cookjson-cpp
 ============
 
-cookjson-cpp reads and writes JSON in C++11. It can read a document into memory, as a tree of values (a
-DOM):
+cookjson-cpp reads and writes JSON in C++11. It can read a document into memory, as a tree of
+values (a DOM):
 
 .. code-block:: cpp
 
@@ -55,7 +55,7 @@ and reads strings and numbers when it wants them:
    split between two reads, and the memory for that comes from your allocator.
 
 **Fast.**
-   The parser is faster than RapidJSON on most documents. See :doc:`reference/performance`.
+   The parser and the writer are faster than RapidJSON on most UTF-8 documents. See :doc:`reference/performance`.
 
 Version
 -------
@@ -101,6 +101,7 @@ cookjson-cpp is licensed under the `Apache License 2.0
    reference/sources
    reference/strings
    reference/events
+   reference/version
 
 .. toctree::
    :maxdepth: 2
@@ -135,4 +136,6 @@ Where to go next
   :doc:`getting-started/quick-start`.
 - Reading objects inside of objects? See :doc:`guide/nested`.
 - Need the whole document in memory? See :doc:`guide/dom`.
-- Looking something up? See :doc:`reference/value` and :doc:`reference/parser`.
+- Writing JSON? See :doc:`guide/writing`.
+- Looking something up? See :doc:`reference/value`, :doc:`reference/parser` and
+  :doc:`reference/writer`.

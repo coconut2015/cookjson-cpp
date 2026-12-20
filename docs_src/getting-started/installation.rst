@@ -75,7 +75,8 @@ One header has everything, in the namespace ``cookjson``:
    #if COOKJSON_VERSION >= 10000
 
 Versions with the same first number are compatible: a program that works with 1.0 also works
-with later versions up to 2.0.
+with later versions up to 2.0. In the :doc:`reference <../reference/version>`, *Since* is the version that
+added a function.
 
 Next steps
 ----------

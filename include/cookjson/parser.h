@@ -49,7 +49,11 @@ private:
     static char test (...);
 
 public:
-    /** The character type. */
+    /**
+     * The character type.
+     *
+     * @since   1.0
+     */
     typedef decltype (test<Source> (nullptr)) type;
 };
 
@@ -69,8 +73,8 @@ public:
  * comes from the allocator and is reused.
  *
  * The source decides the encoding.  With a source of char16_t, such as
- * Utf16MemorySource or Utf16FileSource, both the input and the strings are UTF-16.  Nothing is
- * converted between the encodings.
+ * Utf16MemorySource or Utf16FileSource, both the input and the strings are
+ * UTF-16.  Nothing is converted between the encodings.
  *
  * The parser checks the JSON syntax, but not whether the characters in
  * strings are valid UTF-8 or UTF-16.
@@ -79,18 +83,38 @@ public:
  *          the input, such as MemorySource.  See source.h.
  * @tparam  Allocator
  *          a standard allocator for any type.  It is rebound as needed.
+ * @since   1.0
  */
 template<class Source, class Allocator = std::allocator<char> >
 class JsonParser
 {
 public:
-    /** The type of the source. */
+    /**
+     * The type of the source.
+     *
+     * @since   1.0
+     */
     typedef Source  source_type;
-    /** The type of the allocator. */
+
+    /**
+     * The type of the allocator.
+     *
+     * @since   1.0
+     */
     typedef Allocator   allocator_type;
-    /** The character type: char for UTF-8, or char16_t for UTF-16. */
+
+    /**
+     * The character type: char for UTF-8, or char16_t for UTF-16.
+     *
+     * @since   1.0
+     */
     typedef typename SourceChar<Source>::type   char_type;
-    /** The type of the strings returned by getString (). */
+
+    /**
+     * The type of the strings returned by getString ().
+     *
+     * @since   1.0
+     */
     typedef BasicStringRef<char_type>           string_ref_type;
 
     static_assert (sizeof (char_type) == 1 || sizeof (char_type) == 2,
@@ -103,6 +127,7 @@ public:
      *          the input, which must outlive this parser.
      * @param   allocator
      *          the allocator to copy.
+     * @since   1.0
      */
     explicit JsonParser (Source& source, const Allocator& allocator = Allocator ())
     : m_source (source),
@@ -132,7 +157,12 @@ public:
     JsonParser (const JsonParser&) = delete;
     JsonParser& operator= (const JsonParser&) = delete;
 
-    /** @return  whether line and block comments are allowed. */
+    /**
+     * Check if line and block comments are allowed.
+     *
+     * @return  whether comments are allowed.
+     * @since   1.0
+     */
     bool isAllowComments () const { return m_allowComments; }
 
     /**
@@ -141,6 +171,7 @@ public:
      *
      * @param   allowComments
      *          whether to allow comments.
+     * @since   1.0
      */
     void setAllowComments (bool allowComments) { m_allowComments = allowComments; }
 
@@ -148,6 +179,7 @@ public:
      * Check if there are more events.
      *
      * @return  false if the root value is complete, or if next () has failed.
+     * @since   1.0
      */
     bool
     hasNext () const
@@ -164,6 +196,7 @@ public:
      * @return  the next event.
      * @throws  JsonException
      *          if the input is not valid.  The parser cannot continue.
+     * @since   1.0
      */
     Event
     next ()
@@ -200,6 +233,7 @@ public:
      * @throws  JsonException
      *          if the input is not valid, or with JsonError::STATE at the end
      *          of an object or array, since no value starts there.
+     * @since   1.0
      */
     void
     skipValue ()
@@ -228,6 +262,7 @@ public:
      *
      * @throws  JsonException
      *          if the input is not valid.
+     * @since   1.0
      */
     void
     skipObject ()
@@ -246,6 +281,7 @@ public:
      *
      * @throws  JsonException
      *          if the input is not valid.
+     * @since   1.0
      */
     void
     skipArray ()
@@ -266,6 +302,7 @@ public:
      * @throws  JsonException
      *          if there is anything else, or if the root value is not
      *          complete.
+     * @since   1.0
      */
     void
     finish ()
@@ -286,20 +323,41 @@ public:
         m_state = State::DONE;
     }
 
-    /** @return  a copy of the allocator. */
+    /**
+     * Get the allocator.
+     *
+     * @return  a copy of the allocator.
+     * @since   1.0
+     */
     Allocator getAllocator () const { return Allocator (m_scratch.getAllocator ()); }
 
-    /** @return  the current event. */
+    /**
+     * Get the current event.
+     *
+     * @return  the current event, or Event::NONE before the first one, after
+     *          finish () and after an error.
+     * @since   1.0
+     */
     Event getEvent () const { return m_event; }
 
-    /** @return  where the current event starts. */
+    /**
+     * Get the location of the current event.
+     *
+     * @return  where the current event starts.
+     * @since   1.0
+     */
     Location
     getLocation () const
     {
         return Location { m_eventLine, m_eventOffset - m_eventLineOffset + 1, m_eventOffset };
     }
 
-    /** @return  the number of objects and arrays that are open. */
+    /**
+     * Get the depth of the current event.
+     *
+     * @return  the number of objects and arrays that are open.
+     * @since   1.0
+     */
     std::size_t getDepth () const { return m_depth; }
 
     /**
@@ -307,6 +365,9 @@ public:
      *
      * @return  the text, which is valid until next () or finish () is called
      *          or the parser is destroyed.
+     * @throws  JsonException
+     *          with JsonError::STATE if the current event is not one of these.
+     * @since   1.0
      */
     string_ref_type
     getString () const
@@ -328,6 +389,9 @@ public:
      *          std::string, or std::u16string for UTF-16.
      * @param   str
      *          the string to assign the text to.
+     * @throws  JsonException
+     *          with JsonError::STATE if the current event is not one of these.
+     * @since   1.0
      */
     template<class Str>
     void
@@ -342,6 +406,9 @@ public:
      * it has no fraction or exponent.
      *
      * @return  whether the number is an integer of any size.
+     * @throws  JsonException
+     *          with JsonError::STATE if the current event is not VALUE_NUMBER.
+     * @since   1.0
      */
     bool
     isIntegralNumber () const
@@ -361,6 +428,7 @@ public:
      * @throws  JsonException
      *          if the number does not fit in the type, or if
      *          isIntegralNumber () is false.
+     * @since   1.0
      */
     template<class Int = std::int64_t>
     Int
@@ -424,6 +492,9 @@ public:
      * Get the current VALUE_NUMBER as a double.
      *
      * @return  the closest double.  Numbers that are too large give infinity.
+     * @throws  JsonException
+     *          with JsonError::STATE if the current event is not VALUE_NUMBER.
+     * @since   1.0
      */
     double
     getDouble () const

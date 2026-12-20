@@ -57,6 +57,6 @@ value is changed, moved or destroyed. It is only for strings: the text of a numb
 Characters that are not valid
 -----------------------------
 
-The parser does not check that strings are valid UTF-8, and passes them on as they
+The parser does not check that strings are valid UTF-8 or UTF-16, and passes them on as they
 are. Control characters in strings, unknown escapes and unpaired surrogates in ``\u``
 escapes are errors.

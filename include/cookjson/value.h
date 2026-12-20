@@ -37,6 +37,8 @@ namespace cookjson
 
 /**
  * The type of a JsonValue.
+ *
+ * @since   1.0
  */
 enum class JsonType
 {
@@ -54,6 +56,7 @@ enum class JsonType
  * @param   type
  *          the type.
  * @return  the name of the type in messages, such as "an object".
+ * @since   1.0
  */
 inline const char*
 getTypeName (JsonType type)
@@ -110,6 +113,7 @@ class BasicJsonObject;
  *          char for UTF-8, or char16_t for UTF-16.
  * @tparam  Allocator
  *          a standard allocator for any type.  It is rebound as needed.
+ * @since   1.0
  */
 template<class Char, class Allocator = std::allocator<char> >
 class BasicJsonValue
@@ -119,24 +123,49 @@ private:
     using RebindAllocator = typename std::allocator_traits<Allocator>::template rebind_alloc<T>;
 
 public:
-    /** The type of the strings returned by getString (). */
+    /**
+     * The type of the strings returned by getString ().
+     *
+     * @since   1.0
+     */
     typedef BasicStringRef<Char>    string_ref_type;
-    /** The type of an array: a std::vector of values. */
+
+    /**
+     * The type of an array: a std::vector of values.
+     *
+     * @since   1.0
+     */
     typedef std::vector<BasicJsonValue, RebindAllocator<BasicJsonValue> >   Array;
-    /** The type of an object. */
+
+    /**
+     * The type of an object.
+     *
+     * @since   1.0
+     */
     typedef BasicJsonObject<Char, Allocator>    Object;
 
-    /** Constructor for null. */
+    /**
+     * Constructor for null.
+     *
+     * @since   1.0
+     */
     BasicJsonValue () noexcept { m_data.large.kind = KIND_NULL; }
 
-    /** Constructor for null. */
+    /**
+     * Constructor for null.
+     *
+     * @since   1.0
+     */
     BasicJsonValue (std::nullptr_t) noexcept { m_data.large.kind = KIND_NULL; }
 
     /**
      * Constructor for a boolean.  This does not convert other types to bool.
      *
+     * @tparam  T
+     *          bool.
      * @param   value
      *          the boolean.
+     * @since   1.0
      */
     template<class T, typename std::enable_if<std::is_same<T, bool>::value, int>::type = 0>
     BasicJsonValue (T value) noexcept { m_data.large.kind = value ? KIND_TRUE : KIND_FALSE; }
@@ -144,8 +173,11 @@ public:
     /**
      * Constructor for an integer.
      *
+     * @tparam  T
+     *          the integer type.
      * @param   value
      *          the integer, of any type except for characters.
+     * @since   1.0
      */
     template<class T, typename std::enable_if<IsJsonInteger<T>::value, int>::type = 0>
     BasicJsonValue (T value) noexcept
@@ -168,8 +200,11 @@ public:
      * Constructor for a floating point number.  This does not convert
      * characters to numbers.
      *
+     * @tparam  T
+     *          the floating point type.
      * @param   value
      *          the number.
+     * @since   1.0
      */
     template<class T, typename std::enable_if<std::is_floating_point<T>::value, int>::type = 0>
     BasicJsonValue (T value) noexcept
@@ -185,6 +220,7 @@ public:
      *          the text, which is copied.
      * @param   allocator
      *          the allocator for the copy.
+     * @since   1.0
      */
     BasicJsonValue (const BasicStringRef<Char>& text, const Allocator& allocator = Allocator ())
     {
@@ -198,22 +234,33 @@ public:
      *          the NUL terminated text, which is copied.
      * @param   allocator
      *          the allocator for the copy.
+     * @since   1.0
      */
     BasicJsonValue (const Char* text, const Allocator& allocator = Allocator ())
     {
         setString (BasicStringRef<Char> (text), allocator);
     }
 
-    /** Null and numbers have no allocator.  0 would be a const Char*. */
+    /**
+     * Not available, since null and numbers have no allocator.  0 would be a
+     * const Char*.
+     *
+     * @since   1.0
+     */
     BasicJsonValue (std::nullptr_t, const Allocator&) = delete;
 
     /**
      * Constructor for a string.
      *
+     * @tparam  Traits
+     *          the character traits of the text.
+     * @tparam  StringAllocator
+     *          the allocator of the text.
      * @param   text
      *          the text, which is copied.
      * @param   allocator
      *          the allocator for the copy.
+     * @since   1.0
      */
     template<class Traits, class StringAllocator>
     BasicJsonValue (const std::basic_string<Char, Traits, StringAllocator>& text,
@@ -222,7 +269,13 @@ public:
         setString (BasicStringRef<Char> (text.data (), text.size ()), allocator);
     }
 
-    /** Copy a value and everything in it. */
+    /**
+     * Copy a value and everything in it.
+     *
+     * @param   other
+     *          the value to copy.
+     * @since   1.0
+     */
     BasicJsonValue (const BasicJsonValue& other)
     {
         switch (other.m_data.large.kind)
@@ -246,14 +299,24 @@ public:
         }
     }
 
-    /** Move a value.  The other one is null afterwards. */
+    /**
+     * Move a value.
+     *
+     * @param   other
+     *          the value to move.  It is null afterwards.
+     * @since   1.0
+     */
     BasicJsonValue (BasicJsonValue&& other) noexcept
     : m_data (other.m_data)
     {
         other.m_data.large.kind = KIND_NULL;
     }
 
-    /** Destructor. */
+    /**
+     * Destructor.
+     *
+     * @since   1.0
+     */
     ~BasicJsonValue ()
     {
         if (m_data.large.kind >= KIND_STRING)
@@ -262,7 +325,14 @@ public:
         }
     }
 
-    /** Copy a value and everything in it. */
+    /**
+     * Copy a value and everything in it.
+     *
+     * @param   other
+     *          the value to copy.
+     * @return  this value.
+     * @since   1.0
+     */
     BasicJsonValue&
     operator= (const BasicJsonValue& other)
     {
@@ -271,7 +341,15 @@ public:
         return *this;
     }
 
-    /** Move a value.  The other one is null afterwards, unless it is the same. */
+    /**
+     * Move a value.
+     *
+     * @param   other
+     *          the value to move.  It is null afterwards, unless it is this
+     *          value.
+     * @return  this value.
+     * @since   1.0
+     */
     BasicJsonValue&
     operator= (BasicJsonValue&& other) noexcept
     {
@@ -281,7 +359,13 @@ public:
         return *this;
     }
 
-    /** Swap two values.  This does not copy their content. */
+    /**
+     * Swap two values.  This does not copy their content.
+     *
+     * @param   other
+     *          the other value.
+     * @since   1.0
+     */
     void
     swap (BasicJsonValue& other) noexcept
     {
@@ -294,6 +378,7 @@ public:
      * @param   allocator
      *          the allocator for the array.
      * @return  the array.
+     * @since   1.0
      */
     static BasicJsonValue
     createArray (const Allocator& allocator = Allocator ())
@@ -311,6 +396,7 @@ public:
      * @param   allocator
      *          the allocator for the object.
      * @return  the object.
+     * @since   1.0
      */
     static BasicJsonValue
     createObject (const Allocator& allocator = Allocator ())
@@ -321,7 +407,12 @@ public:
         return value;
     }
 
-    /** @return  the type of the value. */
+    /**
+     * Get the type.
+     *
+     * @return  the type of the value.
+     * @since   1.0
+     */
     JsonType
     getType () const noexcept
     {
@@ -344,20 +435,62 @@ public:
         }
     }
 
-    /** @return  whether this is null. */
+    /**
+     * Check if this is null.
+     *
+     * @return  whether this is null.
+     * @since   1.0
+     */
     bool isNull () const noexcept { return m_data.large.kind == KIND_NULL; }
-    /** @return  whether this is true or false. */
+
+    /**
+     * Check if this is true or false.
+     *
+     * @return  whether this is true or false.
+     * @since   1.0
+     */
     bool isBool () const noexcept { return getType () == JsonType::BOOLEAN; }
-    /** @return  whether this is a number. */
+
+    /**
+     * Check if this is a number.
+     *
+     * @return  whether this is a number.
+     * @since   1.0
+     */
     bool isNumber () const noexcept { return getType () == JsonType::NUMBER; }
-    /** @return  whether this is a string. */
+
+    /**
+     * Check if this is a string.
+     *
+     * @return  whether this is a string.
+     * @since   1.0
+     */
     bool isString () const noexcept { return getType () == JsonType::STRING; }
-    /** @return  whether this is an array. */
+
+    /**
+     * Check if this is an array.
+     *
+     * @return  whether this is an array.
+     * @since   1.0
+     */
     bool isArray () const noexcept { return m_data.large.kind == KIND_ARRAY; }
-    /** @return  whether this is an object. */
+
+    /**
+     * Check if this is an object.
+     *
+     * @return  whether this is an object.
+     * @since   1.0
+     */
     bool isObject () const noexcept { return m_data.large.kind == KIND_OBJECT; }
 
-    /** @return  the boolean. */
+    /**
+     * Get a boolean.
+     *
+     * @return  the boolean.
+     * @throws  JsonException
+     *          with JsonError::STATE if this is not a boolean.
+     * @since   1.0
+     */
     bool
     getBool () const
     {
@@ -373,6 +506,9 @@ public:
      * was written without a fraction or exponent.
      *
      * @return  whether the number is an integer of any size.
+     * @throws  JsonException
+     *          with JsonError::STATE if this is not a number.
+     * @since   1.0
      */
     bool
     isIntegralNumber () const
@@ -392,6 +528,7 @@ public:
      * @return  whether this is a number that fits in the type, and for which
      *          isIntegralNumber () is true.  This is false for other values,
      *          such as strings.
+     * @since   1.0
      */
     template<class Int = std::int64_t>
     bool
@@ -429,7 +566,9 @@ public:
      *          the integer type.
      * @return  the number.
      * @throws  JsonException
-     *          if isInt () is false for the type.
+     *          with JsonError::STATE if this is not a number, or with
+     *          JsonError::RANGE if isInt () is false for the type.
+     * @since   1.0
      */
     template<class Int = std::int64_t>
     Int
@@ -455,7 +594,14 @@ public:
         }
     }
 
-    /** @return  the number as the closest double. */
+    /**
+     * Get a number as a double.
+     *
+     * @return  the closest double.
+     * @throws  JsonException
+     *          with JsonError::STATE if this is not a number.
+     * @since   1.0
+     */
     double
     getDouble () const
     {
@@ -478,6 +624,9 @@ public:
      *
      * @return  the text, which is valid until this value is changed, moved or
      *          destroyed.
+     * @throws  JsonException
+     *          with JsonError::STATE if this is not a string.
+     * @since   1.0
      */
     string_ref_type
     getString () const
@@ -497,6 +646,9 @@ public:
      *          std::string, or std::u16string for UTF-16.
      * @param   str
      *          the string to assign the text to.
+     * @throws  JsonException
+     *          with JsonError::STATE if this is not a string.
+     * @since   1.0
      */
     template<class Str>
     void
@@ -506,7 +658,14 @@ public:
         str.assign (text.data (), text.size ());
     }
 
-    /** @return  the array. */
+    /**
+     * Get an array.
+     *
+     * @return  the array, with its values.
+     * @throws  JsonException
+     *          with JsonError::STATE if this is not an array.
+     * @since   1.0
+     */
     Array&
     getArray ()
     {
@@ -517,10 +676,24 @@ public:
         return m_data.large.array->content;
     }
 
-    /** @return  the array. */
+    /**
+     * Get an array.
+     *
+     * @return  the array, with its values.
+     * @throws  JsonException
+     *          with JsonError::STATE if this is not an array.
+     * @since   1.0
+     */
     const Array& getArray () const { return const_cast<BasicJsonValue*> (this)->getArray (); }
 
-    /** @return  the object. */
+    /**
+     * Get an object.
+     *
+     * @return  the object, with its members.
+     * @throws  JsonException
+     *          with JsonError::STATE if this is not an object.
+     * @since   1.0
+     */
     Object&
     getObject ()
     {
@@ -531,10 +704,24 @@ public:
         return m_data.large.object->content;
     }
 
-    /** @return  the object. */
+    /**
+     * Get an object.
+     *
+     * @return  the object, with its members.
+     * @throws  JsonException
+     *          with JsonError::STATE if this is not an object.
+     * @since   1.0
+     */
     const Object& getObject () const { return const_cast<BasicJsonValue*> (this)->getObject (); }
 
-    /** @return  the number of values in an array or object. */
+    /**
+     * Get the size of an array or object.
+     *
+     * @return  the number of values in it.
+     * @throws  JsonException
+     *          with JsonError::STATE if this is not an array or object.
+     * @since   1.0
+     */
     std::size_t
     size () const
     {
@@ -556,7 +743,9 @@ public:
      *          the index, starting from 0.
      * @return  the value.
      * @throws  JsonException
-     *          with JsonError::NOT_FOUND if the array is not that long.
+     *          with JsonError::NOT_FOUND if the array is not that long, or with
+     *          JsonError::STATE if this is not an array.
+     * @since   1.0
      */
     BasicJsonValue&
     operator[] (std::size_t index)
@@ -569,7 +758,17 @@ public:
         return array[index];
     }
 
-    /** Get a value of an array.  This is the same for an array that is const. */
+    /**
+     * Get a value of an array.
+     *
+     * @param   index
+     *          the index, starting from 0.
+     * @return  the value.
+     * @throws  JsonException
+     *          with JsonError::NOT_FOUND if the array is not that long, or with
+     *          JsonError::STATE if this is not an array.
+     * @since   1.0
+     */
     const BasicJsonValue&
     operator[] (std::size_t index) const
     {
@@ -583,11 +782,23 @@ public:
      *          the key.
      * @return  the value.
      * @throws  JsonException
-     *          with JsonError::NOT_FOUND if the object does not have the key.
+     *          with JsonError::NOT_FOUND if the object does not have the key,
+     *          or with JsonError::STATE if this is not an object.
+     * @since   1.0
      */
     BasicJsonValue& operator[] (const BasicStringRef<Char>& key) { return getObject ()[key]; }
 
-    /** Get a value of an object.  This is the same for an object that is const. */
+    /**
+     * Get a value of an object.  This does not add the key.
+     *
+     * @param   key
+     *          the key.
+     * @return  the value.
+     * @throws  JsonException
+     *          with JsonError::NOT_FOUND if the object does not have the key,
+     *          or with JsonError::STATE if this is not an object.
+     * @since   1.0
+     */
     const BasicJsonValue& operator[] (const BasicStringRef<Char>& key) const { return getObject ()[key]; }
 
     /**
@@ -595,11 +806,25 @@ public:
      *
      * @param   key
      *          the key.
-     * @return  the value, or nullptr if the object does not have the key.
+     * @return  the value, or nullptr if the object does not have the key.  If
+     *          the key is there more than once, this is the last one.
+     * @throws  JsonException
+     *          with JsonError::STATE if this is not an object.
+     * @since   1.0
      */
     BasicJsonValue* find (const BasicStringRef<Char>& key) { return getObject ().find (key); }
 
-    /** Find a value of an object.  This is the same for an object that is const. */
+    /**
+     * Find a value of an object.
+     *
+     * @param   key
+     *          the key.
+     * @return  the value, or nullptr if the object does not have the key.  If
+     *          the key is there more than once, this is the last one.
+     * @throws  JsonException
+     *          with JsonError::STATE if this is not an object.
+     * @since   1.0
+     */
     const BasicJsonValue* find (const BasicStringRef<Char>& key) const { return getObject ().find (key); }
 
     /**
@@ -608,6 +833,7 @@ public:
      * @param   value
      *          the closest double.
      * @return  a number for which isIntegralNumber () is true.
+     * @since   1.0
      */
     static BasicJsonValue
     createLargeInteger (double value) noexcept
@@ -809,12 +1035,22 @@ private:
 
 /**
  * A key and its value in an object.
+ *
+ * @tparam  Char
+ *          char for UTF-8, or char16_t for UTF-16.
+ * @tparam  Allocator
+ *          a standard allocator for any type.  It is rebound as needed.
+ * @since   1.0
  */
 template<class Char, class Allocator = std::allocator<char> >
 class BasicJsonMember
 {
 public:
-    /** The type of the value. */
+    /**
+     * The type of the value.
+     *
+     * @since   1.0
+     */
     typedef BasicJsonValue<Char, Allocator> Value;
 
     /**
@@ -826,6 +1062,7 @@ public:
      *          the value.
      * @param   allocator
      *          the allocator for the key.
+     * @since   1.0
      */
     BasicJsonMember (const BasicStringRef<Char>& key, Value value, const Allocator& allocator)
     : m_key (key, allocator),
@@ -834,17 +1071,32 @@ public:
     }
 
     /**
+     * Get the key.
+     *
      * @return  the key, which is valid until the object is changed.  It is
      *          empty for a member that was moved from.
+     * @since   1.0
      */
     BasicStringRef<Char>
     getKey () const
     {
         return m_key.isString () ? m_key.getString () : BasicStringRef<Char> ();
     }
-    /** @return  the value. */
+
+    /**
+     * Get the value.
+     *
+     * @return  the value.
+     * @since   1.0
+     */
     Value& getValue () { return m_value; }
-    /** @return  the value. */
+
+    /**
+     * Get the value.
+     *
+     * @return  the value.
+     * @since   1.0
+     */
     const Value& getValue () const { return m_value; }
 
 private:
@@ -862,23 +1114,42 @@ private:
  *          char for UTF-8, or char16_t for UTF-16.
  * @tparam  Allocator
  *          a standard allocator for any type.  It is rebound as needed.
+ * @since   1.0
  */
 template<class Char, class Allocator = std::allocator<char> >
 class BasicJsonObject
 {
 public:
-    /** The type of the values. */
+    /**
+     * The type of the values.
+     *
+     * @since   1.0
+     */
     typedef BasicJsonValue<Char, Allocator>     Value;
-    /** The type of a key and its value. */
+
+    /**
+     * The type of a key and its value.
+     *
+     * @since   1.0
+     */
     typedef BasicJsonMember<Char, Allocator>    Member;
 
 private:
     typedef std::vector<Member, typename std::allocator_traits<Allocator>::template rebind_alloc<Member> > Members;
 
 public:
-    /** To go through the members. */
+    /**
+     * The type of an iterator to go through the members.
+     *
+     * @since   1.0
+     */
     typedef typename Members::iterator          iterator;
-    /** To go through the members. */
+
+    /**
+     * The type of an iterator to go through members that are const.
+     *
+     * @since   1.0
+     */
     typedef typename Members::const_iterator    const_iterator;
 
     /**
@@ -886,27 +1157,67 @@ public:
      *
      * @param   allocator
      *          the allocator for the members and their keys.
+     * @since   1.0
      */
     explicit BasicJsonObject (const Allocator& allocator = Allocator ())
     : m_members (typename Members::allocator_type (allocator))
     {
     }
 
-    /** @return  a copy of the allocator. */
+    /**
+     * Get the allocator.
+     *
+     * @return  a copy of the allocator.
+     * @since   1.0
+     */
     Allocator getAllocator () const { return Allocator (m_members.get_allocator ()); }
 
-    /** @return  the number of members. */
+    /**
+     * Get the number of members.
+     *
+     * @return  the number of members.
+     * @since   1.0
+     */
     std::size_t size () const { return m_members.size (); }
-    /** @return  whether there are no members. */
+
+    /**
+     * Check if the object is empty.
+     *
+     * @return  whether there are no members.
+     * @since   1.0
+     */
     bool empty () const { return m_members.empty (); }
 
-    /** @return  the first member. */
+    /**
+     * Get the start of the members.
+     *
+     * @return  the first member.
+     * @since   1.0
+     */
     iterator begin () { return m_members.begin (); }
-    /** @return  the end of the members. */
+
+    /**
+     * Get the end of the members.
+     *
+     * @return  the position after the last member.
+     * @since   1.0
+     */
     iterator end () { return m_members.end (); }
-    /** @return  the first member. */
+
+    /**
+     * Get the start of the members.
+     *
+     * @return  the first member.
+     * @since   1.0
+     */
     const_iterator begin () const { return m_members.begin (); }
-    /** @return  the end of the members. */
+
+    /**
+     * Get the end of the members.
+     *
+     * @return  the position after the last member.
+     * @since   1.0
+     */
     const_iterator end () const { return m_members.end (); }
 
     /**
@@ -916,6 +1227,7 @@ public:
      *          the key.
      * @return  the value, or nullptr if there is none.  If the key is there
      *          more than once, this is the last one.
+     * @since   1.0
      */
     Value*
     find (const BasicStringRef<Char>& key)
@@ -930,7 +1242,15 @@ public:
         return nullptr;
     }
 
-    /** Find a value.  This is the same for an object that is const. */
+    /**
+     * Find a value.
+     *
+     * @param   key
+     *          the key.
+     * @return  the value, or nullptr if there is none.  If the key is there
+     *          more than once, this is the last one.
+     * @since   1.0
+     */
     const Value*
     find (const BasicStringRef<Char>& key) const
     {
@@ -945,6 +1265,7 @@ public:
      * @return  the value.
      * @throws  JsonException
      *          with JsonError::NOT_FOUND if there is none.
+     * @since   1.0
      */
     Value&
     operator[] (const BasicStringRef<Char>& key)
@@ -957,7 +1278,16 @@ public:
         return *value;
     }
 
-    /** Get a value.  This is the same for an object that is const. */
+    /**
+     * Get a value.  This does not add the key.
+     *
+     * @param   key
+     *          the key.
+     * @return  the value.
+     * @throws  JsonException
+     *          with JsonError::NOT_FOUND if there is none.
+     * @since   1.0
+     */
     const Value&
     operator[] (const BasicStringRef<Char>& key) const
     {
@@ -973,6 +1303,7 @@ public:
      * @param   value
      *          the new value.
      * @return  the value in the object.
+     * @since   1.0
      */
     Value&
     set (const BasicStringRef<Char>& key, Value value)
@@ -995,6 +1326,7 @@ public:
      * @param   value
      *          the value.
      * @return  the value in the object.
+     * @since   1.0
      */
     Value&
     add (const BasicStringRef<Char>& key, Value value)
@@ -1013,6 +1345,7 @@ public:
      *          the first member.
      * @param   last
      *          the end of the members.
+     * @since   1.0
      */
     template<class Iterator>
     void addAll (Iterator first, Iterator last) { m_members.insert (m_members.end (), first, last); }
@@ -1023,6 +1356,7 @@ public:
      * @param   key
      *          the key.
      * @return  whether the key was there.  All members with it are removed.
+     * @since   1.0
      */
     bool
     remove (const BasicStringRef<Char>& key)
@@ -1046,7 +1380,11 @@ public:
         return kept != size;
     }
 
-    /** Remove all members. */
+    /**
+     * Remove all members.
+     *
+     * @since   1.0
+     */
     void clear () { m_members.clear (); }
 
 private:
@@ -1071,17 +1409,46 @@ private:
     Members m_members;
 };
 
-/** A value with UTF-8 strings. */
+/**
+ * A value with UTF-8 strings.
+ *
+ * @since   1.0
+ */
 typedef BasicJsonValue<char>        JsonValue;
-/** An array of values with UTF-8 strings. */
+
+/**
+ * An array of values with UTF-8 strings.
+ *
+ * @since   1.0
+ */
 typedef JsonValue::Array            JsonArray;
-/** An object with UTF-8 strings. */
+
+/**
+ * An object with UTF-8 strings.
+ *
+ * @since   1.0
+ */
 typedef BasicJsonObject<char>       JsonObject;
-/** A value with UTF-16 strings. */
+
+/**
+ * A value with UTF-16 strings.
+ *
+ * @since   1.0
+ */
 typedef BasicJsonValue<char16_t>    Utf16JsonValue;
-/** An array of values with UTF-16 strings. */
+
+/**
+ * An array of values with UTF-16 strings.
+ *
+ * @since   1.0
+ */
 typedef Utf16JsonValue::Array       Utf16JsonArray;
-/** An object with UTF-16 strings. */
+
+/**
+ * An object with UTF-16 strings.
+ *
+ * @since   1.0
+ */
 typedef BasicJsonObject<char16_t>   Utf16JsonObject;
 
 }   // namespace cookjson

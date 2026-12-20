@@ -25,7 +25,7 @@ If you would rather have the document in memory, see :doc:`dom`.
    * - ``VALUE_TRUE``, ``VALUE_FALSE``, ``VALUE_NULL``
      - ``true``, ``false`` and ``null``
    * - ``NONE``
-     - ``next ()`` was not called yet, or it failed.
+     - ``next ()`` was not called yet, it failed, or ``finish ()`` was called.
 
 The order of events
 -------------------

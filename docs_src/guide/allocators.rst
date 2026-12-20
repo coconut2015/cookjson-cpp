@@ -1,7 +1,7 @@
 Memory and Allocators
 =====================
 
-When the parser allocates memory, and how to give it your own allocator.
+When the parser and the writer allocate memory, and how to give them your own allocator.
 
 What is allocated
 -----------------
@@ -25,9 +25,9 @@ state, pass it to the constructor:
 
    cookjson::JsonParser<cookjson::MemorySource, Allocator> parser (source, allocator);
 
-It can be any allocator of C++11, and its value type does not matter. The buffers of
-``FileSource`` and ``StreamSource`` have their own allocator, as the template parameter and the
-last argument of the constructor:
+It can be any allocator of C++11, and its value type does not matter. The sources for files and
+streams have their own allocator for the buffer, as the template parameter and the last argument of
+the constructor:
 
 .. code-block:: cpp
 
@@ -109,9 +109,23 @@ Moving a value moves its memory too. It still belongs to the allocator that it c
 after moving it into an array or object with another one. So the memory, such as a context, must
 not end before the value does.
 
+Writing
+-------
+
+``JsonWriter`` allocates one byte for each object and array that is open. Its buffer of 1024
+characters is in the writer. The allocator is again the second template parameter and the last
+argument of the constructor:
+
+.. code-block:: cpp
+
+   cookjson::JsonWriter<cookjson::StringOutput, Allocator> writer (output, 0, false, allocator);
+
+The string of a ``StringOutput`` uses its own allocator. ``toJson ()`` returns a ``std::string``, with
+``std::allocator``.
+
 Threads
 -------
 
-A parser must be used from one thread at a time. Different parsers do not share anything,
+A parser or writer must be used from one thread at a time. Different ones do not share anything,
 unless their allocators do. A context of cookmem must also be used from one thread at a time, so
 give each thread its own.

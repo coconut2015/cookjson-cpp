@@ -1,6 +1,6 @@
 # Benchmarks
 
-These compare CookJson with [RapidJSON](https://github.com/Tencent/rapidjson).
+These compare cookjson-cpp with [RapidJSON](https://github.com/Tencent/rapidjson).
 
 ```bash
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCOOKJSON_BUILD_BENCHMARKS=ON
@@ -36,18 +36,18 @@ measuring, and do not use either library.
 * **Find the tokens** checks the syntax and counts the tokens.  Numbers are not
   converted.
 * **Get the values** also gets every string and number.
-* CookJson always converts numbers exactly.  **RapidJSON exact** does too, with
+* cookjson-cpp always converts numbers exactly.  **RapidJSON exact** does too, with
   `kParseFullPrecisionFlag`.  **RapidJSON default** can be off in the last digits.
 * **RapidJSON in-situ** overwrites the input, so the time includes a copy of it.  It
   converts numbers like the default.
-* **RapidJSON pull** is `IterativeParseNext ()`, the closest to the CookJson API.  The
+* **RapidJSON pull** is `IterativeParseNext ()`, the closest to the cookjson-cpp API.  The
   others call a handler.
 * **Build a DOM** reads the document into memory, goes through all values, and frees them.
   **RapidJSON malloc** uses `CrtAllocator`.  The default allocator of RapidJSON only frees
   the memory when the whole document is destroyed.  Numbers are exact in all.
 * **Write the values** gives the same keys, strings and numbers to both writers, which write
   to a new string in memory.  **Write a DOM** does it from the DOM of each library.  The speed
-  is for the size of the output of CookJson.  CookJson checks that the calls make a valid
+  is for the size of the output of cookjson-cpp.  cookjson-cpp checks that the calls make a valid
   document, and RapidJSON does not in a release build.
 * Neither parser checks that strings are valid UTF-8 or UTF-16.
 * A new parser is created for each document.

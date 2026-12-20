@@ -90,8 +90,9 @@ Its main pages are
   [nested objects](https://coconut2015.github.io/cookjson-cpp/guide/nested.html) with the parser
 * [writing JSON](https://coconut2015.github.io/cookjson-cpp/guide/writing.html)
 * [files and other sources](https://coconut2015.github.io/cookjson-cpp/guide/sources.html)
-* all functions of the [values](https://coconut2015.github.io/cookjson-cpp/reference/value.html)
-  and the [parser](https://coconut2015.github.io/cookjson-cpp/reference/parser.html)
+* all functions of the [values](https://coconut2015.github.io/cookjson-cpp/reference/value.html),
+  the [parser](https://coconut2015.github.io/cookjson-cpp/reference/parser.html) and the
+  [writer](https://coconut2015.github.io/cookjson-cpp/reference/writer.html)
 
 AI tools can read it as text: [llms.txt](https://coconut2015.github.io/cookjson-cpp/llms.txt)
 has a summary and a list of the pages, and
@@ -307,8 +308,8 @@ The [guide](https://coconut2015.github.io/cookjson-cpp/guide/dom.html) has more 
   `bool read (const char*& begin, const char*& end)`.
   The source also decides the encoding, see [UTF-16](#utf-16).
 * **Allocator** is any standard allocator, `std::allocator` by default.  Pass an
-  allocator with state as the last constructor argument.  `FileSource` and
-  `StreamSource` have the same parameter for their read buffer, so they are written
+  allocator with state as the last constructor argument.  The sources for files and
+  streams have the same parameter for their read buffer, so they are written
   `FileSource<>` with the default one.  `readValue ()` uses the allocator of the parser for the
   values.
 
@@ -336,6 +337,10 @@ Nothing is converted to UTF-8: `getString ()` returns a `Utf16StringRef`, and
 For files and streams, use `Utf16FileSource<>` and `Utf16StreamSource<>`.  They recognize both
 byte orders, with or without a byte order mark.
 
+`toJson ()` writes a `Utf16JsonValue` as a `std::u16string`, and `Utf16StringOutput`,
+`Utf16FileOutput` and `Utf16StreamOutput` are for the writer.  `JsonWriter` can start with a byte
+order mark.
+
 Your own UTF-16 sources need `typedef char16_t char_type;` and
 `bool read (const char16_t*& begin, const char16_t*& end)`, with the code units in the byte
 order of the machine.
@@ -347,14 +352,15 @@ order of the machine.
   the parser.
 * `getInt<T> ()` throws if the number does not fit or is not an integer.  It
   does not truncate.
+* The writer throws if a call would make the document invalid, or for infinity and NaN.
 * If an object has the same key twice, the parser returns both.  The DOM also keeps both, and
   finds the last one.
 * Every error is a `JsonException`.  Errors in the document have the line and column.
 * `\u` escapes are converted to the encoding of the input, and unpaired surrogates
   in them are errors.
 
-Strings are not checked for valid UTF-8 or UTF-16.  A parser must be used from one
-thread at a time.  Several threads can read the same `JsonValue` if none changes it.
+Strings are not checked for valid UTF-8 or UTF-16.  A parser or writer must be used from
+one thread at a time.  Several threads can read the same `JsonValue` if none changes it.
 
 ## Build and test
 

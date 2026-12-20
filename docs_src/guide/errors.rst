@@ -32,11 +32,12 @@ What an exception has
      - The input ended in the middle of the document.
    * - ``STATE``
      - A function was called at the wrong event or on the wrong type of value, such as
-       ``getDouble ()`` at a string.
+       ``getDouble ()`` at a string. For the writer, the call would
+       make the document invalid.
    * - ``RANGE``
-     - The number does not fit in the type.
+     - The number does not fit in the type, or is infinity or NaN, which cannot be written.
    * - ``IO``
-     - The file or stream could not be read.
+     - The file or stream could not be read or written.
    * - ``DEPTH``
      - Too many arrays and objects are inside of each other for a ``JsonValue``.
    * - ``NOT_FOUND``

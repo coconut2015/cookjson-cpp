@@ -210,6 +210,8 @@ public:
     }
 
 private:
+    friend class NumberFormatter;       // uses the same powers
+
     /**
      * The exact middle between two doubles has at most 768 digits.  After more
      * digits than that, only whether the others are all 0 is important.  With

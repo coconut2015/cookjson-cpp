@@ -19,7 +19,9 @@
 #include "cookjson/buffer.h"
 #include "cookjson/event.h"
 #include "cookjson/exception.h"
+#include "cookjson/format.h"
 #include "cookjson/number.h"
+#include "cookjson/output.h"
 #include "cookjson/parser.h"
 #include "cookjson/reader.h"
 #include "cookjson/scan.h"
@@ -27,5 +29,6 @@
 #include "cookjson/string.h"
 #include "cookjson/value.h"
 #include "cookjson/version.h"
+#include "cookjson/writer.h"
 
 #endif  // COOKJSON_H

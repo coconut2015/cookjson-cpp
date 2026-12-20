@@ -74,6 +74,8 @@ An array is a ``std::vector`` of values. An object keeps its members in order:
 - ``add ()`` always adds a member at the end, which is faster.
 - ``remove ()`` removes a key.
 
+``toJson (root)`` gives the value as text again, see :doc:`writing`.
+
 What to know
 ------------
 

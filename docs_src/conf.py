@@ -93,9 +93,8 @@ html_copy_source = False
 
 # For ai_text, which writes the pages as text: the start of llms.txt.
 ai_text_summary = '''
-cookjson-cpp is a header-only C++11 library to read UTF-8 and UTF-16 JSON, with no
-dependencies. It has a DOM, `JsonValue`, and a pull parser, `JsonParser`. There is no JSON
-writer.
+cookjson-cpp is a header-only C++11 library to read and write UTF-8 and UTF-16 JSON, with no
+dependencies. It has a DOM, `JsonValue`, a pull parser, `JsonParser`, and a writer, `JsonWriter`.
 '''
 ai_text_notes = '''
 - Include `<cookjson.h>`. Everything is in the namespace `cookjson`.
@@ -117,6 +116,9 @@ ai_text_notes = '''
 - All errors are a `cookjson::JsonException`.
 - A `JsonValue` is a normal value: `=` copies it. `getArray ()` is a `std::vector`, and
   `getObject ().set ("key", value)` adds or replaces a key.
+- `toJson (value)` returns a `JsonValue` as text, and `toJson (value, 2)` indents it. To write piece
+  by piece, use `JsonWriter` with `startObject ()`, `write ("key", value)`, `endObject ()` and
+  others. Always call its `finish ()` at the end, or the last part is missing.
 - The source must outlive the parser. `FileSource<>` and `StreamSource<>` are templates,
   and so are `Utf16FileSource<>` and `Utf16StreamSource<>` for UTF-16.
 '''

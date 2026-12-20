@@ -8,8 +8,8 @@
 [![UTF-8 and UTF-16](https://img.shields.io/badge/JSON-UTF--8%20%7C%20UTF--16-blue)](#utf-16)
 [![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE.txt)
 
-A header-only C++11 library to read UTF-8 and UTF-16 JSON, with no dependencies.  There are two
-ways to read a document.
+A header-only C++11 library to read and write UTF-8 and UTF-16 JSON, with no
+dependencies.  There are two ways to read a document.
 
 **The DOM** reads it into memory as a tree of values:
 
@@ -48,6 +48,20 @@ the parts that you want into memory.
 [example_dom.cpp](examples/example_dom.cpp) and [example_parser.cpp](examples/example_parser.cpp)
 read the same document in each way.
 
+**Writing** works in both ways too:
+
+```cpp
+std::string json = cookjson::toJson (root);
+
+std::string list;
+cookjson::StringOutput output (list);
+cookjson::JsonWriter<cookjson::StringOutput> writer (output);
+writer.startArray ();
+writer.write (12);
+writer.endArray ();
+writer.finish ();
+```
+
 ## Installation
 
 Add the `include` directory to your include path, or use CMake:
@@ -74,6 +88,7 @@ Its main pages are
 * [values in memory](https://coconut2015.github.io/cookjson-cpp/guide/dom.html), the DOM
 * [events](https://coconut2015.github.io/cookjson-cpp/guide/events.html) and
   [nested objects](https://coconut2015.github.io/cookjson-cpp/guide/nested.html) with the parser
+* [writing JSON](https://coconut2015.github.io/cookjson-cpp/guide/writing.html)
 * [files and other sources](https://coconut2015.github.io/cookjson-cpp/guide/sources.html)
 * all functions of the [values](https://coconut2015.github.io/cookjson-cpp/reference/value.html)
   and the [parser](https://coconut2015.github.io/cookjson-cpp/reference/parser.html)
@@ -190,8 +205,6 @@ The DOM of RapidJSON needs no callbacks, but has surprises of its own:
 | Adding a value | `array.push_back (1)` | `array.PushBack (1, document.GetAllocator ())` |
 | Arrays | a `std::vector` | its own class |
 | Exact `double` | always | with `kParseFullPrecisionFlag` |
-
-cookjson-cpp does not write JSON.  If you need that, RapidJSON does.
 
 ## Performance
 

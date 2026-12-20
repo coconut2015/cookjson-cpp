@@ -56,5 +56,6 @@ Next steps
 ----------
 
 - :doc:`../guide/dom` has more about values in memory, and how to change them.
+- :doc:`../guide/writing` writes JSON.
 - :doc:`../guide/events` explains the events and their order.
 - :doc:`../guide/nested` reads objects inside of objects.

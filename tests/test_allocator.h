@@ -29,15 +29,18 @@ struct Heap
 };
 
 // An allocator with only what the standard requires, and without a default
-// constructor.
+// constructor or implicit conversions.
 template<class T>
 struct TestAllocator
 {
     typedef T value_type;
 
     explicit TestAllocator (Heap& h) : heap (&h) {}
+    // Some allocators need the size of the type.
+    static const std::size_t VALUE_SIZE = sizeof (T);
+
     template<class U>
-    TestAllocator (const TestAllocator<U>& other) : heap (other.heap) {}
+    explicit TestAllocator (const TestAllocator<U>& other) : heap (other.heap) {}
 
     T*
     allocate (std::size_t size)

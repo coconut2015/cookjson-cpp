@@ -283,7 +283,7 @@ The [guide](https://coconut2015.github.io/cookjson-cpp/guide/dom.html) has more 
   values.
 
 `getString ()` of the parser returns a `StringRef` that is **only valid until the next call to
-`next ()`**.  To keep the text, copy it with `getString (str)`, where `str` is any
+`next ()` or `finish ()`**.  To keep the text, copy it with `getString (str)`, where `str` is any
 string type with `assign (const char*, size)`, such as `std::string`.  The text of a
 `JsonValue` is valid for as long as the value is there and does not change.
 

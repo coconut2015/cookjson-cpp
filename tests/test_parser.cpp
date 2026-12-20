@@ -477,6 +477,8 @@ testDoubles ()
         if (std::setlocale (LC_NUMERIC, name) != nullptr)
         {
             ASSERT_EQ (toDouble ("1234.5678901234567890"), 1234.5678901234567890);
+            ASSERT_EQ (toDouble ("-1.5e100"), -1.5e100);
+            ASSERT_EQ (toDouble ("15e100"), 15e100);
             std::setlocale (LC_NUMERIC, "C");
         }
     }
@@ -699,6 +701,92 @@ testState ()
     ASSERT_TRUE (!parser.hasNext ());
     ASSERT_TRUE (fails ([] (Parser& p) { p.next (); }));
     parser.finish ();
+    parser.finish ();
+
+    // It stays failed after finish () fails.
+    MemorySource more ("[] x");
+    Parser failed (more);
+    failed.next ();
+    failed.next ();
+    ASSERT_TRUE (!fails ([] (Parser& p) { p.finish (); }));
+    try
+    {
+        failed.finish ();
+        ASSERT_TRUE (false);
+    }
+    catch (const JsonException& ex)
+    {
+        ASSERT_TRUE (ex.getError () == JsonError::SYNTAX);
+    }
+    try
+    {
+        failed.finish ();
+        ASSERT_TRUE (false);
+    }
+    catch (const JsonException& ex)
+    {
+        ASSERT_TRUE (ex.getError () == JsonError::STATE);
+    }
+
+    // finish () can replace the chunk with the text of the root value.
+    std::istringstream stream ("1234567        ");
+    cookjson::StreamSource<> chunks (stream, 8);
+    JsonParser<cookjson::StreamSource<> > number (chunks);
+    number.next ();
+    ASSERT_EQ (number.getInt<int> (), 1234567);
+    number.finish ();
+    ASSERT_TRUE (number.getEvent () == Event::NONE);
+    try
+    {
+        number.getInt<int> ();
+        ASSERT_TRUE (false);
+    }
+    catch (const JsonException& ex)
+    {
+        ASSERT_TRUE (ex.getError () == JsonError::STATE);
+    }
+}
+
+// StringRef has some functions that the parser does not use.
+static void
+testStringRef ()
+{
+    using cookjson::StringRef;
+    using cookjson::Utf16StringRef;
+
+    ASSERT_TRUE (StringRef (nullptr, 0) == StringRef (""));
+    ASSERT_TRUE (StringRef ("") == StringRef (nullptr, 0));
+    ASSERT_TRUE (StringRef (nullptr, 0) != StringRef ("a"));
+    ASSERT_TRUE ((!std::is_constructible<StringRef, std::nullptr_t>::value));
+
+#if COOKJSON_HAS_STRING_VIEW
+    const std::string_view view = StringRef ("a\0bcd", 3);
+    ASSERT_TRUE (view == std::string_view ("a\0b", 3));
+    const std::u16string_view view16 = Utf16StringRef (u"a\0bcd", 3);
+    ASSERT_TRUE (view16 == std::u16string_view (u"a\0b", 3));
+#endif
+}
+
+// An escape sequence that the input ends in is not the same as a wrong one.
+static void
+testIncompleteEscape ()
+{
+    const std::string json = "\"\\ud83d\\ude00\"";
+    for (std::size_t size = 1; size < json.size (); ++size)
+    {
+        MemorySource source (json.data (), size);
+        Parser parser (source);
+        try
+        {
+            parser.next ();
+            ASSERT_TRUE (false);
+        }
+        catch (const JsonException& ex)
+        {
+            ASSERT_TRUE (ex.getError () == JsonError::UNEXPECTED_EOF);
+            ASSERT_EQ (ex.getLocation ().offset, size);
+        }
+    }
 }
 
 template<class Source, class Char>
@@ -854,9 +942,11 @@ testFiles (const std::string& dir)
 
         MemorySource source (json.data (), json.size ());
         const std::string expected = describe (source, true);
-        if (expected.find ("\nerror ") != std::string::npos)
+        // The first event can be the error.
+        const std::size_t error = ("\n" + expected).find ("\nerror ");
+        if (error != std::string::npos)
         {
-            std::cerr << path << ": " << expected.substr (expected.find ("\nerror ")) << std::endl;
+            std::cerr << path << ": " << expected.substr (error) << std::endl;
             std::exit (1);
         }
 
@@ -902,6 +992,8 @@ main (int argc, const char* argv[])
     testNesting ();
     testUtf16 ();
     testState ();
+    testStringRef ();
+    testIncompleteEscape ();
     testMemory ();
     testLocation ();
     testReadError ();

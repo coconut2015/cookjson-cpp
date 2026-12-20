@@ -133,7 +133,7 @@ public:
     explicit FileSource (std::FILE* file,
                          std::size_t bufferSize = DEFAULT_READ_SIZE,
                          const Allocator& allocator = Allocator ())
-    : m_buffer (bufferSize, '\0', allocator),
+    : m_buffer (bufferSize, '\0', CharAllocator (allocator)),
       m_file (file)
     {
     }
@@ -185,7 +185,7 @@ public:
     explicit StreamSource (std::istream& stream,
                            std::size_t bufferSize = DEFAULT_READ_SIZE,
                            const Allocator& allocator = Allocator ())
-    : m_buffer (bufferSize, '\0', allocator),
+    : m_buffer (bufferSize, '\0', CharAllocator (allocator)),
       m_stream (stream)
     {
     }

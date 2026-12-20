@@ -43,6 +43,8 @@ jobs:
             os: ubuntu-latest
             cxx: clang++
             std: 11
+            # The flags of Release would replace -O1.
+            type: Debug
             flags: -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all
     defaults:
       run:
@@ -73,7 +75,7 @@ jobs:
           CXX: ${{ matrix.cxx != 'cl' && matrix.cxx || '' }}
         run: >
           cmake -S . -B build
-          -DCMAKE_BUILD_TYPE=Release
+          -DCMAKE_BUILD_TYPE=${{ matrix.type || 'Release' }}
           -DCMAKE_CXX_STANDARD=${{ matrix.std }}
           "-DCMAKE_CXX_FLAGS=${{ matrix.flags }}"
           "-DCOOKJSON_TEST_DATA=$PWD/cookjson/tests/data"
@@ -107,6 +109,10 @@ jobs:
           ref: ${{ env.COOKMEM_COMMIT }}
           path: cookmem
           sparse-checkout: include
+
+      # for the test of numbers with another decimal point
+      - name: Install a locale
+        run: sudo locale-gen de_DE.UTF-8
 
       - name: Build and test
         run: |

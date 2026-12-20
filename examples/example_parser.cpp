@@ -45,6 +45,10 @@ readItem (Parser& parser)
         {
             item.price = parser.getDouble ();
         }
+        else
+        {
+            parser.skipValue ();
+        }
     }
     return item;
 }

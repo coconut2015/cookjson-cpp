@@ -106,8 +106,9 @@ ai_text_notes = '''
 - After `KEY_NAME`, call `next ()` to move to the value before reading it.
 - The result of `getString ()` of the parser is only valid until the next `next ()` or `finish ()`. To keep the
   text, or to compare a key after moving to its value, copy it with `getString (str)`.
-- There is no function to skip an object or array. The page about nested objects has one to
-  copy, `skipValue ()`. Use it for keys that you do not know.
+- Call `skipValue ()` of the parser for keys that you do not know, since their values can be objects
+  or arrays. It moves to the end of the value. `skipObject ()` and `skipArray ()` skip the rest of
+  the object or array that the parser is in, which is something else.
 - `getInt<T> ()` throws if the number does not fit, or has a fraction or an exponent.
 - Call `finish ()` at the end to check that nothing follows the document.
 - `JsonValue value = parseJson (text);` reads a whole document into memory, and

@@ -20,27 +20,6 @@
 
 using cookjson::Event;
 
-// [skip]
-/**
- * Skip the current value.  If it is an object or array, this moves to its end.
- */
-template<class Parser>
-void
-skipValue (Parser& parser)
-{
-    const Event event = parser.getEvent ();
-    if (event == Event::START_OBJECT || event == Event::START_ARRAY)
-    {
-        // The depth includes the object or array until its end event.
-        const std::size_t depth = parser.getDepth ();
-        while (parser.getDepth () >= depth)
-        {
-            parser.next ();
-        }
-    }
-}
-// [skip end]
-
 // [read]
 struct Maker
 {
@@ -76,7 +55,7 @@ readMaker (Parser& parser)
         }
         else
         {
-            skipValue (parser);
+            parser.skipValue ();
         }
     }
     return maker;
@@ -106,7 +85,7 @@ readItem (Parser& parser)
         }
         else
         {
-            skipValue (parser);
+            parser.skipValue ();
         }
     }
     return item;

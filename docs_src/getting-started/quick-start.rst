@@ -50,9 +50,7 @@ It prints the same. What the parts do:
 - ``getString ()`` and ``getDouble ()`` read the current event.
 - ``finish ()`` checks that nothing follows the document.
 - Every error is a ``JsonException``, whose message has the line and column.
-
-``readItem ()`` ignores other keys, but only if their values are not objects or
-arrays. :doc:`../guide/nested` shows how to skip those too.
+- ``skipValue ()`` ignores the values of other keys, which can be objects or arrays.
 
 Next steps
 ----------

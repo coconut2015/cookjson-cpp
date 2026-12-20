@@ -61,7 +61,8 @@ are from the RapidJSON repository.
 
 ![Speed with UTF-16](utf16.svg)
 
-`charts.py` draws these from the output of the two programs.
+`charts.py` draws these from the output of the two programs, and also those for GCC and MSVC
+below.
 
 ### UTF-8, find the tokens
 
@@ -196,7 +197,16 @@ with a block of 64 KB, which is why the small record needs so much.
 ### GCC and MSVC
 
 How many times as fast as RapidJSON cookjson is at getting the values, with exact numbers
-in both.  Above 1, cookjson is faster.
+in both.  Above 1, cookjson is faster.  In the charts, the dot is the median of three runs, and
+the line goes from the lowest to the highest.
+
+![GCC, UTF-8](utf8-gcc.svg)
+
+![MSVC, UTF-8](utf8-msvc.svg)
+
+![GCC, UTF-16](utf16-gcc.svg)
+
+![MSVC, UTF-16](utf16-msvc.svg)
 
 | Input | GCC | GCC, SIMD | MSVC | MSVC, SIMD | GCC, UTF-16 | MSVC, UTF-16 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |

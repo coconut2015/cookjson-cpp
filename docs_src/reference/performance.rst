@@ -50,8 +50,30 @@ exact numbers.
 GCC and MSVC
 ------------
 
-The charts are from an Apple M6. This is how many times as fast as RapidJSON cookjson-cpp is
-on x64 with UTF-8. Above 1, cookjson-cpp is faster.
+The charts above are from an Apple M6, and these are from x64 computers. They show how many
+times as fast as RapidJSON cookjson-cpp is, so dots on the right of 1 mean that cookjson-cpp is
+faster. The dot is the median of three runs, and the line goes from the lowest to the highest.
+
+.. image:: ../../benchmarks/utf8-gcc.svg
+   :alt: How many times as fast as RapidJSON cookjson-cpp is with UTF-8 and GCC
+
+.. image:: ../../benchmarks/utf8-msvc.svg
+   :alt: How many times as fast as RapidJSON cookjson-cpp is with UTF-8 and MSVC
+
+With UTF-8, cookjson-cpp is faster on 14 of the 18 documents with both compilers. If RapidJSON
+uses SIMD instructions, it is 12 with GCC and 13 with MSVC, since RapidJSON is then faster with
+long strings.
+
+With UTF-16, cookjson-cpp is faster on 10 of the 18 documents with GCC, and on 13 with MSVC.
+RapidJSON has no SIMD code for UTF-16.
+
+.. image:: ../../benchmarks/utf16-gcc.svg
+   :alt: How many times as fast as RapidJSON cookjson-cpp is with UTF-16 and GCC
+
+.. image:: ../../benchmarks/utf16-msvc.svg
+   :alt: How many times as fast as RapidJSON cookjson-cpp is with UTF-16 and MSVC
+
+The numbers of the charts for UTF-8:
 
 .. list-table::
    :header-rows: 1
@@ -152,16 +174,13 @@ on x64 with UTF-8. Above 1, cookjson-cpp is faster.
      - 5.25
      - 0.67
 
-With UTF-8, cookjson-cpp is faster on 14 of the 18 documents with both compilers. If RapidJSON
-uses SIMD instructions, it is 12 with GCC and 13 with MSVC, since RapidJSON is then faster with
-long strings.
-
 About the numbers
 -----------------
 
-The charts are from one computer, an Apple M6 with Apple clang 21, on 2026-12-19. The table is
-the median of three runs on shared machines with AMD EPYC processors, with GCC 15.2 and MSVC
-19.52. Those runs differ, often by 10 to 30%, so small differences do not mean much.
+The charts in MB per second are from one computer, an Apple M6 with Apple clang 21, on
+2026-12-19. Those for GCC and MSVC are from three runs on shared machines with AMD EPYC
+processors, with GCC 15.2 and MSVC 19.52. Those runs differ, often by 10 to 30%, so small
+differences do not mean much.
 
 :source:`benchmarks/README.md <benchmarks/README.md>` has all numbers, also for files and
 for finding the tokens only, and explains how to run the benchmarks on your computer.

@@ -126,6 +126,7 @@ extern double maxSpread;
 void findTokens (const std::vector<Input>& inputs);     // find_tokens.cpp
 void getValues (const std::vector<Input>& inputs);      // get_values.cpp
 void readFiles (const std::vector<Input>& inputs);      // read_files.cpp
+void buildDom (const std::vector<Input>& inputs);       // build_dom.cpp
 void countMemory (const std::vector<Input>& inputs);    // count_memory.cpp
 
 #endif  // COOKJSON_BENCHMARK_H

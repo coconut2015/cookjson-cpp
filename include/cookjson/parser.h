@@ -211,6 +211,9 @@ public:
         }
     }
 
+    /** @return  a copy of the allocator. */
+    Allocator getAllocator () const { return Allocator (m_scratch.getAllocator ()); }
+
     /** @return  the current event. */
     Event getEvent () const { return m_event; }
 

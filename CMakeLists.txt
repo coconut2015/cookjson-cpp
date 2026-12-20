@@ -34,12 +34,17 @@ if (COOKJSON_BUILD_TESTS)
 	add_test (NAME test_parser
 		COMMAND test_parser "${COOKJSON_TEST_DATA}")
 
+	add_executable (test_value tests/test_value.cpp)
+	target_link_libraries (test_value PRIVATE cookjson::cookjson)
+	add_test (NAME test_value
+		COMMAND test_value "${COOKJSON_TEST_DATA}")
+
 	add_executable (example_parser examples/example_parser.cpp)
 	target_link_libraries (example_parser PRIVATE cookjson::cookjson)
 	add_test (NAME example_parser COMMAND example_parser)
 
 	# The examples of the documentation, with the output that it shows.
-	foreach (name allocator errors events nested numbers source utf16)
+	foreach (name allocator dom errors events nested numbers source utf16)
 		add_executable (docs_${name} tests/docs/${name}.cpp)
 		target_link_libraries (docs_${name} PRIVATE cookjson::cookjson)
 		add_test (NAME docs_${name}
@@ -72,6 +77,7 @@ if (COOKJSON_BUILD_BENCHMARKS)
 
 	foreach (name benchmark_rapidjson benchmark_rapidjson_simd)
 		add_executable (${name}
+			benchmarks/build_dom.cpp
 			benchmarks/count_memory.cpp
 			benchmarks/find_tokens.cpp
 			benchmarks/get_values.cpp

@@ -17,7 +17,7 @@ What an exception has
 
 - ``what ()`` is the message, with the position.
 - ``getLocation ()`` has the ``line``, ``column`` and ``offset`` as numbers. The line is 0
-  if the error has no position, as when a file cannot be read.
+  if the error has no position, as when a file cannot be read, or from a ``JsonValue``.
 - ``getError ()`` is the type of the error:
 
 .. list-table::
@@ -31,11 +31,16 @@ What an exception has
    * - ``UNEXPECTED_EOF``
      - The input ended in the middle of the document.
    * - ``STATE``
-     - A function was called at the wrong event, such as ``getDouble ()`` at a string.
+     - A function was called at the wrong event or on the wrong type of value, such as
+       ``getDouble ()`` at a string.
    * - ``RANGE``
      - The number does not fit in the type.
    * - ``IO``
      - The file or stream could not be read.
+   * - ``DEPTH``
+     - Too many arrays and objects are inside of each other for a ``JsonValue``.
+   * - ``NOT_FOUND``
+     - An object in memory does not have the key, or an array is not that long.
 
 After an error
 --------------

@@ -65,6 +65,7 @@ main (int argc, const char* argv[])
         findTokens (inputs);
         getValues (inputs);
         readFiles (inputs);
+        buildDom (inputs);
         countMemory (inputs);
     }
     catch (const std::exception& ex)

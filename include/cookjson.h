@@ -21,8 +21,10 @@
 #include "cookjson/exception.h"
 #include "cookjson/number.h"
 #include "cookjson/parser.h"
+#include "cookjson/reader.h"
 #include "cookjson/scan.h"
 #include "cookjson/source.h"
 #include "cookjson/string.h"
+#include "cookjson/value.h"
 
 #endif  // COOKJSON_H

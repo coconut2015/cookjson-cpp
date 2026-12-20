@@ -7,7 +7,7 @@ with exact numbers.
 
 In short:
 
-- With UTF-8, cookjson-cpp is faster on 14 of the 18 documents, and on 16 of them if
+- With UTF-8, cookjson-cpp is faster on 14 of the 18 documents, and on 15 of them if
   RapidJSON uses SIMD instructions. cookjson-cpp does not need those.
 - RapidJSON is faster with documents that are mostly brackets (*nested arrays*) or
   ``true``, ``false`` and ``null`` (*literals*).
@@ -29,14 +29,122 @@ UTF-16
 .. image:: ../../benchmarks/utf16.svg
    :alt: Speed of cookjson-cpp and RapidJSON with UTF-16
 
+GCC and MSVC
+------------
+
+The charts are from an Apple M6. This is how many times as fast as RapidJSON cookjson-cpp is
+on x64 with UTF-8.
+Above 1, cookjson-cpp is faster.
+
+.. list-table::
+   :header-rows: 1
+
+   * - Input
+     - GCC
+     - GCC, SIMD
+     - MSVC
+     - MSVC, SIMD
+   * - one small record
+     - 1.19
+     - 1.21
+     - 1.34
+     - 1.15
+   * - records
+     - 1.41
+     - 1.42
+     - 1.35
+     - 1.16
+   * - records, indented
+     - 1.18
+     - 1.24
+     - 1.26
+     - 1.10
+   * - integers
+     - 0.97
+     - 0.97
+     - 1.26
+     - 1.33
+   * - short decimals
+     - 0.87
+     - 0.88
+     - 0.97
+     - 0.96
+   * - 17 digit decimals
+     - 1.66
+     - 1.66
+     - 1.83
+     - 1.94
+   * - short strings
+     - 1.88
+     - 2.28
+     - 1.63
+     - 1.74
+   * - long strings
+     - 4.63
+     - 0.47
+     - 7.94
+     - 0.76
+   * - escaped strings
+     - 1.73
+     - 2.03
+     - 1.11
+     - 1.14
+   * - ``\u`` escapes
+     - 1.07
+     - 1.15
+     - 1.13
+     - 1.19
+   * - Chinese strings
+     - 3.58
+     - 0.66
+     - 5.30
+     - 1.03
+   * - nested arrays
+     - 0.80
+     - 0.97
+     - 0.42
+     - 0.56
+   * - literals
+     - 1.00
+     - 1.04
+     - 0.94
+     - 1.07
+   * - large.json
+     - 0.97
+     - 1.04
+     - 0.99
+     - 0.92
+   * - sample.json
+     - 3.48
+     - 1.21
+     - 3.23
+     - 1.24
+   * - alotofkeys.json
+     - 1.99
+     - 1.16
+     - 2.51
+     - 1.00
+   * - mixed.json
+     - 1.40
+     - 1.22
+     - 1.50
+     - 1.09
+   * - paragraphs.json
+     - 3.64
+     - 0.55
+     - 5.25
+     - 0.67
+
+With UTF-8, cookjson-cpp is faster on 14 of the 18 documents with both compilers. If RapidJSON
+uses SIMD instructions, it is 12 with GCC and 13 with MSVC, since RapidJSON is then faster with
+long strings.
+
 About the numbers
 -----------------
 
-They are from one computer, an Apple M6 with Apple clang 21, on 2026-12-19. Other
-computers and compilers give other results.
-
-They were measured before the benchmark was split into several files. The program of today
-gives lower numbers for cookjson-cpp with some documents, most of all *nested arrays*.
+The charts are from one computer, an Apple M6 with Apple clang 21, on 2026-12-19. The table is
+the median of three runs on shared machines with AMD EPYC processors, with GCC 15.2 and MSVC
+19.52. Those runs differ, often by 10 to 30%, so small differences do not mean much.
 
 :source:`benchmarks/README.md <benchmarks/README.md>` has all numbers, also for files and
 for finding the tokens only, and explains how to run the benchmarks on your computer.

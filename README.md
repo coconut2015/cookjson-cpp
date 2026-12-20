@@ -154,14 +154,23 @@ the scale is logarithmic.
 [![Speed of cookjson-cpp and RapidJSON with UTF-8](benchmarks/utf8.svg)](benchmarks/README.md)
 
 cookjson-cpp is faster than RapidJSON on 14 of the 18 documents, and faster than RapidJSON
-with SIMD on 16.  It does not need SIMD instructions or compiler flags for this.
+with SIMD on 15.  It does not need SIMD instructions or compiler flags for this.
 
 RapidJSON is faster with documents that are mostly brackets (*nested arrays*) or `true`,
 `false` and `null` (*literals*), and about the same with short decimals and `\u` escapes.
 Its default mode is also faster with decimals, but not exact.
 
-This is from one computer, an Apple M6.  See [benchmarks](benchmarks/README.md) for
-UTF-16, files, memory use, all numbers, and how to run it on yours.
+The chart is from an Apple M6.  On x64, the number of documents on which cookjson-cpp is
+faster is
+
+| | RapidJSON | RapidJSON with SIMD |
+| --- | ---: | ---: |
+| GCC | 14 of 18 | 12 of 18 |
+| MSVC | 14 of 18 | 13 of 18 |
+
+There, RapidJSON with SIMD is faster with long strings.  See
+[benchmarks](benchmarks/README.md) for UTF-16, files, all numbers, and how to run it on your
+computer.
 
 ## Template parameters
 

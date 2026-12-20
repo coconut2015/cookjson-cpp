@@ -21,6 +21,10 @@
 #include <cstring>
 #include <type_traits>
 
+#if defined (_MSC_VER)
+#include <intrin.h>
+#endif
+
 /*
  * Functions that look at 8 bytes at a time: 8 characters of UTF-8, or 4 code
  * units of UTF-16.
@@ -30,12 +34,29 @@
 // there is a function to find it.
 #if defined (__GNUC__) && defined (__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
 #define COOKJSON_FIND_LOW_BIT 1
+#elif defined (_MSC_VER) && (defined (_M_X64) || defined (_M_ARM64))
+#define COOKJSON_FIND_LOW_BIT 1
 #else
 #define COOKJSON_FIND_LOW_BIT 0
 #endif
 
 namespace cookjson
 {
+
+#if COOKJSON_FIND_LOW_BIT
+/** Count the zero bits below the lowest bit.  The value must not be 0. */
+inline std::size_t
+countTrailingZeros (std::uint64_t value)
+{
+#if defined (__GNUC__)
+    return static_cast<std::size_t> (__builtin_ctzll (value));
+#else
+    unsigned long index;
+    _BitScanForward64 (&index, value);
+    return index;
+#endif
+}
+#endif
 
 /** Operations on the characters in a 64-bit integer. */
 template<class Char>
@@ -95,7 +116,7 @@ findStringEnd (const Char* pos, const Char* end)
         if (found != 0)
         {
 #if COOKJSON_FIND_LOW_BIT
-            return pos + static_cast<std::size_t> (__builtin_ctzll (found)) / (8 * sizeof (Char));
+            return pos + countTrailingZeros (found) / (8 * sizeof (Char));
 #else
             break;
 #endif
@@ -127,7 +148,7 @@ skipIndentation (const Char* pos, const Char* end)
         if (other != 0)
         {
 #if COOKJSON_FIND_LOW_BIT
-            pos += static_cast<std::size_t> (__builtin_ctzll (other)) / (8 * sizeof (Char));
+            pos += countTrailingZeros (other) / (8 * sizeof (Char));
 #endif
             break;
         }

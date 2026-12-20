@@ -21,6 +21,10 @@
 #include <cstring>
 #include <limits>
 
+#if defined (_MSC_VER)
+#include <intrin.h>
+#endif
+
 namespace cookjson
 {
 
@@ -128,6 +132,12 @@ private:
         __extension__ typedef unsigned __int128 Native;
         const Native product = static_cast<Native> (a) * b;
         return UInt128 { static_cast<std::uint64_t> (product >> 64), static_cast<std::uint64_t> (product) };
+#elif defined (_MSC_VER) && defined (_M_X64)
+        UInt128 product;
+        product.low = _umul128 (a, b, &product.high);
+        return product;
+#elif defined (_MSC_VER) && defined (_M_ARM64)
+        return UInt128 { __umulh (a, b), a * b };
 #else
         const std::uint64_t mask = 0xffffffffu;
         const std::uint64_t low = (a & mask) * (b & mask);
@@ -143,6 +153,10 @@ private:
     {
 #if defined (__GNUC__)
         return __builtin_clzll (value);
+#elif defined (_MSC_VER) && (defined (_M_X64) || defined (_M_ARM64))
+        unsigned long index;
+        _BitScanReverse64 (&index, value);
+        return 63 - static_cast<int> (index);
 #else
         int count = 0;
         for (int step = 32; step != 0; step /= 2)

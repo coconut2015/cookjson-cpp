@@ -168,6 +168,13 @@ testTypes ()
     ASSERT_EQ (JsonValue::createArray ().size (), 0u);
     ASSERT_EQ (JsonValue::createObject ().size (), 0u);
 
+    const JsonValue list = parseJson ("[null, false, 1, \"x\", [], {}]");
+    const char* names[] = { "null", "a boolean", "a number", "a string", "an array", "an object" };
+    for (std::size_t i = 0; i < list.size (); ++i)
+    {
+        ASSERT_EQ (std::string (cookjson::getTypeName (list[i].getType ())), names[i]);
+    }
+
     const JsonValue text ("x");
     ASSERT_TRUE (getError ([&] { text.getBool (); }) == JsonError::STATE);
     ASSERT_TRUE (getError ([&] { text.getInt (); }) == JsonError::STATE);
@@ -300,6 +307,8 @@ testContainers ()
     ASSERT_TRUE (object.remove ("z"));
 
     ASSERT_TRUE (root.find ("c") == nullptr);
+    const JsonValue& constant = root;
+    ASSERT_TRUE (constant.find ("c") == nullptr && constant.find ("a") == root.find ("a"));
     ASSERT_TRUE (root.find (std::string ("a"))->getString () == "text");
     ASSERT_TRUE (getError ([&] { root["c"]; }) == JsonError::NOT_FOUND);
     ASSERT_TRUE (getError ([&] { array[2]["a key that is not short"][2]; }) == JsonError::NOT_FOUND);
@@ -474,6 +483,33 @@ testMemory ()
         ++failures;
     }
     ASSERT_TRUE (failures > 10);
+
+    // The same for a copy, which needs less memory than parsing.
+    {
+        heap.limit = 1000000;
+        MemorySource source (MEMORY_JSON);
+        TestParser parser (source, Allocator (heap));
+        const Value value = readValue (parser);
+        const std::size_t count = heap.count;
+        const std::size_t bytes = heap.bytes;
+        failures = 0;
+        for (heap.limit = bytes; ; heap.limit += 8)
+        {
+            try
+            {
+                const Value copy = value;
+                break;
+            }
+            catch (const std::bad_alloc&)
+            {
+                ++failures;
+            }
+            ASSERT_EQ (heap.count, count);
+            ASSERT_EQ (heap.bytes, bytes);
+        }
+        ASSERT_TRUE (failures > 10);
+    }
+    ASSERT_EQ (heap.count, 0u);
 }
 
 // The files of the cookjson repository give the same as the events.

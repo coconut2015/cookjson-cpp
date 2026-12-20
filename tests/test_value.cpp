@@ -1,0 +1,526 @@
+/*
+ * Copyright (c) 2026 Heng Yuan
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+#include <cmath>
+#include <cstdint>
+#include <fstream>
+#include <iterator>
+#include <limits>
+#include <memory>
+#include <new>
+#include <string>
+#include <type_traits>
+#include <utility>
+
+#include <cookjson.h>
+
+#include "test_allocator.h"
+#include "unittest.h"
+
+using cookjson::Event;
+using cookjson::JsonArray;
+using cookjson::JsonError;
+using cookjson::JsonException;
+using cookjson::JsonObject;
+using cookjson::JsonParser;
+using cookjson::JsonType;
+using cookjson::JsonValue;
+using cookjson::MemorySource;
+using cookjson::parseJson;
+using cookjson::readValue;
+using cookjson::StringRef;
+using cookjson::Utf16JsonValue;
+
+// Vectors only move values if this cannot throw.
+static_assert (std::is_nothrow_move_constructible<JsonValue>::value, "moving must not throw");
+static_assert (std::is_nothrow_move_assignable<JsonValue>::value, "moving must not throw");
+// These would otherwise silently become a boolean or a number.
+static_assert (!std::is_constructible<JsonValue, int*>::value, "pointers must not convert");
+static_assert (!std::is_constructible<JsonValue, char>::value, "characters must not convert");
+
+// Run a function that has to fail, and get the error.
+template<class Function>
+static JsonError
+getError (Function function)
+{
+    try
+    {
+        function ();
+    }
+    catch (const JsonException& ex)
+    {
+        return ex.getError ();
+    }
+    std::cerr << "there was no exception" << std::endl;
+    std::exit (1);
+}
+
+template<class Char>
+static std::string
+toText (const cookjson::BasicStringRef<Char>& text)
+{
+    std::string result;
+    for (Char ch : text)
+    {
+        result += std::to_string (static_cast<unsigned int> (static_cast<typename std::make_unsigned<Char>::type> (ch)));
+        result += ' ';
+    }
+    return result;
+}
+
+// Describe a value, to compare it with the events.
+template<class Value>
+static void
+describe (const Value& value, std::string& out)
+{
+    switch (value.getType ())
+    {
+        case JsonType::NULL_VALUE:
+            out += "null\n";
+            break;
+        case JsonType::BOOLEAN:
+            out += value.getBool () ? "true\n" : "false\n";
+            break;
+        case JsonType::NUMBER:
+        {
+            char text[64];
+            std::snprintf (text, sizeof (text), "%d %.17g\n", value.isIntegralNumber (), value.getDouble ());
+            out += text;
+            break;
+        }
+        case JsonType::STRING:
+            out += toText (value.getString ()) + "\n";
+            break;
+        case JsonType::ARRAY:
+            out += "[\n";
+            for (const Value& item : value.getArray ())
+            {
+                describe (item, out);
+            }
+            out += "]\n";
+            break;
+        case JsonType::OBJECT:
+            out += "{\n";
+            for (const auto& member : value.getObject ())
+            {
+                out += "key " + toText (member.getKey ()) + "\n";
+                describe (member.getValue (), out);
+            }
+            out += "}\n";
+            break;
+    }
+}
+
+// Describe the events of a document in the same way.
+template<class Parser>
+static std::string
+describeEvents (Parser& parser)
+{
+    std::string out;
+    while (parser.hasNext ())
+    {
+        switch (parser.next ())
+        {
+            case Event::START_OBJECT:   out += "{\n"; break;
+            case Event::END_OBJECT:     out += "}\n"; break;
+            case Event::START_ARRAY:    out += "[\n"; break;
+            case Event::END_ARRAY:      out += "]\n"; break;
+            case Event::KEY_NAME:       out += "key " + toText (parser.getString ()) + "\n"; break;
+            case Event::VALUE_STRING:   out += toText (parser.getString ()) + "\n"; break;
+            case Event::VALUE_TRUE:     out += "true\n"; break;
+            case Event::VALUE_FALSE:    out += "false\n"; break;
+            case Event::VALUE_NULL:     out += "null\n"; break;
+            case Event::VALUE_NUMBER:
+            {
+                char text[64];
+                std::snprintf (text, sizeof (text), "%d %.17g\n", parser.isIntegralNumber (), parser.getDouble ());
+                out += text;
+                break;
+            }
+            case Event::NONE:           break;
+        }
+    }
+    return out;
+}
+
+static void
+testTypes ()
+{
+    JsonValue value;
+    ASSERT_TRUE (value.isNull () && value.getType () == JsonType::NULL_VALUE);
+    ASSERT_TRUE (JsonValue (nullptr).isNull ());
+    ASSERT_TRUE (JsonValue (true).isBool () && JsonValue (true).getBool () && !JsonValue (false).getBool ());
+    ASSERT_TRUE (JsonValue (0).isNumber () && JsonValue (0.5).isNumber () && JsonValue (0.5f).isNumber ());
+    ASSERT_TRUE (JsonValue ("").isString () && JsonValue (std::string ("x")).isString ());
+    ASSERT_TRUE (JsonValue::createArray ().isArray () && JsonValue::createObject ().isObject ());
+    ASSERT_EQ (JsonValue::createArray ().size (), 0u);
+    ASSERT_EQ (JsonValue::createObject ().size (), 0u);
+
+    const JsonValue text ("x");
+    ASSERT_TRUE (getError ([&] { text.getBool (); }) == JsonError::STATE);
+    ASSERT_TRUE (getError ([&] { text.getInt (); }) == JsonError::STATE);
+    ASSERT_TRUE (getError ([&] { text.getDouble (); }) == JsonError::STATE);
+    ASSERT_TRUE (getError ([&] { text.isIntegralNumber (); }) == JsonError::STATE);
+    ASSERT_TRUE (getError ([&] { text.getArray (); }) == JsonError::STATE);
+    ASSERT_TRUE (getError ([&] { text.getObject (); }) == JsonError::STATE);
+    ASSERT_TRUE (getError ([&] { text.size (); }) == JsonError::STATE);
+    ASSERT_TRUE (getError ([&] { text[0]; }) == JsonError::STATE);
+    ASSERT_TRUE (getError ([&] { text["x"]; }) == JsonError::STATE);
+    ASSERT_TRUE (getError ([&] { text.find ("x"); }) == JsonError::STATE);
+    ASSERT_TRUE (getError ([&] { value.getString (); }) == JsonError::STATE);
+    try
+    {
+        text.getInt ();
+    }
+    catch (const JsonException& ex)
+    {
+        ASSERT_EQ (std::string (ex.what ()), "getInt () cannot be called on a string");
+    }
+}
+
+template<class Int>
+static bool
+fits (const JsonValue& value)
+{
+    try
+    {
+        value.getInt<Int> ();
+        return true;
+    }
+    catch (const JsonException& ex)
+    {
+        ASSERT_TRUE (ex.getError () == JsonError::RANGE);
+        return false;
+    }
+}
+
+static void
+testNumbers ()
+{
+    ASSERT_EQ (JsonValue (INT64_MIN).getInt (), INT64_MIN);
+    ASSERT_EQ (JsonValue (INT64_MAX).getInt (), INT64_MAX);
+    ASSERT_EQ (JsonValue (UINT64_MAX).getInt<std::uint64_t> (), UINT64_MAX);
+    ASSERT_TRUE (!fits<std::int64_t> (JsonValue (UINT64_MAX)));
+    ASSERT_TRUE (!fits<std::int64_t> (JsonValue (static_cast<std::uint64_t> (INT64_MAX) + 1)));
+    ASSERT_TRUE (fits<signed char> (JsonValue (-128)) && !fits<signed char> (JsonValue (-129)));
+    ASSERT_TRUE (fits<signed char> (JsonValue (127)) && !fits<signed char> (JsonValue (128)));
+    ASSERT_TRUE (fits<unsigned char> (JsonValue (255)) && !fits<unsigned char> (JsonValue (256)));
+    ASSERT_TRUE (!fits<unsigned char> (JsonValue (-1)) && !fits<std::uint64_t> (JsonValue (-1)));
+    ASSERT_TRUE (!fits<int> (JsonValue (2.0)));
+    ASSERT_TRUE (!fits<int> (JsonValue (std::numeric_limits<double>::quiet_NaN ())));
+
+    // Integers stay exact as long as they fit.
+    const char* integers[] =
+    {
+        "0", "1", "-1", "9223372036854775807", "-9223372036854775808", "9223372036854775808", "18446744073709551615"
+    };
+    for (const char* text : integers)
+    {
+        const JsonValue value = parseJson (text);
+        ASSERT_TRUE (value.isIntegralNumber ());
+        ASSERT_EQ (value.getDouble (), std::strtod (text, nullptr));
+        ASSERT_EQ (text[0] == '-' ? std::to_string (value.getInt ()) : std::to_string (value.getInt<std::uint64_t> ()), text);
+    }
+    // These do not.
+    for (const char* text : { "18446744073709551616", "-9223372036854775809", "123456789012345678901234567890" })
+    {
+        const JsonValue value = parseJson (text);
+        ASSERT_TRUE (value.isIntegralNumber ());
+        ASSERT_EQ (value.getDouble (), std::strtod (text, nullptr));
+        ASSERT_TRUE (!fits<std::int64_t> (value) && !fits<std::uint64_t> (value));
+    }
+    const JsonValue zero = parseJson ("-0");
+    ASSERT_TRUE (zero.isIntegralNumber () && std::signbit (zero.getDouble ()));
+    ASSERT_EQ (zero.getInt<unsigned int> (), 0u);
+
+    const JsonValue value = parseJson ("1e3");
+    ASSERT_TRUE (!value.isIntegralNumber () && !fits<int> (value));
+    ASSERT_EQ (value.getDouble (), 1000);
+}
+
+static void
+testStrings ()
+{
+    // Short and long strings are stored in different ways.
+    for (std::size_t size = 0; size < 100; ++size)
+    {
+        std::string text (size, 'x');
+        if (size > 1)
+        {
+            text[1] = '\0';
+        }
+        JsonValue value (text);
+        JsonValue copy (value);
+        ASSERT_TRUE (value.getString () == text && copy.getString () == text);
+        ASSERT_EQ (copy.getString ().data () == value.getString ().data (), false);
+        JsonValue moved (std::move (value));
+        ASSERT_TRUE (value.isNull () && moved.getString () == text);
+        std::string out;
+        moved.getString (out);
+        ASSERT_EQ (out, text);
+
+        const std::u16string text16 (size, u'\u4e2d');
+        ASSERT_TRUE (Utf16JsonValue (text16).getString () == text16);
+    }
+}
+
+static void
+testContainers ()
+{
+    JsonValue root = JsonValue::createObject ();
+    JsonObject& object = root.getObject ();
+    ASSERT_EQ (object.set ("b", 1).getInt (), 1);
+    object.set ("a", "text");
+    object.set ("a key that is not short", JsonValue::createArray ());
+    object.set ("b", 2);
+    ASSERT_EQ (root.size (), 3u);
+    ASSERT_EQ (root["b"].getInt (), 2);
+    ASSERT_TRUE (object.begin ()->getKey () == "b");    // still in order
+
+    JsonArray& array = root["a key that is not short"].getArray ();
+    array.push_back (true);
+    array.push_back (1.5);
+    array.push_back (root);     // a copy
+    ASSERT_EQ (root["a key that is not short"].size (), 3u);
+    ASSERT_EQ (root["a key that is not short"][2]["a key that is not short"].size (), 2u);
+
+    ASSERT_TRUE (object.add ("z", "text").getString () == "text");
+    ASSERT_TRUE (object.remove ("z"));
+
+    ASSERT_TRUE (root.find ("c") == nullptr);
+    ASSERT_TRUE (root.find (std::string ("a"))->getString () == "text");
+    ASSERT_TRUE (getError ([&] { root["c"]; }) == JsonError::NOT_FOUND);
+    ASSERT_TRUE (getError ([&] { array[2]["a key that is not short"][2]; }) == JsonError::NOT_FOUND);
+    ASSERT_EQ (root.size (), 3u);       // looking for a key does not add it
+
+    // The key that is removed can be the one in the object.
+    ASSERT_TRUE (object.remove (object.begin ()->getKey ()));
+    ASSERT_TRUE (!object.remove ("b") && root.size () == 2);
+    ASSERT_TRUE (object.begin ()->getKey () == "a");
+
+    // Members can be copied or moved from another object.
+    JsonValue from = parseJson ("{\"x\":\"a string that is not short\",\"y\":[1]}");
+    object.addAll (from.getObject ().begin (), from.getObject ().end ());
+    ASSERT_TRUE (root.size () == 4 && from["x"].isString ());
+    object.addAll (std::make_move_iterator (from.getObject ().begin ()),
+                   std::make_move_iterator (from.getObject ().end ()));
+    ASSERT_TRUE (root.size () == 6 && root["y"][0].getInt () == 1);
+    object.clear ();
+    ASSERT_TRUE (object.empty ());
+
+    // The last one of several counts, and all are there.
+    JsonValue twice = parseJson ("{\"a\":1,\"b\":2,\"a\":3}");
+    ASSERT_EQ (twice.size (), 3u);
+    ASSERT_EQ (twice["a"].getInt (), 3);
+    ASSERT_TRUE (twice.getObject ().remove ("a") && twice.size () == 1);
+
+    // Long keys and keys that are not ASCII are cut in the message.
+    JsonValue empty = JsonValue::createObject ();
+    ASSERT_TRUE (getError ([&] { empty[std::string (1000, '\xff')]; }) == JsonError::NOT_FOUND);
+}
+
+static void
+testAssign ()
+{
+    // = copies.  The original does not change.
+    const std::string json = "{\"a\":[1,{\"b\":\"a string that is not short\"}],\"c\":null}";
+    const JsonValue original = parseJson (json);
+    JsonValue copy = original;
+    copy["a"][1]["b"] = 5;
+    copy["c"] = copy["a"];
+    ASSERT_TRUE (original["a"][1]["b"].getString () == "a string that is not short");
+    ASSERT_TRUE (original["c"].isNull ());
+    ASSERT_EQ (copy["c"][1]["b"].getInt (), 5);
+
+    // Values can be assigned to what they are in, and to what is in them.
+    JsonValue value = original;
+    value = value["a"];
+    ASSERT_EQ (value.size (), 2u);
+    value = std::move (value[1]);
+    ASSERT_TRUE (value["b"].getString () == "a string that is not short");
+    value["b"] = value;
+    ASSERT_TRUE (value["b"]["b"].isString ());
+    JsonValue& same = value;
+    value = same;
+    ASSERT_TRUE (value["b"].isObject ());
+    value = std::move (same);
+    ASSERT_TRUE (value["b"].isObject ());
+}
+
+static void
+testReader ()
+{
+    // Only a part of a document.
+    MemorySource source ("{\"skip\":[1,2],\"items\":[{\"id\":1},{\"id\":2},3],\"last\":\"x\"}");
+    JsonParser<MemorySource> parser (source);
+    parser.next ();
+    parser.next ();
+    ASSERT_EQ (readValue (parser).size (), 2u);         // at a key
+    ASSERT_TRUE (parser.getEvent () == Event::END_ARRAY);
+    parser.next ();
+    parser.next ();
+    int sum = 0;
+    while (parser.next () != Event::END_ARRAY)          // at each element
+    {
+        const JsonValue item = readValue (parser);
+        sum += item.isObject () ? item["id"].getInt<int> () : item.getInt<int> ();
+    }
+    ASSERT_EQ (sum, 6);
+    ASSERT_TRUE (getError ([&] { readValue (parser); }) == JsonError::STATE);
+    parser.next ();
+    ASSERT_TRUE (readValue (parser).getString () == "x");
+    parser.next ();
+    ASSERT_TRUE (!parser.hasNext ());
+
+    // Errors.
+    ASSERT_TRUE (getError ([] { parseJson ("[1, 2"); }) == JsonError::UNEXPECTED_EOF);
+    ASSERT_TRUE (getError ([] { parseJson ("{\"a\":}"); }) == JsonError::SYNTAX);
+    ASSERT_TRUE (getError ([] { parseJson ("1 2"); }) == JsonError::SYNTAX);
+    ASSERT_TRUE (getError ([] { parseJson (""); }) == JsonError::UNEXPECTED_EOF);
+
+    // The levels are limited, so that input cannot overflow the stack.
+    const std::size_t max = cookjson::DEFAULT_MAX_DEPTH;
+    const JsonValue deep = parseJson (std::string (max, '[') + std::string (max, ']'));
+    const JsonValue copy = deep;
+    ASSERT_EQ (copy.size (), 1u);
+    ASSERT_TRUE (getError ([&] { parseJson (std::string (max + 1, '[') + std::string (max + 1, ']')); }) == JsonError::DEPTH);
+    ASSERT_TRUE (getError ([&] { parseJson (std::string (1000000, '[')); }) == JsonError::DEPTH);
+    MemorySource levels ("[[1]]");
+    JsonParser<MemorySource> limited (levels);
+    ASSERT_TRUE (getError ([&] { readValue (limited, 1); }) == JsonError::DEPTH);
+
+    const Utf16JsonValue wide = parseJson (u"{\"\\u4e2d\": [\"x\", 1]}");
+    ASSERT_EQ (wide[u"\u4e2d"][1].getInt (), 1);
+}
+
+static const char MEMORY_JSON[] =
+    "{\"a key that is not short\":[\"a string that is not short\",{\"a\":[[],{}]},1.5],\"b\":\"another string, also long\"}";
+
+static void
+testMemory ()
+{
+    typedef TestAllocator<int> Allocator;   // has to be rebound
+    typedef JsonParser<MemorySource, Allocator> TestParser;
+    typedef cookjson::BasicJsonValue<char, Allocator> Value;
+
+    Heap heap = { 0, 0, 1000000 };
+    Heap other = { 0, 0, 1000000 };
+    std::size_t needed;
+    {
+        MemorySource source (MEMORY_JSON);
+        TestParser parser (source, Allocator (heap));
+        Value value = readValue (parser);
+        std::string expected;
+        describe (value, expected);
+        needed = heap.bytes;
+        ASSERT_TRUE (needed > 0);
+
+        // Copying and moving between different allocators.
+        Value copy = value;
+        Value object = Value::createObject (Allocator (other));
+        object.getObject ().add ("a key that is not short", copy);
+        object.getObject ().add ("moved", std::move (copy));
+        Value array = Value::createArray (Allocator (other));
+        array.getArray ().push_back (object);
+        array.getArray () = value["a key that is not short"].getArray ();
+        std::swap (value, object);
+        value.getObject () = object.getObject ();
+        std::string out;
+        describe (value, out);
+        ASSERT_EQ (out, expected);
+        value["b"] = Value ("a string from the other allocator", Allocator (other));
+        object = value;
+        ASSERT_TRUE (object["b"].getString () == "a string from the other allocator");
+    }
+    ASSERT_EQ (heap.count, 0u);
+    ASSERT_EQ (heap.bytes, 0u);
+    ASSERT_EQ (other.count, 0u);
+    ASSERT_EQ (other.bytes, 0u);
+
+    // Nothing is lost if the memory is not enough, at any point.
+    int failures = 0;
+    for (heap.limit = 0; ; heap.limit += 8)
+    {
+        bool failed = false;
+        try
+        {
+            MemorySource source (MEMORY_JSON);
+            TestParser parser (source, Allocator (heap));
+            const Value value = readValue (parser);
+            const Value copy = value;
+        }
+        catch (const std::bad_alloc&)
+        {
+            failed = true;
+        }
+        ASSERT_EQ (heap.count, 0u);
+        ASSERT_EQ (heap.bytes, 0u);
+        if (!failed)
+        {
+            break;
+        }
+        ++failures;
+    }
+    ASSERT_TRUE (failures > 10);
+}
+
+// The files of the cookjson repository give the same as the events.
+static void
+testFiles (const std::string& dir)
+{
+    for (const char* name : { "binary", "complex1", "complex1_pretty", "large", "long", "nested1", "nested2", "number",
+                              "number2", "number3", "number4", "string", "string2", "string3", "string4", "types" })
+    {
+        const std::string path = dir + "/" + name + ".json";
+        std::string expected;
+        {
+            std::ifstream stream (path.c_str (), std::ios::binary);
+            cookjson::StreamSource<> source (stream);
+            JsonParser<cookjson::StreamSource<> > parser (source);
+            expected = describeEvents (parser);
+        }
+        std::ifstream stream (path.c_str (), std::ios::binary);
+        cookjson::StreamSource<> source (stream, 100);
+        JsonParser<cookjson::StreamSource<> > parser (source);
+        const JsonValue value = readValue (parser);
+        parser.finish ();
+        std::string out;
+        describe (value, out);
+        ASSERT_TRUE (out == expected);
+        std::string copied;
+        describe (JsonValue (value), copied);
+        ASSERT_TRUE (copied == expected);
+    }
+}
+
+int
+main (int argc, const char* argv[])
+{
+    if (argc != 2)
+    {
+        std::cerr << "Usage: " << argv[0] << " [test data directory]" << std::endl;
+        return 1;
+    }
+    testTypes ();
+    testNumbers ();
+    testStrings ();
+    testContainers ();
+    testAssign ();
+    testReader ();
+    testMemory ();
+    testFiles (argv[1]);
+    std::cout << "All tests passed." << std::endl;
+    return 0;
+}

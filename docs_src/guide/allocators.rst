@@ -39,6 +39,19 @@ parameter and the last argument of the constructor:
 
    cookjson::FileSource<Allocator> source (file, 8192, &memory);
 
+.. _allocators-values:
+
+Values in memory
+----------------
+
+``readValue ()`` uses the allocator of the parser for the :doc:`values <dom>`, so the value
+in the example gets its memory from the buffer too. Each long string and empty array or object
+is one allocation, and other arrays and objects are two. Numbers and short strings need none.
+
+A copy uses the allocator that a copy of a ``std::vector`` would, which is the default one for
+``std::pmr``. Values that you create, such as ``JsonValue ("a long string")``, take the
+allocator as an optional last argument.
+
 Threads
 -------
 

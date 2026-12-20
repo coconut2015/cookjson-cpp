@@ -1,0 +1,12 @@
+lamp, 12.5
+4 characters
+sum 30
+name is a string
+price is a number
+cm is an array
+maker is an object
+no color
+2 and 1 members
+id 1
+id 2
+id 3

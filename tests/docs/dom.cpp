@@ -1,0 +1,101 @@
+/*
+ * Copyright (c) 2026 Heng Yuan
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+#include <iostream>
+#include <string>
+
+#include <cookjson.h>
+
+using cookjson::JsonValue;
+
+// [read]
+void
+readValues ()
+{
+    const JsonValue root = cookjson::parseJson (
+        "{ \"name\": \"lamp\", \"price\": 12.5, \"cm\": [ 10, 20 ], \"maker\": { \"city\": \"Oslo\" } }");
+
+    std::string name;
+    root["name"].getString (name);
+    std::cout << name << ", " << root["price"].getDouble () << '\n';
+    std::cout << root["maker"]["city"].getString ().size () << " characters\n";
+
+    int sum = 0;
+    for (const JsonValue& value : root["cm"].getArray ())
+    {
+        sum += value.getInt<int> ();
+    }
+    std::cout << "sum " << sum << '\n';
+
+    for (const auto& member : root.getObject ())
+    {
+        const cookjson::StringRef key = member.getKey ();
+        std::cout.write (key.data (), static_cast<std::streamsize> (key.size ()));
+        std::cout << " is " << cookjson::getTypeName (member.getValue ().getType ()) << '\n';
+    }
+
+    // find () is for keys that can be missing.
+    if (root.find ("color") == nullptr)
+    {
+        std::cout << "no color\n";
+    }
+}
+// [read end]
+
+// [change]
+void
+changeValues ()
+{
+    JsonValue root = JsonValue::createObject ();
+    root.getObject ().set ("name", "cup");
+    root.getObject ().set ("tags", JsonValue::createArray ());
+
+    cookjson::JsonArray& tags = root["tags"].getArray ();
+    tags.push_back ("blue");
+    tags.push_back (3);
+
+    JsonValue copy = root;      // has its own content
+    copy["name"] = nullptr;
+    copy.getObject ().remove ("tags");
+
+    std::cout << root.size () << " and " << copy.size () << " members\n";
+}
+// [change end]
+
+// [parts]
+void
+readParts ()
+{
+    cookjson::MemorySource source ("[ { \"id\": 1 }, { \"id\": 2 }, { \"id\": 3 } ]");
+    cookjson::JsonParser<cookjson::MemorySource> parser (source);
+
+    parser.next ();     // START_ARRAY
+    while (parser.next () != cookjson::Event::END_ARRAY)
+    {
+        const JsonValue item = cookjson::readValue (parser);
+        std::cout << "id " << item["id"].getInt<int> () << '\n';
+    }
+    parser.finish ();
+}
+// [parts end]
+
+int
+main ()
+{
+    readValues ();
+    changeValues ();
+    readParts ();
+    return 0;
+}

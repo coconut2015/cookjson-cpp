@@ -8,7 +8,7 @@
 [![UTF-8 and UTF-16](https://img.shields.io/badge/JSON-UTF--8%20%7C%20UTF--16-blue)](#utf-16)
 [![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE.txt)
 
-A header-only C++11 pull parser for UTF-8 and UTF-16 JSON, with no dependencies.
+A header-only C++11 pull parser and DOM for UTF-8 and UTF-16 JSON, with no dependencies.
 
 ```cpp
 #include <cookjson.h>
@@ -28,11 +28,19 @@ parser.finish ();   // optional: check that nothing follows the root value
 
 See [example_parser.cpp](examples/example_parser.cpp) for nested objects.
 
+Or read the whole document into memory:
+
+```cpp
+cookjson::JsonValue root = cookjson::parseJson ("{ \"items\": [ { \"id\": 12 } ] }");
+int id = root["items"][0]["id"].getInt<int> ();
+```
+
 ## Documentation
 
 The [user guide](https://coconut2015.github.io/cookjson-cpp/) has a
 [quick start](https://coconut2015.github.io/cookjson-cpp/getting-started/quick-start.html),
-explains how to read [nested objects](https://coconut2015.github.io/cookjson-cpp/guide/nested.html)
+explains how to read [nested objects](https://coconut2015.github.io/cookjson-cpp/guide/nested.html),
+[values in memory](https://coconut2015.github.io/cookjson-cpp/guide/dom.html)
 and [files](https://coconut2015.github.io/cookjson-cpp/guide/sources.html), and lists all
 [functions of the parser](https://coconut2015.github.io/cookjson-cpp/reference/parser.html).
 Its source is in [docs_src/](docs_src).
@@ -143,7 +151,10 @@ With cookjson-cpp, your code asks for the next token.  A nested object is a func
 and the state is in local variables.  A number is read as the type that you ask for,
 always exactly, and every error is an exception with the line and column.
 
-cookjson-cpp only parses.  If you need a DOM or a JSON writer, RapidJSON has both.
+With the DOM of cookjson-cpp, `a = b` is a copy, and a wrong type is an exception.  It can
+also read one part of a document at a time from the parser.
+
+cookjson-cpp does not write JSON.  If you need that, RapidJSON does.
 
 ## Performance
 
@@ -171,6 +182,22 @@ faster is
 There, RapidJSON with SIMD is faster with long strings.  See
 [benchmarks](benchmarks/README.md) for UTF-16, files, all numbers, and how to run it on your
 computer.
+
+The DOM is a different picture: it is faster than that of RapidJSON on 8 of the 18 documents,
+and on 4 if RapidJSON uses SIMD.  It usually needs less memory.
+
+## Values in memory
+
+`parseJson (text)` returns a `JsonValue`, and `readValue (parser)` reads the value at the
+current event of any parser.
+
+* A `JsonValue` is a normal C++ value: `=` copies, and `std::move ()` moves.
+* `value["key"]` throws if the key is missing, and never adds it.  `value.find ("key")`
+  returns `nullptr`.
+* Arrays are a `std::vector`, and objects keep the order of their keys.
+* `readValue ()` uses the allocator of the parser.
+
+The [guide](https://coconut2015.github.io/cookjson-cpp/guide/dom.html) has examples.
 
 ## Template parameters
 

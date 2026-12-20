@@ -95,7 +95,7 @@ html_copy_source = False
 # For ai_text, which writes the pages as text: the start of llms.txt.
 ai_text_summary = '''
 cookjson-cpp is a header-only C++11 pull parser for UTF-8 and UTF-16 JSON, with no
-dependencies. It only parses: there is no DOM and no JSON writer.
+dependencies. It can also read values into memory (a DOM). There is no JSON writer.
 '''
 ai_text_notes = '''
 - Include `<cookjson.h>`. Everything is in the namespace `cookjson`.
@@ -107,6 +107,9 @@ ai_text_notes = '''
   copy, `skipValue ()`. Use it for keys that you do not know.
 - `getInt<T> ()` throws if the number does not fit, or has a fraction or an exponent.
 - Call `finish ()` at the end to check that nothing follows the document.
+- `JsonValue value = parseJson (text);` reads a whole document into memory, and
+  `readValue (parser)` the value at the current event. `value["key"]` throws if the key is
+  missing and never adds it, `value.find ("key")` returns `nullptr`.
 - All errors are a `cookjson::JsonException`.
 - The source must outlive the parser. `FileSource<>` and `StreamSource<>` are templates.
 '''

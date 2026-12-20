@@ -23,6 +23,7 @@ libraries.  The files repeat some code, so that each can be read on its own.
 | [find_tokens.cpp](find_tokens.cpp) | Check the syntax and count the tokens |
 | [get_values.cpp](get_values.cpp) | Get every string and number |
 | [read_files.cpp](read_files.cpp) | Get them from a `FILE` or `std::istream` |
+| [build_dom.cpp](build_dom.cpp) | Build a DOM and go through it |
 | [count_memory.cpp](count_memory.cpp) | Count the memory allocations |
 
 `benchmark.h`, `inputs.cpp`, `measure.cpp` and `main.cpp` have the documents and the
@@ -39,9 +40,11 @@ measuring, and do not use either library.
   converts numbers like the default.
 * **RapidJSON pull** is `IterativeParseNext ()`, the closest to the CookJson API.  The
   others call a handler.
+* **Build a DOM** reads the document into memory, goes through all values, and frees them.
+  **RapidJSON malloc** uses `CrtAllocator`.  The default allocator of RapidJSON only frees
+  the memory when the whole document is destroyed.  Numbers are exact in all.
 * Neither parser checks that strings are valid UTF-8 or UTF-16.
-* A new parser is created for each document.  The DOM of RapidJSON is not measured,
-  since CookJson has none.
+* A new parser is created for each document.
 
 The program first checks that the parsers find the same tokens, text and numbers.
 
@@ -140,6 +143,55 @@ Both use a buffer of 64 KB.  The file is in the cache of the operating system.
 | records | 1435 | 793 | 1446 | 796 |
 | short decimals | 658 | 592 | 666 | 586 |
 | long strings | 13312 | 414 | 15363 | 410 |
+
+### UTF-8, build a DOM
+
+| Input | cookjson | RapidJSON | RapidJSON malloc | RapidJSON SIMD | RapidJSON malloc SIMD |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| one small record | 689 | 461 | 529 | 570 | 664 |
+| records | 683 | 749 | 631 | 963 | 792 |
+| records, indented | 894 | 1041 | 878 | 1250 | 1031 |
+| integers | 506 | 528 | 504 | 521 | 506 |
+| short decimals | 507 | 656 | 612 | 643 | 608 |
+| 17 digit decimals | 762 | 561 | 554 | 566 | 549 |
+| short strings | 642 | 692 | 665 | 623 | 600 |
+| long strings | 11722 | 488 | 485 | 8947 | 7825 |
+| escaped strings | 723 | 836 | 706 | 911 | 700 |
+| \u escapes | 1048 | 1529 | 1441 | 1382 | 1302 |
+| Chinese strings | 5132 | 595 | 564 | 5535 | 4423 |
+| nested arrays | 64 | 341 | 128 | 337 | 122 |
+| literals | 485 | 868 | 754 | 851 | 750 |
+| large.json | 828 | 900 | 745 | 1083 | 925 |
+| sample.json | 4390 | 1830 | 1682 | 5732 | 4591 |
+| alotofkeys.json | 1845 | 855 | 743 | 2485 | 1875 |
+| mixed.json | 1109 | 862 | 753 | 1459 | 1237 |
+| paragraphs.json | 6550 | 539 | 530 | 6730 | 5879 |
+
+Both runs of this used `-t 5`.
+
+The memory of the DOM, in bytes for each byte of input.  Lower is better.  RapidJSON starts
+with a block of 64 KB, which is why the small record needs so much.
+
+| Input | cookjson | RapidJSON | RapidJSON malloc |
+| --- | ---: | ---: | ---: |
+| one small record | 2.3 | 360.7 | 2.6 |
+| records | 2.4 | 2.6 | 2.5 |
+| records, indented | 1.6 | 1.8 | 1.8 |
+| integers | 1.5 | 2.2 | 2.2 |
+| short decimals | 1.7 | 2.6 | 2.6 |
+| 17 digit decimals | 0.9 | 1.3 | 1.3 |
+| short strings | 1.6 | 1.9 | 1.9 |
+| long strings | 1.0 | 1.0 | 1.0 |
+| escaped strings | 1.9 | 1.6 | 1.5 |
+| \u escapes | 1.2 | 0.6 | 0.6 |
+| Chinese strings | 1.2 | 1.2 | 1.1 |
+| nested arrays | 23.5 | 11.8 | 11.8 |
+| literals | 3.0 | 4.5 | 4.5 |
+| large.json | 2.0 | 2.2 | 2.2 |
+| sample.json | 0.4 | 0.4 | 0.3 |
+| alotofkeys.json | 1.6 | 2.2 | 1.6 |
+| mixed.json | 1.6 | 4.3 | 1.7 |
+| paragraphs.json | 1.1 | 1.9 | 1.1 |
 
 ### GCC and MSVC
 

@@ -27,11 +27,15 @@ main ()
 
     typedef std::pmr::polymorphic_allocator<char> Allocator;
 
-    cookjson::MemorySource source ("[ \"a string with an escape \\n is copied\" ]");
+    cookjson::MemorySource source ("[ \"a string with an escape \\n is copied\", { \"id\": 12 } ]");
     cookjson::JsonParser<cookjson::MemorySource, Allocator> parser (source, &memory);
 
     parser.next ();     // START_ARRAY
     parser.next ();     // VALUE_STRING
     std::cout << parser.getString ().size () << " characters\n";
+
+    parser.next ();     // START_OBJECT
+    const auto value = cookjson::readValue (parser);    // also in the buffer
+    std::cout << "id " << value["id"].getInt<int> () << '\n';
     return 0;
 }

@@ -15,6 +15,8 @@ In short:
 - The default mode of RapidJSON is faster with decimals, but can be wrong in the last
   digits.
 
+This is for the parser. Values in memory are further down.
+
 UTF-8
 -----
 
@@ -29,12 +31,25 @@ UTF-16
 .. image:: ../../benchmarks/utf16.svg
    :alt: Speed of cookjson-cpp and RapidJSON with UTF-16
 
+Values in memory
+----------------
+
+Building a ``JsonValue``, going through it and freeing it is faster than with the ``Document``
+of RapidJSON on 8 of the 18 documents, and on 4 if RapidJSON uses SIMD instructions. Both have
+exact numbers.
+
+- cookjson-cpp is much faster with long strings, and RapidJSON with small nested arrays (about
+  5 times). With records, RapidJSON is 10 to 20% faster.
+- RapidJSON takes memory in large blocks, and frees it only when the whole document is
+  destroyed. With an allocator that can free single values, as in cookjson-cpp, cookjson-cpp
+  is faster on 13 of the 18.
+- cookjson-cpp needs less memory for most documents, but twice as much for small nested arrays.
+
 GCC and MSVC
 ------------
 
 The charts are from an Apple M6. This is how many times as fast as RapidJSON cookjson-cpp is
-on x64 with UTF-8.
-Above 1, cookjson-cpp is faster.
+on x64 with UTF-8. Above 1, cookjson-cpp is faster.
 
 .. list-table::
    :header-rows: 1

@@ -28,6 +28,7 @@
 
 #include <cookjson.h>
 
+#include "test_allocator.h"
 #include "unittest.h"
 
 using cookjson::Event;
@@ -36,63 +37,6 @@ using cookjson::JsonException;
 using cookjson::JsonParser;
 using cookjson::MemorySource;
 using cookjson::Utf16MemorySource;
-
-// What the copies of a TestAllocator share.
-struct Heap
-{
-    std::size_t count;  // the number of allocations that are not freed
-    std::size_t bytes;  // their size
-    std::size_t limit;  // the most bytes to give out
-};
-
-// An allocator with only what the standard requires, and without a default
-// constructor.
-template<class T>
-struct TestAllocator
-{
-    typedef T value_type;
-
-    explicit TestAllocator (Heap& h) : heap (&h) {}
-    template<class U>
-    TestAllocator (const TestAllocator<U>& other) : heap (other.heap) {}
-
-    T*
-    allocate (std::size_t size)
-    {
-        if (size > (heap->limit - heap->bytes) / sizeof (T))
-        {
-            throw std::bad_alloc ();
-        }
-        T* ptr = std::allocator<T> ().allocate (size);
-        ++heap->count;
-        heap->bytes += size * sizeof (T);
-        return ptr;
-    }
-
-    void
-    deallocate (T* ptr, std::size_t size)
-    {
-        --heap->count;
-        heap->bytes -= size * sizeof (T);
-        std::allocator<T> ().deallocate (ptr, size);
-    }
-
-    Heap*   heap;
-};
-
-template<class T, class U>
-static bool
-operator== (const TestAllocator<T>& a, const TestAllocator<U>& b)
-{
-    return a.heap == b.heap;
-}
-
-template<class T, class U>
-static bool
-operator!= (const TestAllocator<T>& a, const TestAllocator<U>& b)
-{
-    return a.heap != b.heap;
-}
 
 // Gives out small chunks, each in new memory that is freed by the next
 // read ().  Address sanitizer then finds any use of an old chunk.

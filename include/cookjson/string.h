@@ -74,6 +74,19 @@ public:
     {
     }
 
+    /**
+     * Constructor.
+     *
+     * @param   str
+     *          a string, which must outlive this reference and not change.
+     */
+    template<class Traits, class Allocator>
+    BasicStringRef (const std::basic_string<Char, Traits, Allocator>& str)
+    : m_data (str.data ()),
+      m_size (str.size ())
+    {
+    }
+
     /** @return  the characters, which are not NUL terminated. */
     const Char* data () const { return m_data; }
     /** @return  the number of characters. */

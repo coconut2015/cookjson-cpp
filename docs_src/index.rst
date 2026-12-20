@@ -1,7 +1,8 @@
 cookjson-cpp
 ============
 
-cookjson-cpp is a pull parser for JSON in C++11. Your code asks for the next
+cookjson-cpp is a pull parser for JSON in C++11, which can also build a tree of values (a
+DOM). Your code asks for the next
 event, and reads strings and numbers when it wants them:
 
 .. code-block:: cpp
@@ -23,6 +24,10 @@ event, and reads strings and numbers when it wants them:
    There is no handler to write. A nested object is a function call, and what you
    have read so far is in local variables.
 
+**Values in memory when you want them.**
+   ``parseJson ()`` reads a whole document, and ``readValue ()`` any part of one. See
+   :doc:`guide/dom`.
+
 **Headers only.**
    There is nothing to link, and no dependency other than the standard library.
 
@@ -34,17 +39,16 @@ event, and reads strings and numbers when it wants them:
    truncates.
 
 **Little memory.**
-   The document is not kept. Strings are only copied if they have escapes or are
+   The parser does not keep the document. Strings are only copied if they have escapes or are
    split between two reads, and the memory for that comes from your allocator.
 
 **Fast.**
-   It is faster than RapidJSON on most documents. See :doc:`reference/performance`.
+   The parser is faster than RapidJSON on most documents. See :doc:`reference/performance`.
 
 What it does not do
 -------------------
 
-cookjson-cpp only parses. It does not build a tree of the document (a DOM), and does
-not write JSON.
+cookjson-cpp does not write JSON.
 
 Status
 ------
@@ -70,6 +74,7 @@ cookjson-cpp is licensed under the `Apache License 2.0
 
    guide/events
    guide/nested
+   guide/dom
    guide/strings
    guide/numbers
    guide/sources
@@ -83,6 +88,7 @@ cookjson-cpp is licensed under the `Apache License 2.0
    :hidden:
 
    reference/parser
+   reference/value
    reference/sources
    reference/strings
    reference/events
@@ -119,4 +125,5 @@ Where to go next
 - New here? Start with :doc:`getting-started/installation` and the
   :doc:`getting-started/quick-start`.
 - Reading objects inside of objects? See :doc:`guide/nested`.
+- Need the whole document in memory? See :doc:`guide/dom`.
 - Looking something up? See :doc:`reference/parser`.

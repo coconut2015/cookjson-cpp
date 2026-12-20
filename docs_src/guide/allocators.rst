@@ -19,41 +19,96 @@ memory without any allocation.
 Your own allocator
 ------------------
 
-The second template parameter is a standard allocator, ``std::allocator`` by default. Pass
-an allocator that has state to the constructor:
+The second template parameter is a standard allocator, ``std::allocator`` by default. If it has
+state, pass it to the constructor:
+
+.. code-block:: cpp
+
+   cookjson::JsonParser<cookjson::MemorySource, Allocator> parser (source, allocator);
+
+It can be any allocator of C++11, and its value type does not matter. The buffers of
+``FileSource`` and ``StreamSource`` have their own allocator, as the template parameter and the
+last argument of the constructor:
+
+.. code-block:: cpp
+
+   cookjson::FileSource<Allocator> source (file, 8192, allocator);
+
+With cookmem
+------------
+
+`cookmem <https://github.com/coconut2015/cookmem>`__ is a library for memory contexts, by the
+author of cookjson-cpp. A context gets large pieces of memory from the system, and gives out
+small ones quickly. It is also only headers and C++11, and its ``cookmem::Allocator`` works with
+cookjson-cpp as it is. cookjson-cpp does not need it.
+
+It is a good fit for JSON in three ways.
+
+Release everything at once
+^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+A document in memory has many small values. With a context, they do not have to be freed one by
+one:
 
 .. literalinclude:: ../../tests/docs/allocator.cpp
    :language: cpp
-   :start-at: #include <iostream>
+   :start-after: // [release]
+   :end-before: // [release end]
+
+``create ()`` puts the root value into the context too. ``releaseAll ()`` then frees it with
+everything in it, without calling destructors, and the next document uses the same memory again.
+Nothing that uses the context can be used after that, which is why the parser is inside of
+``parse ()``.
+
+On an Apple M6, this makes parsing a document into memory and freeing it 1.2 to 1.5 times as
+fast as ``std::allocator`` for most documents with objects, and 2.4 times for small nested
+arrays. It makes no difference for long arrays of numbers.
+
+Limit the memory
+^^^^^^^^^^^^^^^^
+
+If the input is not trusted, a limit keeps a document from using all memory of the program. The
+parser then throws ``std::bad_alloc``:
+
+.. literalinclude:: ../../tests/docs/allocator.cpp
+   :language: cpp
+   :start-after: // [limit]
+   :end-before: // [limit end]
+
+Use your own buffer
+^^^^^^^^^^^^^^^^^^^
+
+With a ``FixedArena``, all memory comes from a buffer, and none from the system:
+
+.. literalinclude:: ../../tests/docs/allocator.cpp
+   :language: cpp
+   :start-after: // [buffer]
+   :end-before: // [buffer end]
+
+Together, the three functions print:
 
 .. literalinclude:: ../../tests/docs/allocator.txt
    :language: text
 
-This example needs C++17 for ``std::pmr``. The parser itself works with any allocator of
-C++11. The value type of the allocator does not matter.
-
-The buffers of ``FileSource`` and ``StreamSource`` have their own allocator, as the template
-parameter and the last argument of the constructor:
-
-.. code-block:: cpp
-
-   cookjson::FileSource<Allocator> source (file, 8192, &memory);
+The `tutorials of cookmem <https://coconut2015.github.io/cookmem/tutorials.html>`__ show more,
+such as finding leaks and memory statistics.
 
 .. _allocators-values:
 
 Values in memory
 ----------------
 
-``readValue ()`` uses the allocator of the parser for the :doc:`values <dom>`, so the value
-in the example gets its memory from the buffer too. Each long string and empty array or object
-is one allocation, and other arrays and objects are two. Numbers and short strings need none.
+``readValue ()`` uses the allocator of the parser for the :doc:`values <dom>`. Each long string
+and empty array or object is one allocation, and other arrays and objects are two. Numbers and
+short strings need none.
 
-A copy uses the allocator that a copy of a ``std::vector`` would, which is the default one for
-``std::pmr``. Values that you create, such as ``JsonValue ("a long string")``, take the
-allocator as an optional last argument.
+A copy uses the allocator that a copy of a ``std::vector`` would. With cookmem, this is the same
+context. Values that you create, such as ``JsonValue ("a long string")``, take the allocator as
+an optional last argument.
 
 Threads
 -------
 
 A parser must be used from one thread at a time. Different parsers do not share anything,
-unless their allocators do.
+unless their allocators do. A context of cookmem must also be used from one thread at a time, so
+give each thread its own.

@@ -2,7 +2,7 @@
 # Windows, as C++11 and C++20 (C++14 is the oldest for MSVC). Also runs the tests with sanitizers.
 #
 # The test data is in the cookjson repository, at a pinned commit. To move to a newer one, change
-# COOKJSON_COMMIT.
+# COOKJSON_COMMIT. An example of the documentation uses cookmem, also at a pinned commit.
 #
 # Setup: add the repository upload token from codecov.io as the CODECOV_TOKEN secret (Settings >
 # Secrets and variables > Actions).
@@ -20,6 +20,8 @@ permissions:
 
 env:
   COOKJSON_COMMIT: 3dc4cfeda40301c6e7a7679271ccd2fa57d61e03
+  # 1.6.0
+  COOKMEM_COMMIT: 6129d814ec1040b6371346b415f716a463bea754
 
 jobs:
   build:
@@ -57,6 +59,14 @@ jobs:
           path: cookjson
           sparse-checkout: tests/data
 
+      - name: Check out cookmem
+        uses: actions/checkout@v7
+        with:
+          repository: coconut2015/cookmem
+          ref: ${{ env.COOKMEM_COMMIT }}
+          path: cookmem
+          sparse-checkout: include
+
       # CMake finds MSVC by itself with the Visual Studio generator
       - name: Configure
         env:
@@ -67,6 +77,7 @@ jobs:
           -DCMAKE_CXX_STANDARD=${{ matrix.std }}
           "-DCMAKE_CXX_FLAGS=${{ matrix.flags }}"
           "-DCOOKJSON_TEST_DATA=$PWD/cookjson/tests/data"
+          "-DCOOKMEM_INCLUDE_DIR=$PWD/cookmem/include"
 
       - name: Build
         run: cmake --build build --config Release
@@ -89,10 +100,19 @@ jobs:
           path: cookjson
           sparse-checkout: tests/data
 
+      - name: Check out cookmem
+        uses: actions/checkout@v7
+        with:
+          repository: coconut2015/cookmem
+          ref: ${{ env.COOKMEM_COMMIT }}
+          path: cookmem
+          sparse-checkout: include
+
       - name: Build and test
         run: |
           cmake -S . -B build -DCMAKE_CXX_COMPILER=g++ -DCMAKE_BUILD_TYPE=Debug \
-            -DCMAKE_CXX_FLAGS=--coverage "-DCOOKJSON_TEST_DATA=$PWD/cookjson/tests/data"
+            -DCMAKE_CXX_FLAGS=--coverage "-DCOOKJSON_TEST_DATA=$PWD/cookjson/tests/data" \
+            "-DCOOKMEM_INCLUDE_DIR=$PWD/cookmem/include"
           cmake --build build
           ctest --test-dir build --output-on-failure
 

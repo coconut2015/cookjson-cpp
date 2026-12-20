@@ -46,6 +46,10 @@ readValues ()
         std::cout << " is " << cookjson::getTypeName (member.getValue ().getType ()) << '\n';
     }
 
+    // isInt () tells if getInt () works for a type.
+    const JsonValue& price = root["price"];
+    std::cout << "price is " << (price.isInt<int> () ? "an int" : "not an int") << '\n';
+
     // find () is for keys that can be missing.
     if (root.find ("color") == nullptr)
     {

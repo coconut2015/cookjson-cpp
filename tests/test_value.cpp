@@ -201,14 +201,17 @@ template<class Int>
 static bool
 fits (const JsonValue& value)
 {
+    // isInt () has to agree with getInt ().
     try
     {
         value.getInt<Int> ();
+        ASSERT_TRUE (value.isInt<Int> ());
         return true;
     }
     catch (const JsonException& ex)
     {
         ASSERT_TRUE (ex.getError () == JsonError::RANGE);
+        ASSERT_TRUE (!value.isInt<Int> ());
         return false;
     }
 }
@@ -251,6 +254,19 @@ testNumbers ()
     const JsonValue zero = parseJson ("-0");
     ASSERT_TRUE (zero.isIntegralNumber () && std::signbit (zero.getDouble ()));
     ASSERT_EQ (zero.getInt<unsigned int> (), 0u);
+
+    ASSERT_TRUE (fits<std::int64_t> (zero) && fits<std::uint64_t> (zero));
+
+    ASSERT_TRUE (JsonValue (INT64_MIN).isInt () && JsonValue (INT64_MAX).isInt ());
+    ASSERT_TRUE (fits<std::uint64_t> (JsonValue (UINT64_MAX)) && !fits<int> (JsonValue (UINT64_MAX)));
+    ASSERT_TRUE (fits<int> (JsonValue (INT32_MIN)) && !fits<int> (JsonValue (static_cast<std::int64_t> (INT32_MIN) - 1)));
+
+    // Other types are not integers, and this is not an error.
+    const JsonValue others = parseJson ("[null, true, \"1\", [1], {\"a\": 1}]");
+    for (const JsonValue& other : others.getArray ())
+    {
+        ASSERT_TRUE (!other.isInt ());
+    }
 
     const JsonValue value = parseJson ("1e3");
     ASSERT_TRUE (!value.isIntegralNumber () && !fits<int> (value));

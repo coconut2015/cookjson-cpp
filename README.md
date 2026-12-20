@@ -1,7 +1,6 @@
 # cookjson-cpp
 
-A header-only C++11 pull parser for UTF-8 and UTF-16 JSON.  It follows the
-`javax.json.stream.JsonParser` design of CookJson, and has no dependencies.
+A header-only C++11 pull parser for UTF-8 and UTF-16 JSON, with no dependencies.
 
 ```cpp
 #include <cookjson.h>
@@ -55,12 +54,12 @@ Other UTF-16 sources need `typedef char16_t char_type;` and
 `bool read (const char16_t*& begin, const char16_t*& end)`.  The code units must be in
 the byte order of the machine.  `FileSource` and `StreamSource` only read UTF-8.
 
-## Differences from the Java parser
+## Behavior
 
 * Any value can be the root, not only objects and arrays.
 * Trailing commas are errors.
-* `getInt<T> ()` throws if the number does not fit or is not an integer, instead
-  of truncating.
+* `getInt<T> ()` throws if the number does not fit or is not an integer.  It
+  does not truncate.
 * `\u` escapes are converted to the encoding of the input, and unpaired surrogates
   in them are errors.
 

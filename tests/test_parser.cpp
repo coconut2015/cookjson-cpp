@@ -728,7 +728,7 @@ testMemory ()
     ASSERT_EQ (heap.count, 0u);
 }
 
-// Parse the files shared with the Java tests.
+// Parse the files of the cookjson repository.
 static void
 testFiles (const std::string& dir)
 {

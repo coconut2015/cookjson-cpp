@@ -53,7 +53,7 @@ public:
 };
 
 /**
- * A pull parser for UTF-8 or UTF-16 JSON text, similar to javax.json.stream.JsonParser.
+ * A pull parser for UTF-8 or UTF-16 JSON text.
  *
  *     while (parser.hasNext ())
  *     {
@@ -266,7 +266,7 @@ public:
     /**
      * Get the current VALUE_NUMBER as an integer.
      *
-     * Unlike the Java API, this does not truncate.
+     * This does not truncate.
      *
      * @tparam  Int
      *          the integer type.
@@ -323,8 +323,7 @@ public:
     /**
      * Get the current VALUE_NUMBER as a double.
      *
-     * @return  the closest double.  Numbers that are too large give infinity,
-     *          like BigDecimal.doubleValue () in Java.
+     * @return  the closest double.  Numbers that are too large give infinity.
      */
     double
     getDouble () const

@@ -18,7 +18,7 @@ add_library (cookjson::cookjson ALIAS cookjson)
 target_include_directories (cookjson INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/include")
 target_compile_features (cookjson INTERFACE cxx_std_11)
 
-# The test data is shared with the Java project.
+# The test data is in the cookjson repository.
 set (COOKJSON_TEST_DATA "${CMAKE_CURRENT_SOURCE_DIR}/../cookjson/tests/data"
 	CACHE PATH "The tests/data directory of the cookjson repository.")
 

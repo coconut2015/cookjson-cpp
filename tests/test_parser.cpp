@@ -864,6 +864,131 @@ testState ()
     }
 }
 
+enum class Skip { VALUE, OBJECT, ARRAY };
+
+// Skip something at an event, and describe what follows.
+template<class Source, class Char>
+static std::string
+skipAt (const std::basic_string<Char>& json, int events, Skip skip)
+{
+    Source source (json.data (), json.size ());
+    JsonParser<Source> parser (source);
+    std::ostringstream out;
+    try
+    {
+        for (int i = 0; i < events; ++i)
+        {
+            parser.next ();
+        }
+        switch (skip)
+        {
+            case Skip::VALUE:   parser.skipValue ();    break;
+            case Skip::OBJECT:  parser.skipObject ();   break;
+            case Skip::ARRAY:   parser.skipArray ();    break;
+        }
+        out << getEventName (parser.getEvent ()) << ' ' << parser.getDepth ();
+        if (parser.hasNext ())
+        {
+            out << ' ' << getEventName (parser.next ());
+        }
+        else
+        {
+            parser.finish ();
+        }
+    }
+    catch (const JsonException& ex)
+    {
+        ASSERT_EQ (parser.hasNext (), ex.getError () == JsonError::STATE && parser.getEvent () != Event::NONE);
+        out << "error " << static_cast<int> (ex.getError ());
+    }
+    return out.str ();
+}
+
+static std::string
+skipAt (const std::string& json, int events, Skip skip = Skip::VALUE)
+{
+    const std::string result = skipAt<MemorySource> (json, events, skip);
+    ASSERT_EQ (skipAt<Utf16MemorySource> (toUtf16 (json), events, skip), result);
+    return result;
+}
+
+static void
+testSkipValue ()
+{
+    const std::string syntaxError = "error " + std::to_string (static_cast<int> (JsonError::SYNTAX));
+    const std::string endError = "error " + std::to_string (static_cast<int> (JsonError::UNEXPECTED_EOF));
+    const std::string stateError = "error " + std::to_string (static_cast<int> (JsonError::STATE));
+
+    const std::string json = "{\"a\": {\"b\": [1, {}], \"c\": {\"d\": 2}}, \"e\": [[3], 4]}";
+    // before the first event, and at the root
+    ASSERT_EQ (skipAt (json, 0), "END_OBJECT 0");
+    ASSERT_EQ (skipAt (json, 1), "END_OBJECT 0");
+    // at a key, and at its value
+    ASSERT_EQ (skipAt (json, 2), "END_OBJECT 1 KEY_NAME");
+    ASSERT_EQ (skipAt (json, 3), "END_OBJECT 1 KEY_NAME");
+    ASSERT_EQ (skipAt (json, 4), "END_ARRAY 2 KEY_NAME");
+    ASSERT_EQ (skipAt (json, 5), "END_ARRAY 2 KEY_NAME");
+    // at a number, and at an empty object
+    ASSERT_EQ (skipAt (json, 6), "VALUE_NUMBER 3 START_OBJECT");
+    ASSERT_EQ (skipAt (json, 7), "END_OBJECT 3 END_ARRAY");
+    // at the end of an object and an array
+    ASSERT_EQ (skipAt (json, 8), stateError);
+    ASSERT_EQ (skipAt (json, 9), stateError);
+
+    ASSERT_EQ (skipAt ("12", 0), "VALUE_NUMBER 0");
+    ASSERT_EQ (skipAt ("{\"a\": null, \"b\": 1}", 2), "VALUE_NULL 1 KEY_NAME");
+    ASSERT_EQ (skipAt (std::string (1000, '[') + std::string (1000, ']'), 1), "END_ARRAY 0");
+
+    // Errors in the value are found.
+    ASSERT_EQ (skipAt ("[[1, 01], 2]", 2), syntaxError);
+    ASSERT_EQ (skipAt ("[[1, {\"a\": \"\\x\"}], 2]", 2), syntaxError);
+    ASSERT_EQ (skipAt ("[[1, 2}, 2]", 2), syntaxError);
+    ASSERT_EQ (skipAt ("[[1, 2", 2), endError);
+    ASSERT_EQ (skipAt ("", 0), endError);
+
+    // The rest of the object or array that the parser is in
+    const std::string mixed = "[1, {\"a\": 2, \"b\": [3, {}, 4], \"c\": 5}, 6, [7]]";
+    ASSERT_EQ (skipAt (mixed, 0, Skip::OBJECT), "NONE 0 START_ARRAY");
+    ASSERT_EQ (skipAt (mixed, 0, Skip::ARRAY), "NONE 0 START_ARRAY");
+    ASSERT_EQ (skipAt (mixed, 1, Skip::OBJECT), "START_ARRAY 1 VALUE_NUMBER");
+    ASSERT_EQ (skipAt (mixed, 1, Skip::ARRAY), "END_ARRAY 0");
+    ASSERT_EQ (skipAt (mixed, 2, Skip::ARRAY), "END_ARRAY 0");
+    for (int events = 3; events <= 6; ++events)
+    {
+        // {, "a", 2 and "b"
+        ASSERT_EQ (skipAt (mixed, events, Skip::OBJECT), "END_OBJECT 1 VALUE_NUMBER");
+    }
+    ASSERT_EQ (skipAt (mixed, 5, Skip::ARRAY), "VALUE_NUMBER 2 KEY_NAME");
+    ASSERT_EQ (skipAt (mixed, 8, Skip::ARRAY), "END_ARRAY 2 KEY_NAME");
+    ASSERT_EQ (skipAt (mixed, 8, Skip::OBJECT), "VALUE_NUMBER 3 START_OBJECT");
+    // after the end of the inner {}, the parser is in the array
+    ASSERT_EQ (skipAt (mixed, 10, Skip::OBJECT), "END_OBJECT 3 VALUE_NUMBER");
+    ASSERT_EQ (skipAt (mixed, 10, Skip::ARRAY), "END_ARRAY 2 KEY_NAME");
+    // the last event
+    ASSERT_EQ (skipAt ("[]", 2, Skip::ARRAY), "END_ARRAY 0");
+    ASSERT_EQ (skipAt ("{}", 2, Skip::OBJECT), "END_OBJECT 0");
+    ASSERT_EQ (skipAt ("[1, 01]", 2, Skip::ARRAY), syntaxError);
+    ASSERT_EQ (skipAt ("{\"a\": 1", 2, Skip::OBJECT), endError);
+    // deeper than the 64 levels that are in one integer
+    ASSERT_EQ (skipAt ("{\"a\": " + std::string (64, '[') + std::string (64, ']') + ", \"b\": 1}", 130, Skip::OBJECT),
+               "END_OBJECT 0");
+
+    // There is nothing to skip after finish ().
+    MemorySource source ("1");
+    Parser parser (source);
+    parser.next ();
+    parser.finish ();
+    try
+    {
+        parser.skipValue ();
+        ASSERT_TRUE (false);
+    }
+    catch (const JsonException& ex)
+    {
+        ASSERT_TRUE (ex.getError () == JsonError::STATE);
+    }
+}
+
 // StringRef has some functions that the parser does not use.
 static void
 testStringRef ()
@@ -1182,6 +1307,7 @@ main (int argc, const char* argv[])
     testNesting ();
     testUtf16 ();
     testState ();
+    testSkipValue ();
     testStringRef ();
     testIncompleteEscape ();
     testMemory ();

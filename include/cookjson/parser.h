@@ -188,6 +188,75 @@ public:
     }
 
     /**
+     * Skip a value, with everything in it.
+     *
+     * At the start of an object or array, this moves to its end.  At any other
+     * value, it does nothing.  Before the first event and at a key, it skips
+     * the value that follows.  Call next () afterwards, as after reading a
+     * value.
+     *
+     * The value is still checked.
+     *
+     * @throws  JsonException
+     *          if the input is not valid, or with JsonError::STATE at the end
+     *          of an object or array, since no value starts there.
+     */
+    void
+    skipValue ()
+    {
+        Event event = m_event;
+        if (event == Event::NONE || event == Event::KEY_NAME)
+        {
+            event = next ();
+        }
+        if (event == Event::END_OBJECT || event == Event::END_ARRAY)
+        {
+            throwStateError ("skipValue ()");
+        }
+        if (event == Event::START_OBJECT || event == Event::START_ARRAY)
+        {
+            skipLevel ();
+        }
+    }
+
+    /**
+     * Skip the rest of the object that the parser is in, and move to its end.
+     *
+     * This does nothing if the parser is not in an object.  In an array inside
+     * of an object, it is in the array.  To skip only one value, such as that of
+     * a key, use skipValue ().
+     *
+     * @throws  JsonException
+     *          if the input is not valid.
+     */
+    void
+    skipObject ()
+    {
+        if (m_depth != 0 && isInObject ())
+        {
+            skipLevel ();
+        }
+    }
+
+    /**
+     * Skip the rest of the array that the parser is in, and move to its end.
+     *
+     * This does nothing if the parser is not in an array.  In an object inside
+     * of an array, it is in the object.
+     *
+     * @throws  JsonException
+     *          if the input is not valid.
+     */
+    void
+    skipArray ()
+    {
+        if (m_depth != 0 && !isInObject ())
+        {
+            skipLevel ();
+        }
+    }
+
+    /**
      * Check that only white space (and comments, if they are allowed) follows
      * the root value.  This reads the source to its end.
      *
@@ -700,7 +769,7 @@ private:
 
             case State::AFTER_VALUE:
             {
-                const bool inObject = (m_levels & 1) != 0;
+                const bool inObject = isInObject ();
                 if (ch != ',')
                 {
                     if (ch != (inObject ? '}' : ']'))
@@ -730,6 +799,21 @@ private:
         m_eventLine = m_line;
         m_eventLineOffset = m_lineOffset;
         m_eventOffset = getOffset () - 1;
+    }
+
+    /** @return  whether the innermost level is an object, if there is one. */
+    bool isInObject () const { return (m_levels & 1) != 0; }
+
+    /** Move to the end of the innermost object or array. */
+    void
+    skipLevel ()
+    {
+        // The depth includes it until its end event.
+        const std::size_t depth = m_depth;
+        while (m_depth >= depth)
+        {
+            next ();
+        }
     }
 
     /** Enter an object or array. */

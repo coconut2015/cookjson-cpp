@@ -27,32 +27,8 @@
 #define COOKJSON_HAS_STRING_VIEW 0
 #endif
 
-#include <cookmem.h>
-
 namespace cookjson
 {
-
-/**
- * A string that allocates from a cookmem memory context.
- *
- * Construct it with an allocator for the context:
- *
- *     cookjson::String<MemCtx> str (cookjson::StringAllocator<MemCtx> (memCtx));
- */
-template<class MemCtx>
-using StringAllocator = cookmem::Allocator<char, cookmem::MemContextProvider<MemCtx> >;
-
-/** See StringAllocator. */
-template<class MemCtx>
-using String = std::basic_string<char, std::char_traits<char>, StringAllocator<MemCtx> >;
-
-/** Like StringAllocator, for UTF-16 strings. */
-template<class MemCtx>
-using Utf16StringAllocator = cookmem::Allocator<char16_t, cookmem::MemContextProvider<MemCtx> >;
-
-/** Like String, for UTF-16 strings. */
-template<class MemCtx>
-using Utf16String = std::basic_string<char16_t, std::char_traits<char16_t>, Utf16StringAllocator<MemCtx> >;
 
 /**
  * A reference to characters owned by something else.  It does not allocate

@@ -14,32 +14,22 @@
  * limitations under the License.
  */
 #include <iostream>
-#include <vector>
+#include <string>
 
 #include <cookjson.h>
 
-typedef cookmem::CachedMemContext<>     MemCtx;
-typedef cookjson::String<MemCtx>        String;
-typedef cookjson::StringAllocator<MemCtx>   StringAllocator;
-
 struct Item
 {
-    explicit Item (MemCtx& memCtx)
-    : name (StringAllocator (memCtx)),
-      price (0)
-    {
-    }
-
-    String  name;
-    double  price;
+    std::string name;
+    double      price;
 };
 
 // The caller drives the parser, so nested structures become nested calls.
 template<class Parser>
 Item
-readItem (Parser& parser, MemCtx& memCtx)
+readItem (Parser& parser)
 {
-    Item item (memCtx);
+    Item item = { "", 0 };
     while (parser.next () == cookjson::Event::KEY_NAME)
     {
         // getString () refers to the parser's memory, so compare it before
@@ -65,18 +55,16 @@ main ()
     const char* json = "[ { \"name\": \"caf\\u00e9\", \"price\": 3.5 },"
                        "  { \"name\": \"tea\", \"price\": 2 } ]";
 
-    // Every allocation, including the strings, comes from this context.
-    MemCtx memCtx;
     try
     {
         cookjson::MemorySource source (json);
-        cookjson::JsonParser<cookjson::MemorySource, MemCtx> parser (memCtx, source);
+        cookjson::JsonParser<cookjson::MemorySource> parser (source);
 
         while (parser.hasNext ())
         {
             if (parser.next () == cookjson::Event::START_OBJECT)
             {
-                const Item item = readItem (parser, memCtx);
+                const Item item = readItem (parser);
                 std::cout << item.name << ": " << item.price << std::endl;
             }
         }

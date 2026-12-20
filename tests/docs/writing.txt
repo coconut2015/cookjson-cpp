@@ -1,0 +1,9 @@
+{"name":"lamp","price":9.95,"tags":["sale"]}
+{
+  "name": "lamp",
+  "price": 9.95,
+  "tags": [
+    "sale"
+  ]
+}
+{"items":[{"name":"lamp","price":12.5,"count":3},{"name":"a \"big\" table","price":100.0,"count":1}],"next":null}

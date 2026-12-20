@@ -1,0 +1,128 @@
+Writing JSON
+============
+
+There are two ways, as for reading: write a value that is in memory, or write a document piece
+by piece.
+
+Values in memory
+----------------
+
+``toJson ()`` returns a value with everything in it as a ``std::string``. With a second
+argument, it is indented:
+
+.. literalinclude:: ../../tests/docs/writing.cpp
+   :language: cpp
+   :start-after: // [value]
+   :end-before: // [value end]
+
+This prints:
+
+.. literalinclude:: ../../tests/docs/writing.txt
+   :language: text
+   :lines: 1-8
+
+Piece by piece
+--------------
+
+``JsonWriter`` writes your own classes without making values of them first, and documents that
+are larger than the memory:
+
+.. literalinclude:: ../../tests/docs/writing.cpp
+   :language: cpp
+   :start-after: // [pieces]
+   :end-before: // [pieces end]
+
+.. literalinclude:: ../../tests/docs/writing.txt
+   :language: text
+   :lines: 9
+
+- ``write (value)`` writes any value: a string, a number of any type, a ``bool``, ``nullptr``,
+  or a ``JsonValue``.
+- In an object, ``write (key, value)``, ``startObject (key)`` and ``startArray (key)`` write the
+  key too. ``writeKey ()`` writes only the key.
+- Commas and escapes are written for you.
+- Always call ``finish ()`` at the end. Without it, the last part is missing.
+
+To indent the document, give the number of spaces after the output:
+``writer (output, 2)``.
+
+If a call would make the document invalid, such as a value without a key in an object, it throws
+an exception with ``JsonError::STATE``. So does ``finish ()`` if an object or array was not
+ended. Only duplicate keys are not found.
+
+Files and streams
+-----------------
+
+The output is the template parameter of the writer:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 70
+
+   * - Output
+     - Writes
+   * - ``StringOutput``
+     - UTF-8 to the end of a ``std::string``
+   * - ``FileOutput``
+     - UTF-8 to a ``FILE*``
+   * - ``StreamOutput``
+     - UTF-8 to a ``std::ostream``
+   * - ``Utf16StringOutput``
+     - UTF-16 to the end of a ``std::u16string``
+   * - ``Utf16FileOutput``
+     - UTF-16 to a ``FILE*``
+   * - ``Utf16StreamOutput``
+     - UTF-16 to a ``std::ostream``
+
+.. code-block:: cpp
+
+   std::FILE* file = std::fopen ("data.json", "wb");
+   // check that file is not null
+   cookjson::FileOutput output (file);
+   cookjson::JsonWriter<cookjson::FileOutput> writer (output);
+   writer.write (root);
+   writer.finish ();
+   if (std::fclose (file) != 0)
+   {
+       // not everything was written
+   }
+
+If writing fails, there is an exception with ``JsonError::IO``. Files and streams can keep the
+last part in a buffer of their own, so also check the result of closing them.
+
+UTF-16 is in the byte order of the machine, without a byte order mark. ``Utf16FileSource<>``
+and ``Utf16StreamSource<>`` can read it.
+
+For anything else, write a class with a function ``write ()``:
+
+.. code-block:: cpp
+
+   class MyOutput
+   {
+   public:
+       typedef char char_type;         // or char16_t
+
+       // The text is only valid during the call.
+       void write (const char* text, std::size_t size);
+   };
+
+The writer collects small pieces before it calls this.
+
+Numbers
+-------
+
+A ``double`` gets the fewest digits that are still read as exactly the same number: ``0.1`` is
+written as ``0.1``. The locale of the program does not matter.
+
+A ``double`` always has a fraction or an exponent, such as ``2.0``, so that it is still
+different from the integer ``2``.
+
+JSON does not have infinity or NaN, so these throw an exception with ``JsonError::RANGE``. A
+``JsonValue`` can have infinity if the document had a number that was too large, such as
+``1e999``.
+
+Strings
+-------
+
+Only quotes, backslashes and control characters are escaped. Everything else is written as it
+is, and not checked: your strings have to be valid UTF-8 or UTF-16.

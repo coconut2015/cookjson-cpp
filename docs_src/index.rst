@@ -1,7 +1,7 @@
 cookjson-cpp
 ============
 
-cookjson-cpp reads JSON in C++11. It can read a document into memory, as a tree of values (a
+cookjson-cpp reads and writes JSON in C++11. It can read a document into memory, as a tree of values (a
 DOM):
 
 .. code-block:: cpp
@@ -32,6 +32,10 @@ and reads strings and numbers when it wants them:
    :doc:`the events <guide/events>` of the parser for large documents, or to fill your own
    classes. Both work together: ``readValue ()`` reads a part of a document into memory.
 
+**Writing too.**
+   ``toJson ()`` writes a value from memory, and ``JsonWriter`` writes piece by piece. See
+   :doc:`guide/writing`.
+
 **You call the parser.**
    There is no handler to write. A nested object is a function call, and what you
    have read so far is in local variables.
@@ -52,11 +56,6 @@ and reads strings and numbers when it wants them:
 
 **Fast.**
    The parser is faster than RapidJSON on most documents. See :doc:`reference/performance`.
-
-What it does not do
--------------------
-
-cookjson-cpp does not write JSON.
 
 Version
 -------
@@ -83,6 +82,7 @@ cookjson-cpp is licensed under the `Apache License 2.0
    guide/events
    guide/nested
    guide/dom
+   guide/writing
    guide/strings
    guide/numbers
    guide/sources
@@ -97,6 +97,7 @@ cookjson-cpp is licensed under the `Apache License 2.0
 
    reference/parser
    reference/value
+   reference/writer
    reference/sources
    reference/strings
    reference/events

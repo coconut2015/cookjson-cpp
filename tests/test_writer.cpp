@@ -1,0 +1,486 @@
+/*
+ * Copyright (c) 2026 Heng Yuan
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+#include <clocale>
+#include <cmath>
+#include <cstdint>
+#include <cstdio>
+#include <cstring>
+#include <fstream>
+#include <limits>
+#include <random>
+#include <sstream>
+#include <string>
+#include <type_traits>
+#include <utility>
+
+#include <cookjson.h>
+
+#include "test_allocator.h"
+#include "unittest.h"
+
+using cookjson::JsonError;
+using cookjson::JsonException;
+using cookjson::JsonValue;
+using cookjson::JsonWriter;
+using cookjson::parseJson;
+using cookjson::StringOutput;
+using cookjson::toJson;
+using cookjson::Utf16JsonValue;
+using cookjson::Utf16StringOutput;
+
+typedef JsonWriter<StringOutput>    Writer;
+
+// Whether write () accepts a type
+template<class T>
+static auto
+canWrite (int) -> decltype (std::declval<Writer&> ().write (std::declval<T> ()), std::true_type ());
+template<class T>
+static std::false_type canWrite (...);
+
+static_assert (decltype (canWrite<unsigned char> (0))::value, "integers must be accepted");
+static_assert (decltype (canWrite<std::string> (0))::value, "strings must be accepted");
+static_assert (!decltype (canWrite<int*> (0))::value, "pointers must not convert");
+static_assert (!decltype (canWrite<char> (0))::value, "characters must not convert");
+static_assert (!decltype (canWrite<char16_t> (0))::value, "characters must not convert");
+
+static std::u16string
+toUtf16 (const std::string& ascii)
+{
+    return std::u16string (ascii.begin (), ascii.end ());
+}
+
+// Run a function that has to fail, and get the error.
+template<class Function>
+static JsonError
+getError (Function function)
+{
+    try
+    {
+        function ();
+    }
+    catch (const JsonException& ex)
+    {
+        return ex.getError ();
+    }
+    std::cerr << "There was no exception." << std::endl;
+    std::exit (1);
+    return JsonError::SYNTAX;
+}
+
+// Write one value.
+template<class T>
+static std::string
+writeOne (const T& value)
+{
+    std::string json;
+    StringOutput output (json);
+    Writer writer (output);
+    writer.write (value);
+    writer.finish ();
+    return json;
+}
+
+static void
+testValues ()
+{
+    ASSERT_EQ (writeOne (nullptr), "null");
+    ASSERT_EQ (writeOne (true), "true");
+    ASSERT_EQ (writeOne (false), "false");
+    ASSERT_EQ (writeOne ("a"), "\"a\"");
+    ASSERT_EQ (writeOne (std::string ("b")), "\"b\"");
+    ASSERT_EQ (writeOne (cookjson::StringRef ("cd", 1)), "\"c\"");
+    ASSERT_EQ (writeOne (JsonValue (1)), "1");
+
+    ASSERT_EQ (writeOne (0), "0");
+    ASSERT_EQ (writeOne (static_cast<signed char> (-5)), "-5");
+    ASSERT_EQ (writeOne (static_cast<unsigned char> (200)), "200");
+    // all numbers of digits
+    std::string digits;
+    std::uint64_t number = 0;
+    for (int i = 1; i < 20; ++i)
+    {
+        digits += static_cast<char> ('0' + i % 10);
+        number = number * 10 + static_cast<std::uint64_t> (i % 10);
+        ASSERT_EQ (writeOne (number), digits);
+        ASSERT_EQ (writeOne (std::stoull ("1" + std::string (digits.size () - 1, '0'))),
+                   "1" + std::string (digits.size () - 1, '0'));
+        ASSERT_EQ (writeOne (std::stoull (std::string (digits.size (), '9'))), std::string (digits.size (), '9'));
+    }
+    ASSERT_EQ (writeOne (INT64_MIN), "-9223372036854775808");
+    ASSERT_EQ (writeOne (INT64_MAX), "9223372036854775807");
+    ASSERT_EQ (writeOne (UINT64_MAX), "18446744073709551615");
+}
+
+static void
+testDoubles ()
+{
+    const std::pair<double, const char*> numbers[] =
+    {
+        { 0.0, "0.0" }, { -0.0, "-0.0" }, { 1, "1.0" }, { -2.5, "-2.5" }, { 0.1, "0.1" }, { 100, "100.0" },
+        { 0.1 + 0.2, "0.30000000000000004" }, { 1.0 / 3, "0.3333333333333333" }, { 12.5, "12.5" },
+        { 0.0001, "0.0001" }, { 0.00001, "1e-5" }, { 0.000012345, "1.2345e-5" },
+        { 1234567890123456, "1234567890123456.0" }, { 1e15, "1000000000000000.0" }, { 1e16, "1e16" },
+        { 9007199254740991, "9007199254740991.0" }, { 9007199254740993, "9007199254740992.0" },
+        { 1e23, "1e23" }, { 9.5367431640625e-7, "9.5367431640625e-7" }, { 5e-324, "5e-324" },
+        { 2.2250738585072014e-308, "2.2250738585072014e-308" }, { 2.225073858507201e-308, "2.225073858507201e-308" },
+        { -1.7976931348623157e308, "-1.7976931348623157e308" },
+        // the last exponents with powers from the table, and the next ones
+        { 1e64, "1e64" }, { 1e80, "1e80" }, { 1e81, "1e81" }, { 1e-48, "1e-48" }, { 1e-50, "1e-50" }
+    };
+    for (const auto& number : numbers)
+    {
+        ASSERT_EQ (writeOne (number.first), number.second);
+    }
+    ASSERT_EQ (writeOne (0.5f), "0.5");
+
+    const auto testBits = [] (std::uint64_t bits)
+    {
+        double value;
+        std::memcpy (&value, &bits, sizeof (value));
+        if (std::isfinite (value))
+        {
+            const std::string json = writeOne (value);
+            const double read = parseJson (json).getDouble ();
+            ASSERT_TRUE (std::memcmp (&read, &value, sizeof (value)) == 0);
+            ASSERT_TRUE (json.size () <= cookjson::NumberFormatter::MAX_SIZE);
+        }
+    };
+    // The numbers around all powers of 2, and random ones
+    for (std::uint64_t exponent = 0; exponent < 2047; ++exponent)
+    {
+        for (std::uint64_t fraction = 0; fraction < 3; ++fraction)
+        {
+            testBits ((exponent << 52) + fraction);
+            testBits (((exponent + 1) << 52) - fraction - 1);
+        }
+    }
+    std::mt19937_64 random (1);
+    for (int i = 0; i < 20000; ++i)
+    {
+        testBits (random ());
+    }
+
+    const double infinity = std::numeric_limits<double>::infinity ();
+    ASSERT_TRUE (getError ([=] { writeOne (infinity); }) == JsonError::RANGE);
+    ASSERT_TRUE (getError ([=] { writeOne (-infinity); }) == JsonError::RANGE);
+    ASSERT_TRUE (getError ([] { writeOne (std::numeric_limits<double>::quiet_NaN ()); }) == JsonError::RANGE);
+    ASSERT_TRUE (getError ([] { toJson (parseJson ("1e999")); }) == JsonError::RANGE);
+    ASSERT_TRUE (getError ([] { toJson (parseJson (std::string (400, '9'))); }) == JsonError::RANGE);
+}
+
+static void
+testStrings ()
+{
+    ASSERT_EQ (writeOne (""), "\"\"");
+    ASSERT_EQ (writeOne ("\" \\ /"), "\"\\\" \\\\ /\"");
+    ASSERT_EQ (writeOne ("\b\t\n\f\r"), "\"\\b\\t\\n\\f\\r\"");
+    ASSERT_EQ (writeOne (std::string ("\0\x01\x0b\x0e\x1f\x7f", 6)), "\"\\u0000\\u0001\\u000b\\u000e\\u001f\x7f\"");
+    ASSERT_EQ (writeOne ("caf\xc3\xa9 \xf0\x9f\x98\x80"), "\"caf\xc3\xa9 \xf0\x9f\x98\x80\"");
+
+    // around the size of the buffer, with an escape at the end
+    for (std::size_t size : { 1u, 7u, 8u, 9u, 1008u, 1021u, 1022u, 1023u, 1024u, 1025u, 10000u })
+    {
+        const std::string text (size, 'x');
+        ASSERT_EQ (writeOne (text), "\"" + text + "\"");
+        ASSERT_EQ (writeOne (text + "\n"), "\"" + text + "\\n\"");
+        JsonValue array = JsonValue::createArray ();
+        array.getArray ().push_back (text);
+        array.getArray ().push_back (12345);
+        array.getArray ().push_back (nullptr);
+        ASSERT_EQ (toJson (array), "[\"" + text + "\",12345,null]");
+    }
+
+    std::u16string json;
+    Utf16StringOutput output (json);
+    JsonWriter<Utf16StringOutput> writer (output);
+    writer.startArray ();
+    writer.write (u"\u00e9\n\U0001f600");
+    writer.write (std::u16string (5000, u'\u4e2d'));
+    writer.write (-1.5);
+    writer.write (true);
+    writer.endArray ();
+    writer.finish ();
+    ASSERT_TRUE (json == u"[\"\u00e9\\n\U0001f600\",\"" + std::u16string (5000, u'\u4e2d') + u"\",-1.5,true]");
+}
+
+static void
+testStructures ()
+{
+    const auto write = [] (unsigned int indent)
+    {
+        std::string json = "> ";        // is kept
+        StringOutput output (json);
+        Writer writer (output, indent);
+        writer.startObject ();
+        writer.write ("name", "lamp");
+        writer.startArray ("cm");
+        writer.write (10);
+        writer.write (2.5);
+        writer.endArray ();
+        writer.startObject ("maker");
+        writer.write (std::string ("city"), nullptr);
+        writer.endObject ();
+        writer.startArray ("empty");
+        writer.startArray ();
+        writer.endArray ();
+        writer.startObject ();
+        writer.endObject ();
+        writer.endArray ();
+        writer.writeKey ("last");
+        writer.write (false);
+        writer.endObject ();
+        writer.finish ();
+        return json;
+    };
+    ASSERT_EQ (write (0), "> {\"name\":\"lamp\",\"cm\":[10,2.5],\"maker\":{\"city\":null},\"empty\":[[],{}],"
+                          "\"last\":false}");
+    ASSERT_EQ (write (2), "> {\n  \"name\": \"lamp\",\n  \"cm\": [\n    10,\n    2.5\n  ],\n"
+                          "  \"maker\": {\n    \"city\": null\n  },\n"
+                          "  \"empty\": [\n    [],\n    {}\n  ],\n  \"last\": false\n}");
+
+    // The indentation is larger than the buffer.
+    const std::string spaces (5000, ' ');
+    ASSERT_EQ (toJson (parseJson ("[[1]]"), 5000), "[\n" + spaces + "[\n" + spaces + spaces + "1\n" + spaces + "]\n]");
+}
+
+// Call functions, given as characters, until one fails.
+static int
+callAll (const char* calls, JsonError& error)
+{
+    std::string json;
+    StringOutput output (json);
+    Writer writer (output);
+    int count = 0;
+    try
+    {
+        for (; calls[count] != '\0'; ++count)
+        {
+            switch (calls[count])
+            {
+                case '{':   writer.startObject ();  break;
+                case '}':   writer.endObject ();    break;
+                case '[':   writer.startArray ();   break;
+                case ']':   writer.endArray ();     break;
+                case 'k':   writer.writeKey ("k");  break;
+                case '1':   writer.write (1);       break;
+                default:    writer.finish ();       break;
+            }
+        }
+    }
+    catch (const JsonException& ex)
+    {
+        error = ex.getError ();
+        return count;
+    }
+    return -1;
+}
+
+static void
+testWrongCalls ()
+{
+    // The last call of each has to fail.
+    for (const char* calls : { "}", "]", "k", ".", "11", "1{", "1k", "1}", "{1", "{{", "{[", "{]", "{.", "{kk", "{k}",
+                               "{k.", "{k1]", "{k11", "[k", "[}", "[.", "[1}", "[1k", "[].[", "{}}", "[{]", "{k[}" })
+    {
+        JsonError error = JsonError::SYNTAX;
+        ASSERT_EQ (callAll (calls, error), static_cast<int> (std::strlen (calls)) - 1);
+        ASSERT_TRUE (error == JsonError::STATE);
+    }
+    JsonError error;
+    ASSERT_EQ (callAll ("{k[1{}[]]k1}..", error), -1);
+
+    // A number that cannot be written changes nothing, so that another can be.
+    std::string json;
+    StringOutput output (json);
+    Writer writer (output);
+    writer.startArray ();
+    ASSERT_TRUE (getError ([&] { writer.write (std::nan ("")); }) == JsonError::RANGE);
+    writer.write (nullptr);
+    writer.endArray ();
+    writer.finish ();
+    ASSERT_EQ (json, "[null]");
+}
+
+static void
+testDom ()
+{
+    for (const std::string json : { "null", "[]", "{}", "-0", "-0.0", "0", "2.0", "18446744073709551615",
+                                    "[true,false,1,-1,0.5,\"\\u0001\",{\"a\":{\"b\":[]},\"a\":1}]",
+                                    "18446744073709552000", "-9223372036854775809000",
+                                    "{\"\":\"a long string that is not in the value\"}" })
+    {
+        const std::string expected = json == "-9223372036854775809000" ? "-9223372036854776000000" : json;
+        ASSERT_EQ (toJson (parseJson (json)), expected);
+        ASSERT_TRUE (toJson (parseJson (toUtf16 (json))) == toUtf16 (expected));
+    }
+    // the largest integer
+    const std::string digits = toJson (parseJson ("17976931348623157" + std::string (292, '0')));
+    ASSERT_EQ (digits, "17976931348623157" + std::string (292, '0'));
+
+    // This is deeper than readValue () allows by default.
+    JsonValue deep;
+    for (int i = 0; i < 2000; ++i)
+    {
+        JsonValue outer = JsonValue::createArray ();
+        outer.getArray ().push_back (std::move (deep));
+        deep = std::move (outer);
+    }
+    ASSERT_EQ (toJson (deep), std::string (2000, '[') + "null" + std::string (2000, ']'));
+}
+
+// An output that accepts only some characters.
+struct LimitedOutput
+{
+    typedef char    char_type;
+
+    void
+    write (const char*, std::size_t size)
+    {
+        if (size > left)
+        {
+            throw JsonException (JsonError::IO, "full");
+        }
+        left -= size;
+    }
+
+    std::size_t left;
+};
+
+template<class Output, class File>
+static void
+writeFile (File& file, const std::basic_string<typename Output::char_type>& text)
+{
+    Output output (file);
+    JsonWriter<Output> writer (output);
+    writer.startArray ();
+    writer.write (text);
+    writer.write (1);
+    writer.endArray ();
+    writer.finish ();
+}
+
+static void
+testOutputs ()
+{
+    const std::string text (6000, 'x');
+    const std::string expected = "[\"" + text + "\",1]";
+    const std::u16string text16 (6000, u'\u4e2d');
+    const std::u16string expected16 = u"[\"" + text16 + u"\",1]";
+    {
+        std::ostringstream stream;
+        writeFile<cookjson::StreamOutput> (stream, text);
+        ASSERT_EQ (stream.str (), expected);
+        stream.setstate (std::ios::badbit);
+        ASSERT_TRUE (getError ([&] { writeFile<cookjson::StreamOutput> (stream, text); }) == JsonError::IO);
+    }
+    {
+        std::stringstream stream;
+        writeFile<cookjson::Utf16StreamOutput> (stream, text16);
+        cookjson::Utf16StreamSource<> source (stream);
+        cookjson::JsonParser<cookjson::Utf16StreamSource<> > parser (source);
+        ASSERT_TRUE (toJson (cookjson::readValue (parser)) == expected16);
+    }
+
+    const char* const name = "test_writer.tmp";
+    std::FILE* file = std::fopen (name, "wb");
+    ASSERT_TRUE (file != nullptr);
+    writeFile<cookjson::FileOutput> (file, text);
+    ASSERT_EQ (std::fclose (file), 0);
+    file = std::fopen (name, "rb");
+    ASSERT_TRUE (file != nullptr);
+    {
+        cookjson::FileSource<> source (file);
+        cookjson::JsonParser<cookjson::FileSource<> > parser (source);
+        ASSERT_EQ (toJson (cookjson::readValue (parser)), expected);
+    }
+    // The file is not open for writing.
+    ASSERT_TRUE (getError ([&] { writeFile<cookjson::FileOutput> (file, std::string (100000, 'x')); }) ==
+                 JsonError::IO);
+    std::fclose (file);
+
+    file = std::fopen (name, "wb");
+    ASSERT_TRUE (file != nullptr);
+    writeFile<cookjson::Utf16FileOutput> (file, text16);
+    ASSERT_EQ (std::fclose (file), 0);
+    file = std::fopen (name, "rb");
+    ASSERT_TRUE (file != nullptr);
+    {
+        cookjson::Utf16FileSource<> source (file);
+        cookjson::JsonParser<cookjson::Utf16FileSource<> > parser (source);
+        ASSERT_TRUE (toJson (cookjson::readValue (parser)) == expected16);
+    }
+    std::fclose (file);
+    std::remove (name);
+
+    // An error of the output comes through, at any position.
+    for (std::size_t size = 0; size < expected.size (); size += 1000)
+    {
+        LimitedOutput output = { size };
+        JsonWriter<LimitedOutput> writer (output);
+        ASSERT_TRUE (getError ([&]
+        {
+            writer.write (parseJson (expected));
+            writer.finish ();
+        }) == JsonError::IO);
+    }
+}
+
+// Writing and reading again gives the same text.
+static void
+testFiles (const std::string& dir)
+{
+    for (const char* name : { "binary", "complex1", "complex1_pretty", "large", "long", "nested1", "nested2", "number",
+                              "number2", "number3", "number4", "string", "string2", "string3", "string4", "types" })
+    {
+        std::ifstream stream ((dir + "/" + name + ".json").c_str (), std::ios::binary);
+        cookjson::StreamSource<> source (stream);
+        cookjson::JsonParser<cookjson::StreamSource<> > parser (source);
+        const JsonValue value = readValue (parser);
+        const std::string json = toJson (value);
+        const std::string pretty = toJson (value, 4);
+        ASSERT_TRUE (toJson (parseJson (json)) == json);
+        ASSERT_TRUE (toJson (parseJson (pretty)) == json);
+        ASSERT_TRUE (toJson (parseJson (pretty), 4) == pretty);
+    }
+}
+
+int
+main (int argc, const char* argv[])
+{
+    if (argc != 2)
+    {
+        std::cerr << "Usage: " << argv[0] << " [test data directory]" << std::endl;
+        return 1;
+    }
+    testValues ();
+    testDoubles ();
+    testStrings ();
+    testStructures ();
+    testWrongCalls ();
+    testDom ();
+    testOutputs ();
+    testFiles (argv[1]);
+    // The decimal comma of some locales must not matter.
+    for (const char* name : { "de_DE.UTF-8", "de_DE" })
+    {
+        if (std::setlocale (LC_ALL, name) != nullptr)
+        {
+            testDoubles ();
+        }
+    }
+    std::cout << "All tests passed." << std::endl;
+    return 0;
+}

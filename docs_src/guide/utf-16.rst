@@ -36,6 +36,8 @@ Files and streams
 ``Utf16FileSource<>`` and ``Utf16StreamSource<>`` read UTF-16 from a ``FILE*`` or a
 ``std::istream``, in either byte order. See :doc:`sources`.
 
+To write UTF-16, use ``toJson ()`` with a ``Utf16JsonValue``, or the outputs in :doc:`writing`.
+
 For UTF-16 from somewhere else, write :doc:`a source <sources>` that has ``char16_t`` in ``read ()`` and declares it:
 
 .. code-block:: cpp

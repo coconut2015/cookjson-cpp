@@ -70,6 +70,21 @@ getTypeName (JsonType type)
     return "unknown";
 }
 
+/**
+ * Whether a type is for integers, and not for characters or booleans.
+ */
+template<class T>
+struct IsJsonInteger
+{
+    /** The result. */
+    static const bool value = std::is_integral<T>::value && !std::is_same<T, bool>::value &&
+                              !std::is_same<T, char>::value && !std::is_same<T, wchar_t>::value &&
+#ifdef __cpp_char8_t
+                              !std::is_same<T, char8_t>::value &&
+#endif
+                              !std::is_same<T, char16_t>::value && !std::is_same<T, char32_t>::value;
+};
+
 template<class Char, class Allocator>
 class BasicJsonObject;
 
@@ -103,18 +118,6 @@ private:
     template<class T>
     using RebindAllocator = typename std::allocator_traits<Allocator>::template rebind_alloc<T>;
 
-    /** Integers, without the types for characters and bool. */
-    template<class T>
-    struct IsInteger
-    {
-        static const bool value = std::is_integral<T>::value && !std::is_same<T, bool>::value &&
-                                  !std::is_same<T, char>::value && !std::is_same<T, wchar_t>::value &&
-#ifdef __cpp_char8_t
-                                  !std::is_same<T, char8_t>::value &&
-#endif
-                                  !std::is_same<T, char16_t>::value && !std::is_same<T, char32_t>::value;
-    };
-
 public:
     /** The type of the strings returned by getString (). */
     typedef BasicStringRef<Char>    string_ref_type;
@@ -144,7 +147,7 @@ public:
      * @param   value
      *          the integer, of any type except for characters.
      */
-    template<class T, typename std::enable_if<IsInteger<T>::value, int>::type = 0>
+    template<class T, typename std::enable_if<IsJsonInteger<T>::value, int>::type = 0>
     BasicJsonValue (T value) noexcept
     {
         static_assert (sizeof (T) <= sizeof (std::int64_t), "the integer type is too large");

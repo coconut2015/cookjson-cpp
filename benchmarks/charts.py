@@ -10,7 +10,7 @@ write-utf16.svg for the writer, to the current directory.  With the results of a
 version, it also writes before-after.svg.  Benchmarks that are not in the results, such as
 with -b, are left out.
 
-    benchmarks/charts.py --ratios gcc "GCC 15.2, x64" plain1.md simd1.md [plain2.md simd2.md ...]
+    benchmarks/charts.py --ratios gcc "GCC 15.2 on x64" plain1.md simd1.md [plain2.md simd2.md ...]
 
 This is for computers whose speed changes from run to run, such as shared ones.  It
 writes the same charts as utf8-gcc.svg and so on, with how many times as fast as RapidJSON
@@ -187,7 +187,7 @@ def main_ratios(suffix, system, *paths):
                 series.append(("compared with RapidJSON with SIMD", AQUA, ratios(simd, section, rapid_name)))
             data = series[0][2]
             draw_ratios(f"{prefix}{encoding.lower().replace('-', '')}-{suffix}.svg",
-                        f"CookJson and RapidJSON, {title}{encoding}, {system}",
+                        f"cookjson-cpp and RapidJSON, {title}{encoding}, {system}",
                         f"{note}  Dots are the median of {len(plain)} runs, lines their range.", series,
                         sorted(data, key=lambda name: -statistics.median(data[name])))
 
@@ -211,7 +211,7 @@ def main():
             if encoding == "UTF-8":
                 series.append(("RapidJSON with SIMD", AQUA, False, column(simd, section, rapid_name)))
             draw(f"{prefix}{encoding.lower().replace('-', '')}.svg",
-                 f"CookJson and RapidJSON, {title}{encoding}", f"{note} Further right is faster.", series,
+                 f"cookjson-cpp and RapidJSON, {title}{encoding}", f"{note} Further right is faster.", series,
                  sorted(cook, key=lambda name: -cook[name] / rapid[name]))
 
     if len(sys.argv) == 4:
@@ -219,7 +219,7 @@ def main():
         cook = column(plain, section, "cookjson")
         rapid = column(plain, section, "RapidJSON exact")
         before = column(load(sys.argv[3]), section, "cookjson")
-        draw("before-after.svg", "CookJson before and after, UTF-8", CHARTS[0][4] + " Further right is faster.",
+        draw("before-after.svg", "cookjson-cpp before and after, UTF-8", CHARTS[0][4] + " Further right is faster.",
              [("cookjson before", BLUE, True, before), ("cookjson after", BLUE, False, cook),
               ("RapidJSON", ORANGE, False, rapid)],
              sorted(cook, key=lambda name: -cook[name] / before[name]), arrow=True)

@@ -19,17 +19,33 @@
 // CMakeLists.txt and the documentation read these three numbers, so each one
 // has to stay on a line with "#define COOKJSON_VERSION_XXX number".
 
-/** The major version.  It changes if programs may have to be changed. */
+/**
+ * The major version.  It changes if programs may have to be changed.
+ *
+ * @since   1.0
+ */
 #define COOKJSON_VERSION_MAJOR 1
-/** The minor version.  It changes for new features. */
+
+/**
+ * The minor version.  It changes for new features.
+ *
+ * @since   1.0
+ */
 #define COOKJSON_VERSION_MINOR 0
-/** The patch version.  It changes for fixes. */
+
+/**
+ * The patch version.  It changes for fixes.
+ *
+ * @since   1.0
+ */
 #define COOKJSON_VERSION_PATCH 0
 
 /**
  * The version as one number, to compare it.  It is 10203 for 1.2.3:
  *
  *     #if COOKJSON_VERSION >= 10203
+ *
+ * @since   1.0
  */
 #define COOKJSON_VERSION \
     (COOKJSON_VERSION_MAJOR * 10000 + COOKJSON_VERSION_MINOR * 100 + COOKJSON_VERSION_PATCH)

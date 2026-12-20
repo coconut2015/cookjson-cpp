@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="860" height="630" viewBox="0 0 860 630" font-family="system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif" role="img">
-<title>CookJson and RapidJSON, writer, UTF-8, GCC 15.2, x64</title>
+<title>cookjson-cpp and RapidJSON, writer, UTF-8, GCC 15.2 on x64</title>
 <rect width="860" height="630" fill="#ffffff"/>
-<text x="20" y="30" font-size="18" font-weight="600" fill="#191919">CookJson and RapidJSON, writer, UTF-8, GCC 15.2, x64</text>
+<text x="20" y="30" font-size="18" font-weight="600" fill="#191919">cookjson-cpp and RapidJSON, writer, UTF-8, GCC 15.2 on x64</text>
 <text x="20" y="50" font-size="12.5" fill="#666666">Writing the same strings and numbers to memory.  Dots are the median of 3 runs, lines their range.</text>
 <circle cx="26.0" cy="72" r="6" fill="#f47230" stroke="#ffffff" stroke-width="1.5"></circle>
 <text x="38" y="76" font-size="12.5" fill="#191919">compared with RapidJSON</text>

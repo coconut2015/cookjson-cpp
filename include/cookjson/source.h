@@ -44,7 +44,11 @@
 namespace cookjson
 {
 
-/** The default buffer size of the sources that need a buffer. */
+/**
+ * The default buffer size of the sources that need a buffer.
+ *
+ * @since   1.0
+ */
 const std::size_t DEFAULT_READ_SIZE = 8192;
 
 /**
@@ -52,12 +56,17 @@ const std::size_t DEFAULT_READ_SIZE = 8192;
  *
  * @tparam  Char
  *          char for UTF-8, or char16_t for UTF-16.
+ * @since   1.0
  */
 template<class Char>
 class BasicMemorySource
 {
 public:
-    /** The character type of the input. */
+    /**
+     * The character type of the input.
+     *
+     * @since   1.0
+     */
     typedef Char    char_type;
 
     /**
@@ -65,6 +74,7 @@ public:
      *
      * @param   input
      *          the input, which must outlive this source.
+     * @since   1.0
      */
     explicit BasicMemorySource (const BasicStringRef<Char>& input)
     : m_input (input),
@@ -79,6 +89,7 @@ public:
      *          the input, which must outlive this source.
      * @param   size
      *          the number of characters.
+     * @since   1.0
      */
     BasicMemorySource (const Char* data, std::size_t size)
     : m_input (data, size),
@@ -86,7 +97,16 @@ public:
     {
     }
 
-    /** Get the next chunk. */
+    /**
+     * Get the next chunk, which is the whole input.
+     *
+     * @param   begin
+     *          set to the start of the chunk.
+     * @param   end
+     *          set to the end of the chunk.
+     * @return  false at the end of the input.
+     * @since   1.0
+     */
     bool
     read (const Char*& begin, const Char*& end)
     {
@@ -105,9 +125,18 @@ private:
     bool                    m_done;
 };
 
-/** Reads UTF-8 from memory. */
+/**
+ * Reads UTF-8 from memory.
+ *
+ * @since   1.0
+ */
 typedef BasicMemorySource<char>     MemorySource;
-/** Reads UTF-16 from memory. */
+
+/**
+ * Reads UTF-16 from memory.
+ *
+ * @since   1.0
+ */
 typedef BasicMemorySource<char16_t> Utf16MemorySource;
 
 /**
@@ -115,6 +144,7 @@ typedef BasicMemorySource<char16_t> Utf16MemorySource;
  *
  * @tparam  Allocator
  *          the allocator for the read buffer.
+ * @since   1.0
  */
 template<class Allocator = std::allocator<char> >
 class FileSource
@@ -129,6 +159,7 @@ public:
      *          the size of the read buffer.  It must not be 0.
      * @param   allocator
      *          the allocator for the read buffer.
+     * @since   1.0
      */
     explicit FileSource (std::FILE* file,
                          std::size_t bufferSize = DEFAULT_READ_SIZE,
@@ -141,7 +172,18 @@ public:
     FileSource (const FileSource&) = delete;
     FileSource& operator= (const FileSource&) = delete;
 
-    /** Get the next chunk. */
+    /**
+     * Get the next chunk.  It is valid until this is called again.
+     *
+     * @param   begin
+     *          set to the start of the chunk.
+     * @param   end
+     *          set to the end of the chunk.
+     * @return  false at the end of the input.
+     * @throws  JsonException
+     *          with JsonError::IO if the input cannot be read.
+     * @since   1.0
+     */
     bool
     read (const char*& begin, const char*& end)
     {
@@ -167,6 +209,7 @@ private:
  *
  * @tparam  Allocator
  *          the allocator for the read buffer.
+ * @since   1.0
  */
 template<class Allocator = std::allocator<char> >
 class StreamSource
@@ -181,6 +224,7 @@ public:
      *          the size of the read buffer.  It must not be 0.
      * @param   allocator
      *          the allocator for the read buffer.
+     * @since   1.0
      */
     explicit StreamSource (std::istream& stream,
                            std::size_t bufferSize = DEFAULT_READ_SIZE,
@@ -193,7 +237,18 @@ public:
     StreamSource (const StreamSource&) = delete;
     StreamSource& operator= (const StreamSource&) = delete;
 
-    /** Get the next chunk. */
+    /**
+     * Get the next chunk.  It is valid until this is called again.
+     *
+     * @param   begin
+     *          set to the start of the chunk.
+     * @param   end
+     *          set to the end of the chunk.
+     * @return  false at the end of the input.
+     * @throws  JsonException
+     *          with JsonError::IO if the input cannot be read.
+     * @since   1.0
+     */
     bool
     read (const char*& begin, const char*& end)
     {
@@ -326,12 +381,17 @@ private:
  *
  * @tparam  Allocator
  *          the allocator for the read buffer.
+ * @since   1.0
  */
 template<class Allocator = std::allocator<char> >
 class Utf16FileSource
 {
 public:
-    /** The character type of the input. */
+    /**
+     * The character type of the input.
+     *
+     * @since   1.0
+     */
     typedef char16_t    char_type;
 
     /**
@@ -343,6 +403,7 @@ public:
      *          the size of the read buffer in bytes.
      * @param   allocator
      *          the allocator for the read buffer.
+     * @since   1.0
      */
     explicit Utf16FileSource (std::FILE* file,
                               std::size_t bufferSize = DEFAULT_READ_SIZE,
@@ -355,7 +416,19 @@ public:
     Utf16FileSource (const Utf16FileSource&) = delete;
     Utf16FileSource& operator= (const Utf16FileSource&) = delete;
 
-    /** Get the next chunk. */
+    /**
+     * Get the next chunk.  It is valid until this is called again.
+     *
+     * @param   begin
+     *          set to the start of the chunk.
+     * @param   end
+     *          set to the end of the chunk.
+     * @return  false at the end of the input.
+     * @throws  JsonException
+     *          with JsonError::IO if the input cannot be read, or with
+     *          JsonError::UNEXPECTED_EOF if it ends inside of a code unit.
+     * @since   1.0
+     */
     bool
     read (const char16_t*& begin, const char16_t*& end)
     {
@@ -380,12 +453,17 @@ private:
  *
  * @tparam  Allocator
  *          the allocator for the read buffer.
+ * @since   1.0
  */
 template<class Allocator = std::allocator<char> >
 class Utf16StreamSource
 {
 public:
-    /** The character type of the input. */
+    /**
+     * The character type of the input.
+     *
+     * @since   1.0
+     */
     typedef char16_t    char_type;
 
     /**
@@ -397,6 +475,7 @@ public:
      *          the size of the read buffer in bytes.
      * @param   allocator
      *          the allocator for the read buffer.
+     * @since   1.0
      */
     explicit Utf16StreamSource (std::istream& stream,
                                 std::size_t bufferSize = DEFAULT_READ_SIZE,
@@ -409,7 +488,19 @@ public:
     Utf16StreamSource (const Utf16StreamSource&) = delete;
     Utf16StreamSource& operator= (const Utf16StreamSource&) = delete;
 
-    /** Get the next chunk. */
+    /**
+     * Get the next chunk.  It is valid until this is called again.
+     *
+     * @param   begin
+     *          set to the start of the chunk.
+     * @param   end
+     *          set to the end of the chunk.
+     * @return  false at the end of the input.
+     * @throws  JsonException
+     *          with JsonError::IO if the input cannot be read, or with
+     *          JsonError::UNEXPECTED_EOF if it ends inside of a code unit.
+     * @since   1.0
+     */
     bool
     read (const char16_t*& begin, const char16_t*& end)
     {

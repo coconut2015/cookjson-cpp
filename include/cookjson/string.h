@@ -36,12 +36,17 @@ namespace cookjson
  *
  * @tparam  Char
  *          the character type.
+ * @since   1.0
  */
 template<class Char>
 class BasicStringRef
 {
 public:
-    /** Constructor for an empty string. */
+    /**
+     * Constructor for an empty string.
+     *
+     * @since   1.0
+     */
     BasicStringRef ()
     : m_data (emptyString ()),
       m_size (0)
@@ -55,6 +60,7 @@ public:
      *          the characters.
      * @param   size
      *          the number of characters.
+     * @since   1.0
      */
     BasicStringRef (const Char* data, std::size_t size)
     : m_data (data),
@@ -67,6 +73,7 @@ public:
      *
      * @param   str
      *          a NUL terminated string.
+     * @since   1.0
      */
     BasicStringRef (const Char* str)
     : m_data (str),
@@ -74,14 +81,24 @@ public:
     {
     }
 
-    /** This also rejects 0, such as an index for an object. */
+    /**
+     * Not available, since a string cannot be null.  This also rejects 0, such
+     * as an index for an object.
+     *
+     * @since   1.0
+     */
     BasicStringRef (std::nullptr_t) = delete;
 
     /**
      * Constructor.
      *
+     * @tparam  Traits
+     *          the character traits of the string.
+     * @tparam  Allocator
+     *          the allocator of the string.
      * @param   str
      *          a string, which must outlive this reference and not change.
+     * @since   1.0
      */
     template<class Traits, class Allocator>
     BasicStringRef (const std::basic_string<Char, Traits, Allocator>& str)
@@ -90,23 +107,66 @@ public:
     {
     }
 
-    /** @return  the characters, which are not NUL terminated. */
+    /**
+     * Get the characters.
+     *
+     * @return  the characters, which are not NUL terminated.
+     * @since   1.0
+     */
     const Char* data () const { return m_data; }
-    /** @return  the number of characters. */
+
+    /**
+     * Get the size.
+     *
+     * @return  the number of characters.
+     * @since   1.0
+     */
     std::size_t size () const { return m_size; }
-    /** @return  whether the string is empty. */
+
+    /**
+     * Check if the string is empty.
+     *
+     * @return  whether the string is empty.
+     * @since   1.0
+     */
     bool empty () const { return m_size == 0; }
-    /** @return  the start of the characters. */
+
+    /**
+     * Get the start of the characters.
+     *
+     * @return  the first character.
+     * @since   1.0
+     */
     const Char* begin () const { return m_data; }
-    /** @return  the end of the characters. */
+
+    /**
+     * Get the end of the characters.
+     *
+     * @return  the position after the last character.
+     * @since   1.0
+     */
     const Char* end () const { return m_data + m_size; }
 
 #if COOKJSON_HAS_STRING_VIEW
-    /** Convert to a standard string view. */
+    /**
+     * Convert to a standard string view.  This needs C++17.
+     *
+     * @return  the same characters.
+     * @since   1.0
+     */
     operator std::basic_string_view<Char> () const { return std::basic_string_view<Char> (m_data, m_size); }
 #endif
 
-    /** Compare the characters of two strings. */
+    /**
+     * Compare the characters of two strings.
+     *
+     * @param   a
+     *          a string.
+     * @param   b
+     *          another string.
+     * @return  whether the strings are the same.
+     * @since   1.0
+     */
     friend bool
     operator== (const BasicStringRef& a, const BasicStringRef& b)
     {
@@ -115,7 +175,16 @@ public:
                (a.m_size == 0 || std::memcmp (a.m_data, b.m_data, a.m_size * sizeof (Char)) == 0);
     }
 
-    /** Compare the characters of two strings. */
+    /**
+     * Compare the characters of two strings.
+     *
+     * @param   a
+     *          a string.
+     * @param   b
+     *          another string.
+     * @return  whether the strings are different.
+     * @since   1.0
+     */
     friend bool
     operator!= (const BasicStringRef& a, const BasicStringRef& b)
     {
@@ -134,9 +203,18 @@ private:
     std::size_t     m_size;
 };
 
-/** A reference to UTF-8 characters. */
+/**
+ * A reference to UTF-8 characters.
+ *
+ * @since   1.0
+ */
 typedef BasicStringRef<char>        StringRef;
-/** A reference to UTF-16 code units. */
+
+/**
+ * A reference to UTF-16 code units.
+ *
+ * @since   1.0
+ */
 typedef BasicStringRef<char16_t>    Utf16StringRef;
 
 }   // namespace cookjson

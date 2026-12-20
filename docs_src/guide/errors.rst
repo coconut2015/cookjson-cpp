@@ -3,7 +3,7 @@ Errors
 
 Every error is a ``cookjson::JsonException``, which derives from ``std::exception``. The
 only other exceptions are those of your allocator, such as ``std::bad_alloc``, and of
-your own source.
+your own source or output.
 
 .. literalinclude:: ../../tests/docs/errors.cpp
    :language: cpp
@@ -32,8 +32,8 @@ What an exception has
      - The input ended in the middle of the document.
    * - ``STATE``
      - A function was called at the wrong event or on the wrong type of value, such as
-       ``getDouble ()`` at a string. For the writer, the call would
-       make the document invalid.
+       ``getDouble ()`` at a string. For the writer, the call would make the document
+       invalid.
    * - ``RANGE``
      - The number does not fit in the type, or is infinity or NaN, which cannot be written.
    * - ``IO``
@@ -49,6 +49,10 @@ After an error
 If ``next ()`` throws, the parser cannot go on, and ``hasNext ()`` is false. If
 ``getString ()``, ``getInt ()`` or ``getDouble ()`` throws, the parser is still at the same
 event and you can go on.
+
+If the output or the allocator throws, the writer cannot go on. After ``JsonError::STATE``, nothing
+was written by that call and you can go on. After ``JsonError::RANGE``, only the number is missing,
+so you can write another value: its key, and what is before it in a ``JsonValue``, were written.
 
 Your own errors
 ---------------

@@ -97,7 +97,7 @@ UTF-16 is in the byte order of the machine. ``Utf16FileSource<>`` and ``Utf16Str
 can read it.
 
 Byte order mark
-~~~~~~~~~~~~~~~
+^^^^^^^^^^^^^^^
 
 Some programs need a byte order mark (BOM) at the start of a file to recognize UTF-8 or UTF-16.
 There is none by default. To write one, give ``true`` after the number of spaces to indent with:
@@ -112,7 +112,7 @@ It works with every output, and writes the mark in the encoding of the output. T
 a byte order mark, so it can read these files too.
 
 Other outputs
-~~~~~~~~~~~~~
+^^^^^^^^^^^^^
 
 For anything else, write a class with a function ``write ()``:
 

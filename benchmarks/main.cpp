@@ -15,7 +15,7 @@
  */
 
 /*
- * Compares the speed of CookJson and RapidJSON.
+ * Compares the speed of cookjson-cpp and RapidJSON.
  *
  *     benchmark_rapidjson [-t milliseconds] [-b benchmark] [file.json ...]
  *

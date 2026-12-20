@@ -76,7 +76,7 @@ UTF-16 files
    cookjson::JsonParser<cookjson::Utf16FileSource<> > parser (source);
 
 They recognize little endian and big endian by themselves, with or without a byte order mark. The
-file has to be opened in binary mode. If it ends in the middle of a character of 16 bits, they
+file has to be opened in binary mode. If it ends in the middle of a 16-bit code unit, they
 throw an exception with ``JsonError::UNEXPECTED_EOF``.
 
 The encoding is part of the type, so your program has to know if a file is UTF-8 or UTF-16.

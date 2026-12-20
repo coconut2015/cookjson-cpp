@@ -37,6 +37,8 @@ namespace cookjson
  * The default limit for arrays and objects inside of each other in a
  * JsonValue.  Destroying a value calls a function for each level, so very deep
  * ones need a lot of stack.
+ *
+ * @since   1.0
  */
 const std::size_t DEFAULT_MAX_DEPTH = 1000;
 
@@ -208,6 +210,10 @@ private:
  *
  * The value uses the allocator of the parser.
  *
+ * @tparam  Source
+ *          the source of the parser.
+ * @tparam  Allocator
+ *          the allocator of the parser and the value.
  * @param   parser
  *          the parser.
  * @param   maxDepth
@@ -217,6 +223,7 @@ private:
  *          if the input is not valid, with JsonError::DEPTH if there are more
  *          levels than maxDepth, or with JsonError::STATE if no value starts
  *          at the current event.
+ * @since   1.0
  */
 template<class Source, class Allocator>
 BasicJsonValue<typename JsonParser<Source, Allocator>::char_type, Allocator>
@@ -238,6 +245,7 @@ readValue (JsonParser<Source, Allocator>& parser, std::size_t maxDepth = DEFAULT
  * @return  the root value.
  * @throws  JsonException
  *          if the input is not valid.
+ * @since   1.0
  */
 inline JsonValue
 parseJson (const StringRef& json)
@@ -257,6 +265,7 @@ parseJson (const StringRef& json)
  * @return  the root value.
  * @throws  JsonException
  *          if the input is not valid.
+ * @since   1.0
  */
 inline Utf16JsonValue
 parseJson (const Utf16StringRef& json)

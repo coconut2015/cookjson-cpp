@@ -24,7 +24,7 @@ else ()
 endif ()
 
 option (COOKJSON_BUILD_TESTS
-	"Build the CookJson tests and examples."
+	"Build the cookjson-cpp tests and examples."
 	${COOKJSON_IS_TOP_LEVEL})
 
 option (COOKJSON_INSTALL
@@ -35,7 +35,7 @@ option (COOKJSON_BUILD_BENCHMARKS
 	"Build the benchmarks, which need RapidJSON and CMake 3.18."
 	OFF)
 
-# CookJson is header-only.
+# cookjson-cpp is header-only.
 add_library (cookjson INTERFACE)
 add_library (cookjson::cookjson ALIAS cookjson)
 target_include_directories (cookjson INTERFACE

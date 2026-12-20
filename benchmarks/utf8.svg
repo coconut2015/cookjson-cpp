@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="860" height="612" viewBox="0 0 860 612" font-family="system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif" role="img">
-<title>CookJson and RapidJSON, UTF-8</title>
+<title>cookjson-cpp and RapidJSON, UTF-8</title>
 <rect width="860" height="612" fill="#ffffff"/>
-<text x="20" y="30" font-size="18" font-weight="600" fill="#191919">CookJson and RapidJSON, UTF-8</text>
+<text x="20" y="30" font-size="18" font-weight="600" fill="#191919">cookjson-cpp and RapidJSON, UTF-8</text>
 <text x="20" y="50" font-size="12.5" fill="#666666">Getting every string and number from memory, with exact numbers. Further right is faster.</text>
 <circle cx="26.0" cy="72" r="6" fill="#257de0" stroke="#ffffff" stroke-width="1.5"></circle>
 <text x="38" y="76" font-size="12.5" fill="#191919">cookjson</text>

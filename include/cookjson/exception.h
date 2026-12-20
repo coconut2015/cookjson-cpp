@@ -26,6 +26,8 @@ namespace cookjson
 /**
  * A position in the JSON input.  Columns and offsets count the characters of
  * the source: bytes for UTF-8, and 16-bit code units for UTF-16.
+ *
+ * @since   1.0
  */
 struct Location
 {
@@ -36,6 +38,8 @@ struct Location
 
 /**
  * The type of an error reported by JsonException.
+ *
+ * @since   1.0
  */
 enum class JsonError
 {
@@ -52,6 +56,8 @@ enum class JsonError
  * The exception thrown by this library.  It does not allocate memory.
  *
  * Allocation failures are reported with std::bad_alloc instead.
+ *
+ * @since   1.0
  */
 class JsonException : public std::exception
 {
@@ -65,6 +71,7 @@ public:
      *          the error message.
      * @param   location
      *          where the error is.
+     * @since   1.0
      */
     JsonException (JsonError error, const char* msg, const Location& location)
     : m_error (error),
@@ -84,6 +91,7 @@ public:
      *          the type of the error.
      * @param   msg
      *          the error message.
+     * @since   1.0
      */
     JsonException (JsonError error, const char* msg)
     : m_error (error),
@@ -96,6 +104,7 @@ public:
      * Get the error type.
      *
      * @return  the error type.
+     * @since   1.0
      */
     JsonError getError () const { return m_error; }
 
@@ -104,6 +113,7 @@ public:
      *
      * @return  the error location.  The line number is 0 if the error is not
      *          related to an input position.
+     * @since   1.0
      */
     const Location& getLocation () const { return m_location; }
 
@@ -111,6 +121,7 @@ public:
      * Get the error message, which includes the location.
      *
      * @return  the error message.
+     * @since   1.0
      */
     const char* what () const noexcept override { return m_msg; }
 

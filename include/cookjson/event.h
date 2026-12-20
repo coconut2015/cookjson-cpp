@@ -21,10 +21,12 @@ namespace cookjson
 
 /**
  * The parser events.
+ *
+ * @since   1.0
  */
 enum class Event
 {
-    NONE,           ///< next () has not been called, or it failed
+    NONE,           ///< next () has not been called, it failed, or finish () was called
     START_OBJECT,   ///< {
     END_OBJECT,     ///< }
     START_ARRAY,    ///< [
@@ -43,6 +45,7 @@ enum class Event
  * @param   event
  *          the event.
  * @return  the name of the event, such as "START_OBJECT".
+ * @since   1.0
  */
 inline const char*
 getEventName (Event event)

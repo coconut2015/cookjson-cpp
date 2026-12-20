@@ -332,7 +332,9 @@ cmake -S . -B build && cmake --build build && ctest --test-dir build
 The tests read the JSON files of the
 [cookjson](https://github.com/coconut2015/cookjson) repository, which is expected
 next to this directory.  Use `-DCOOKJSON_TEST_DATA=<path>` if its `tests/data` is
-somewhere else.
+somewhere else.  One example of the documentation uses
+[cookmem](https://github.com/coconut2015/cookmem), and is only built if that is next to this
+directory too, or with `-DCOOKMEM_INCLUDE_DIR=<path>/include`.
 
 The documentation is built with Doxygen, Sphinx and Python 3.13 or later:
 

@@ -26,6 +26,10 @@ target_compile_features (cookjson INTERFACE cxx_std_11)
 set (COOKJSON_TEST_DATA "${CMAKE_CURRENT_SOURCE_DIR}/../cookjson/tests/data"
 	CACHE PATH "The tests/data directory of the cookjson repository.")
 
+# An example of the documentation uses cookmem.  The library does not need it.
+set (COOKMEM_INCLUDE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../cookmem/include"
+	CACHE PATH "The include directory of the cookmem repository.")
+
 if (COOKJSON_BUILD_TESTS)
 	enable_testing ()
 
@@ -48,7 +52,13 @@ if (COOKJSON_BUILD_TESTS)
 	add_test (NAME example_dom COMMAND example_dom)
 
 	# The examples of the documentation, with the output that it shows.
-	foreach (name allocator dom errors events nested numbers source utf16)
+	set (COOKJSON_DOCS_EXAMPLES dom errors events nested numbers source utf16)
+	if (EXISTS "${COOKMEM_INCLUDE_DIR}/cookmem.h")
+		list (APPEND COOKJSON_DOCS_EXAMPLES allocator)
+	else ()
+		message (STATUS "docs_allocator is not built, since there is no cookmem in ${COOKMEM_INCLUDE_DIR}")
+	endif ()
+	foreach (name ${COOKJSON_DOCS_EXAMPLES})
 		add_executable (docs_${name} tests/docs/${name}.cpp)
 		target_link_libraries (docs_${name} PRIVATE cookjson::cookjson)
 		add_test (NAME docs_${name}
@@ -57,8 +67,9 @@ if (COOKJSON_BUILD_TESTS)
 				"-DEXPECTED=${CMAKE_CURRENT_SOURCE_DIR}/tests/docs/${name}.txt"
 				-P "${CMAKE_CURRENT_SOURCE_DIR}/tests/docs/compare_output.cmake")
 	endforeach ()
-	# for std::pmr
-	set_target_properties (docs_allocator PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON)
+	if (TARGET docs_allocator)
+		target_include_directories (docs_allocator SYSTEM PRIVATE "${COOKMEM_INCLUDE_DIR}")
+	endif ()
 endif ()
 
 if (COOKJSON_BUILD_BENCHMARKS)

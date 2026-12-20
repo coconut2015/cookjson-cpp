@@ -23,12 +23,27 @@ Values in memory
 ----------------
 
 ``parseJson ()`` with UTF-16 text returns a ``Utf16JsonValue``, and so does ``readValue ()`` with a
-parser for UTF-16. Keys and strings are then UTF-16 too:
+reader for UTF-16. Keys and strings are then UTF-16 too:
 
 .. code-block:: cpp
 
    cookjson::Utf16JsonValue root = cookjson::parseJson (u"{ \"id\": 12 }");
    int id = root[u"id"].getInt<int> ();
+
+Converting
+----------
+
+``toUtf8 ()`` and ``toUtf16 ()`` convert a text to the other encoding. This is useful if only some
+strings are needed in UTF-16, or the document and the rest of your program differ:
+
+.. code-block:: cpp
+
+   std::u16string name = cookjson::toUtf16 (reader.getString ());
+   writer.write ("name", cookjson::toUtf8 (name));
+
+   cookjson::Utf16JsonValue root = cookjson::parseJson (cookjson::toUtf16 (json));
+
+They throw an exception with ``JsonError::SYNTAX`` if the text is not valid.
 
 Files and streams
 -----------------

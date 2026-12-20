@@ -560,8 +560,8 @@ testBOM ()
     streamWriter.finish ();
     ASSERT_EQ (stream.str ().size (), 8u);
     cookjson::Utf16StreamSource<> source (stream);
-    cookjson::JsonParser<cookjson::Utf16StreamSource<> > parser (source);
-    ASSERT_TRUE (toJson (cookjson::readValue (parser)) == u"\"\u4e2d\"");
+    cookjson::JsonReader<cookjson::Utf16StreamSource<> > reader (source);
+    ASSERT_TRUE (toJson (cookjson::readValue (reader)) == u"\"\u4e2d\"");
 }
 
 static void
@@ -640,8 +640,8 @@ testOutputs ()
         std::stringstream stream;
         writeFile<cookjson::Utf16StreamOutput> (stream, text16);
         cookjson::Utf16StreamSource<> source (stream);
-        cookjson::JsonParser<cookjson::Utf16StreamSource<> > parser (source);
-        ASSERT_TRUE (toJson (cookjson::readValue (parser)) == expected16);
+        cookjson::JsonReader<cookjson::Utf16StreamSource<> > reader (source);
+        ASSERT_TRUE (toJson (cookjson::readValue (reader)) == expected16);
     }
 
     const char* const name = "test_writer.tmp";
@@ -653,8 +653,8 @@ testOutputs ()
     ASSERT_TRUE (file != nullptr);
     {
         cookjson::FileSource<> source (file);
-        cookjson::JsonParser<cookjson::FileSource<> > parser (source);
-        ASSERT_EQ (toJson (cookjson::readValue (parser)), expected);
+        cookjson::JsonReader<cookjson::FileSource<> > reader (source);
+        ASSERT_EQ (toJson (cookjson::readValue (reader)), expected);
     }
     // The file is not open for writing.
     ASSERT_TRUE (getError ([&] { writeFile<cookjson::FileOutput> (file, std::string (100000, 'x')); }) ==
@@ -669,8 +669,8 @@ testOutputs ()
     ASSERT_TRUE (file != nullptr);
     {
         cookjson::Utf16FileSource<> source (file);
-        cookjson::JsonParser<cookjson::Utf16FileSource<> > parser (source);
-        ASSERT_TRUE (toJson (cookjson::readValue (parser)) == expected16);
+        cookjson::JsonReader<cookjson::Utf16FileSource<> > reader (source);
+        ASSERT_TRUE (toJson (cookjson::readValue (reader)) == expected16);
     }
     std::fclose (file);
     std::remove (name);
@@ -697,8 +697,8 @@ testFiles (const std::string& dir)
     {
         std::ifstream stream ((dir + "/" + name + ".json").c_str (), std::ios::binary);
         cookjson::StreamSource<> source (stream);
-        cookjson::JsonParser<cookjson::StreamSource<> > parser (source);
-        const JsonValue value = readValue (parser);
+        cookjson::JsonReader<cookjson::StreamSource<> > reader (source);
+        const JsonValue value = readValue (reader);
         const std::string json = toJson (value);
         const std::string pretty = toJson (value, 4);
         ASSERT_TRUE (toJson (parseJson (json)) == json);

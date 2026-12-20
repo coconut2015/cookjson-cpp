@@ -26,7 +26,7 @@
 #include "string.h"
 
 /*
- * A source provides the input of a parser, one chunk at a time.  It can be
+ * A source provides the input of a reader, one chunk at a time.  It can be
  * any class with this function:
  *
  *     bool read (const char*& begin, const char*& end);

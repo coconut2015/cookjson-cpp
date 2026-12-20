@@ -94,23 +94,23 @@ html_copy_source = False
 # For ai_text, which writes the pages as text: the start of llms.txt.
 ai_text_summary = '''
 cookjson-cpp is a header-only C++11 library to read and write UTF-8 and UTF-16 JSON, with no
-dependencies. It has a DOM, `JsonValue`, a pull parser, `JsonParser`, and a writer, `JsonWriter`.
+dependencies. It has a DOM, `JsonValue`, a pull parser, `JsonReader`, and a writer, `JsonWriter`.
 '''
 ai_text_notes = '''
 - Include `<cookjson.h>`. Everything is in the namespace `cookjson`.
-- Use `parseJson ()` to read a document into memory, and `JsonParser` for large documents or to
-  fill your own classes. Both work together with `readValue (parser)`.
-- With the parser, call `next ()` to move to the next event. `hasNext ()` is false after the root value.
+- Use `parseJson ()` to read a document into memory, and `JsonReader` for large documents or to
+  fill your own classes. Both work together with `readValue (reader)`.
+- With the reader, call `next ()` to move to the next event. `hasNext ()` is false after the root value.
 - After `KEY_NAME`, call `next ()` to move to the value before reading it.
-- The result of `getString ()` of the parser is only valid until the next `next ()` or `finish ()`. To keep the
+- The result of `getString ()` of the reader is only valid until the next `next ()` or `finish ()`. To keep the
   text, or to compare a key after moving to its value, copy it with `getString (str)`.
-- Call `skipValue ()` of the parser for keys that you do not know, since their values can be objects
+- Call `skipValue ()` of the reader for keys that you do not know, since their values can be objects
   or arrays. It moves to the end of the value. `skipObject ()` and `skipArray ()` skip the rest of
-  the object or array that the parser is in, which is something else.
+  the object or array that the reader is in, which is something else.
 - `getInt<T> ()` throws if the number does not fit, or has a fraction or an exponent.
 - Call `finish ()` at the end to check that nothing follows the document.
 - `JsonValue value = parseJson (text);` reads a whole document into memory, and
-  `readValue (parser)` the value at the current event. `value["key"]` throws if the key is
+  `readValue (reader)` the value at the current event. `value["key"]` throws if the key is
   missing and never adds it, `value.find ("key")` returns `nullptr`.
   `value.isInt<T> ()` tells if `getInt<T> ()` works.
 - `value.findPointer ("/items/0/id")` finds a value with a JSON Pointer, or returns `nullptr`.
@@ -122,8 +122,9 @@ ai_text_notes = '''
   by piece, use `JsonWriter` with `startObject ()`, `write ("key", value)`, `endObject ()` and
   others. Always call its `finish ()` at the end, or the last part is missing. `writeRaw ()` writes
   text that is already JSON.
-- `setValidateEncoding (true)` of the parser and the writer checks that strings are valid UTF-8 or
+- `toUtf8 (text)` and `toUtf16 (text)` convert a text to the other encoding.
+- `setValidateEncoding (true)` of the reader and the writer checks that strings are valid UTF-8 or
   UTF-16. They are not checked by default.
-- The source must outlive the parser. `FileSource<>` and `StreamSource<>` are templates,
+- The source must outlive the reader. `FileSource<>` and `StreamSource<>` are templates,
   and so are `Utf16FileSource<>` and `Utf16StreamSource<>` for UTF-16.
 '''

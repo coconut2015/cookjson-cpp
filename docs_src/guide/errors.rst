@@ -27,8 +27,8 @@ What an exception has
    * - ``JsonError``
      - Meaning
    * - ``SYNTAX``
-     - The input is not valid JSON, the text for ``findPointer ()`` is not a JSON Pointer, or the
-       :doc:`encoding <strings>` is validated and not valid.
+     - The input is not valid JSON, the text for ``findPointer ()`` is not a JSON Pointer, or a
+       text is not valid UTF-8 or UTF-16 where this is checked.
    * - ``UNEXPECTED_EOF``
      - The input ended in the middle of the document.
    * - ``STATE``
@@ -47,8 +47,8 @@ What an exception has
 After an error
 --------------
 
-If ``next ()`` throws, the parser cannot go on, and ``hasNext ()`` is false. If
-``getString ()``, ``getInt ()`` or ``getDouble ()`` throws, the parser is still at the same
+If ``next ()`` throws, the reader cannot go on, and ``hasNext ()`` is false. If
+``getString ()``, ``getInt ()`` or ``getDouble ()`` throws, the reader is still at the same
 event and you can go on.
 
 If the output or the allocator throws, the writer cannot go on. After ``JsonError::STATE``, nothing
@@ -59,7 +59,7 @@ same is true after ``JsonError::SYNTAX``, for a string that is not valid UTF-8 o
 Your own errors
 ---------------
 
-``parser.getLocation ()`` is where the current event starts. Use it to report values that
+``reader.getLocation ()`` is where the current event starts. Use it to report values that
 are valid JSON, but not what your program needs:
 
 .. code-block:: cpp
@@ -67,5 +67,5 @@ are valid JSON, but not what your program needs:
    if (item.price < 0)
    {
        throw cookjson::JsonException (cookjson::JsonError::RANGE, "the price is negative",
-                                      parser.getLocation ());
+                                      reader.getLocation ());
    }

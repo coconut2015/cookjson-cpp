@@ -1,13 +1,13 @@
 Numbers
 =======
 
-For the parser, every number is a ``VALUE_NUMBER``. You choose the type when you read it:
+For the reader, every number is a ``VALUE_NUMBER``. You choose the type when you read it:
 
 .. code-block:: cpp
 
-   int count = parser.getInt<int> ();
-   std::int64_t id = parser.getInt ();      // std::int64_t is the default
-   double price = parser.getDouble ();
+   int count = reader.getInt<int> ();
+   std::int64_t id = reader.getInt ();      // std::int64_t is the default
+   double price = reader.getDouble ();
 
 Integers
 --------
@@ -59,5 +59,5 @@ An example
 .. literalinclude:: ../../tests/docs/numbers.txt
    :language: text
 
-An exception from ``getInt ()`` does not stop the parser. As here, you can read the same
+An exception from ``getInt ()`` does not stop the reader. As here, you can read the same
 number in another way, or go on with ``next ()``.

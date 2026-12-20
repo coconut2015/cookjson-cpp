@@ -128,7 +128,7 @@ There is none by default. To write one, give ``true`` after the number of spaces
    writer.write (root);
    writer.finish ();
 
-It works with every output, and writes the mark in the encoding of the output. The parser skips
+It works with every output, and writes the mark in the encoding of the output. The reader skips
 a byte order mark, so it can read these files too.
 
 Other outputs

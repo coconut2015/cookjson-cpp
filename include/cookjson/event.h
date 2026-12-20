@@ -20,7 +20,7 @@ namespace cookjson
 {
 
 /**
- * The parser events.
+ * The events of a reader.
  *
  * @since   1.0
  */

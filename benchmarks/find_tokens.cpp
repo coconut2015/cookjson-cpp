@@ -53,15 +53,15 @@ cookjsonTokens (const std::basic_string<Char>& json)
     typedef cookjson::BasicMemorySource<Char> Source;
 
     Source source (json.data (), json.size ());
-    cookjson::JsonParser<Source> parser (source);
+    cookjson::JsonReader<Source> reader (source);
 
     Result result;
-    while (parser.hasNext ())
+    while (reader.hasNext ())
     {
-        parser.next ();
+        reader.next ();
         ++result.tokens;
     }
-    parser.finish ();
+    reader.finish ();
     return result;
 }
 

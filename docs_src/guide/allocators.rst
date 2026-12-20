@@ -1,12 +1,12 @@
 Memory and Allocators
 =====================
 
-When the parser and the writer allocate memory, and how to give them your own allocator.
+When the reader and the writer allocate memory, and how to give them your own allocator.
 
 What is allocated
 -----------------
 
-The parser allocates memory for
+The reader allocates memory for
 
 - a string or number that has escapes, or is split between two parts of the input. The
   buffer for this is reused, and grows to the longest one.
@@ -23,7 +23,7 @@ state, pass it to the constructor:
 
 .. code-block:: cpp
 
-   cookjson::JsonParser<cookjson::MemorySource, Allocator> parser (source, allocator);
+   cookjson::JsonReader<cookjson::MemorySource, Allocator> reader (source, allocator);
 
 It can be any allocator of C++11, and its value type does not matter. The sources for files and
 streams have their own allocator for the buffer, as the template parameter and the last argument of
@@ -56,7 +56,7 @@ one:
 
 ``create ()`` puts the root value into the context too. ``releaseAll ()`` then frees it with
 everything in it, without calling destructors, and the next document uses the same memory again.
-Nothing that uses the context can be used after that, which is why the parser is inside of
+Nothing that uses the context can be used after that, which is why the reader is inside of
 ``parse ()``.
 
 On an Apple M6, this makes parsing a document into memory and freeing it 1.2 to 1.5 times as
@@ -67,7 +67,7 @@ Limit the memory
 ^^^^^^^^^^^^^^^^
 
 If the input is not trusted, a limit keeps a document from using all memory of the program. The
-parser then throws ``std::bad_alloc``:
+reader then throws ``std::bad_alloc``:
 
 .. literalinclude:: ../../tests/docs/allocator.cpp
    :language: cpp
@@ -97,7 +97,7 @@ such as finding leaks and memory statistics.
 Values in memory
 ----------------
 
-``readValue ()`` uses the allocator of the parser for the :doc:`values <dom>`. Each long string
+``readValue ()`` uses the allocator of the reader for the :doc:`values <dom>`. Each long string
 and empty array or object is one allocation, and other arrays and objects are two. Numbers and
 short strings need none.
 
@@ -126,6 +126,6 @@ The string of a ``StringOutput`` uses its own allocator. ``toJson ()`` returns a
 Threads
 -------
 
-A parser or writer must be used from one thread at a time. Different ones do not share anything,
+A reader or writer must be used from one thread at a time. Different ones do not share anything,
 unless their allocators do. A context of cookmem must also be used from one thread at a time, so
 give each thread its own.

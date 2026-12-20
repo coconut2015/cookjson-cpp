@@ -1,7 +1,7 @@
 What Is Accepted
 ================
 
-The parser follows `RFC 8259 <https://www.rfc-editor.org/rfc/rfc8259>`__, the JSON
+The reader follows `RFC 8259 <https://www.rfc-editor.org/rfc/rfc8259>`__, the JSON
 standard.
 
 .. list-table::
@@ -33,8 +33,8 @@ standard.
    * - Anything after the document
      - Not checked, unless ``finish ()`` is called
 
-The parser has no limit for the nesting of objects and arrays, or for the length of strings and
-numbers, other than the memory. The parser does not use recursion, but your functions may
+The reader has no limit for the nesting of objects and arrays, or for the length of strings and
+numbers, other than the memory. The reader does not use recursion, but your functions may
 do so. If the input is not trusted, check ``getDepth ()`` before you call them.
 
 A ``JsonValue`` can have 1000 levels, unless you pass another limit to ``readValue ()``.

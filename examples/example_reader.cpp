@@ -24,30 +24,30 @@ struct Item
     double      price;
 };
 
-// The caller drives the parser, so nested structures become nested calls.
-template<class Parser>
+// The caller drives the reader, so nested structures become nested calls.
+template<class Reader>
 Item
-readItem (Parser& parser)
+readItem (Reader& reader)
 {
     Item item = { "", 0 };
-    while (parser.next () == cookjson::Event::KEY_NAME)
+    while (reader.next () == cookjson::Event::KEY_NAME)
     {
-        // getString () refers to the parser's memory, so compare it before
+        // getString () refers to the reader's memory, so compare it before
         // calling next ().
-        const bool isName = parser.getString () == "name";
-        const bool isPrice = parser.getString () == "price";
-        parser.next ();
+        const bool isName = reader.getString () == "name";
+        const bool isPrice = reader.getString () == "price";
+        reader.next ();
         if (isName)
         {
-            parser.getString (item.name);
+            reader.getString (item.name);
         }
         else if (isPrice)
         {
-            item.price = parser.getDouble ();
+            item.price = reader.getDouble ();
         }
         else
         {
-            parser.skipValue ();
+            reader.skipValue ();
         }
     }
     return item;
@@ -62,17 +62,17 @@ main ()
     try
     {
         cookjson::MemorySource source (json);
-        cookjson::JsonParser<cookjson::MemorySource> parser (source);
+        cookjson::JsonReader<cookjson::MemorySource> reader (source);
 
-        while (parser.hasNext ())
+        while (reader.hasNext ())
         {
-            if (parser.next () == cookjson::Event::START_OBJECT)
+            if (reader.next () == cookjson::Event::START_OBJECT)
             {
-                const Item item = readItem (parser);
+                const Item item = readItem (reader);
                 std::cout << item.name << ": " << item.price << std::endl;
             }
         }
-        parser.finish ();
+        reader.finish ();
     }
     catch (const cookjson::JsonException& ex)
     {

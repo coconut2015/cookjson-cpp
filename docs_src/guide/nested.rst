@@ -50,26 +50,26 @@ throws an exception with ``JsonError::STATE``, since there is no value to skip.
 Leaving an object or array early
 --------------------------------
 
-If you have all that you need, ``skipObject ()`` skips the rest of the object that the parser
+If you have all that you need, ``skipObject ()`` skips the rest of the object that the reader
 is in, and ``skipArray ()`` the rest of the array:
 
 .. code-block:: cpp
 
-   while (parser.next () == Event::KEY_NAME)
+   while (reader.next () == Event::KEY_NAME)
    {
-       const bool found = parser.getString () == "name";
-       parser.next ();
+       const bool found = reader.getString () == "name";
+       reader.next ();
        if (found)
        {
-           parser.getString (name);
-           parser.skipObject ();       // ignore the other keys
+           reader.getString (name);
+           reader.skipObject ();       // ignore the other keys
            break;
        }
-       parser.skipValue ();
+       reader.skipValue ();
    }
 
 Both move to the end event. They only look at the innermost object or array, and do nothing if
-it is of the other kind. At the start event, the parser is already inside.
+it is of the other kind. At the start event, the reader is already inside.
 
 Do not use them for a key that you do not know. If its value is a number, ``skipObject ()``
 also skips the keys after it.
@@ -79,7 +79,7 @@ What is skipped is still checked by all three functions, so errors in it are not
 Reading a part into memory
 --------------------------
 
-If it is easier to have an object or array in memory, ``readValue (parser)`` reads it at its
+If it is easier to have an object or array in memory, ``readValue (reader)`` reads it at its
 start event, and the loop goes on after it. See :doc:`dom`.
 
 Checking the type

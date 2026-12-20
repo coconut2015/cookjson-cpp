@@ -35,57 +35,57 @@ struct Item
 };
 
 // Each function starts after START_OBJECT, and returns at its END_OBJECT.
-template<class Parser>
+template<class Reader>
 Maker
-readMaker (Parser& parser)
+readMaker (Reader& reader)
 {
     Maker maker;
     std::string key;
-    while (parser.next () == Event::KEY_NAME)
+    while (reader.next () == Event::KEY_NAME)
     {
-        parser.getString (key);
-        parser.next ();     // move to the value
+        reader.getString (key);
+        reader.next ();     // move to the value
         if (key == "name")
         {
-            parser.getString (maker.name);
+            reader.getString (maker.name);
         }
         else if (key == "city")
         {
-            parser.getString (maker.city);
+            reader.getString (maker.city);
         }
         else
         {
-            parser.skipValue ();
+            reader.skipValue ();
         }
     }
     return maker;
 }
 
-template<class Parser>
+template<class Reader>
 Item
-readItem (Parser& parser)
+readItem (Reader& reader)
 {
     Item item;
     std::string key;
-    while (parser.next () == Event::KEY_NAME)
+    while (reader.next () == Event::KEY_NAME)
     {
-        parser.getString (key);
-        parser.next ();     // move to the value
+        reader.getString (key);
+        reader.next ();     // move to the value
         if (key == "name")
         {
-            parser.getString (item.name);
+            reader.getString (item.name);
         }
         else if (key == "price")
         {
-            item.price = parser.getDouble ();
+            item.price = reader.getDouble ();
         }
-        else if (key == "maker" && parser.getEvent () == Event::START_OBJECT)
+        else if (key == "maker" && reader.getEvent () == Event::START_OBJECT)
         {
-            item.maker = readMaker (parser);
+            item.maker = readMaker (reader);
         }
         else
         {
-            parser.skipValue ();
+            reader.skipValue ();
         }
     }
     return item;
@@ -102,15 +102,15 @@ main ()
         "  { \"name\": \"cup\", \"price\": 3, \"maker\": null } ]";
 
     cookjson::MemorySource source (json);
-    cookjson::JsonParser<cookjson::MemorySource> parser (source);
+    cookjson::JsonReader<cookjson::MemorySource> reader (source);
 
-    parser.next ();     // START_ARRAY
-    while (parser.next () == Event::START_OBJECT)
+    reader.next ();     // START_ARRAY
+    while (reader.next () == Event::START_OBJECT)
     {
-        const Item item = readItem (parser);
+        const Item item = readItem (reader);
         std::cout << item.name << ", " << item.price << ", " << item.maker.name << '\n';
     }
-    parser.finish ();
+    reader.finish ();
     return 0;
 }
 // [main end]

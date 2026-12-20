@@ -57,37 +57,37 @@ template<class Source>
 Result
 cookjsonValues (Source& source)
 {
-    cookjson::JsonParser<Source> parser (source);
+    cookjson::JsonReader<Source> reader (source);
 
     Result result;
-    while (parser.hasNext ())
+    while (reader.hasNext ())
     {
         ++result.tokens;
-        switch (parser.next ())
+        switch (reader.next ())
         {
             case cookjson::Event::KEY_NAME:
             case cookjson::Event::VALUE_STRING:
             {
-                const auto text = parser.getString ();
+                const auto text = reader.getString ();
                 result.addText (text.data (), text.size ());
                 break;
             }
             case cookjson::Event::VALUE_NUMBER:
                 // Integers of up to 18 characters always fit in 64 bits.
-                if (parser.isIntegralNumber () && parser.getString ().size () <= 18)
+                if (reader.isIntegralNumber () && reader.getString ().size () <= 18)
                 {
-                    result.sum += static_cast<double> (parser.template getInt<std::int64_t> ());
+                    result.sum += static_cast<double> (reader.template getInt<std::int64_t> ());
                 }
                 else
                 {
-                    result.sum += parser.getDouble ();
+                    result.sum += reader.getDouble ();
                 }
                 break;
             default:
                 break;
         }
     }
-    parser.finish ();
+    reader.finish ();
     return result;
 }
 

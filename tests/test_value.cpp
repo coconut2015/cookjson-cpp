@@ -34,7 +34,7 @@ using cookjson::JsonArray;
 using cookjson::JsonError;
 using cookjson::JsonException;
 using cookjson::JsonObject;
-using cookjson::JsonParser;
+using cookjson::JsonReader;
 using cookjson::JsonType;
 using cookjson::JsonValue;
 using cookjson::MemorySource;
@@ -124,28 +124,28 @@ describe (const Value& value, std::string& out)
 }
 
 // Describe the events of a document in the same way.
-template<class Parser>
+template<class Reader>
 static std::string
-describeEvents (Parser& parser)
+describeEvents (Reader& reader)
 {
     std::string out;
-    while (parser.hasNext ())
+    while (reader.hasNext ())
     {
-        switch (parser.next ())
+        switch (reader.next ())
         {
             case Event::START_OBJECT:   out += "{\n"; break;
             case Event::END_OBJECT:     out += "}\n"; break;
             case Event::START_ARRAY:    out += "[\n"; break;
             case Event::END_ARRAY:      out += "]\n"; break;
-            case Event::KEY_NAME:       out += "key " + toText (parser.getString ()) + "\n"; break;
-            case Event::VALUE_STRING:   out += toText (parser.getString ()) + "\n"; break;
+            case Event::KEY_NAME:       out += "key " + toText (reader.getString ()) + "\n"; break;
+            case Event::VALUE_STRING:   out += toText (reader.getString ()) + "\n"; break;
             case Event::VALUE_TRUE:     out += "true\n"; break;
             case Event::VALUE_FALSE:    out += "false\n"; break;
             case Event::VALUE_NULL:     out += "null\n"; break;
             case Event::VALUE_NUMBER:
             {
                 char text[64];
-                std::snprintf (text, sizeof (text), "%d %.17g\n", parser.isIntegralNumber (), parser.getDouble ());
+                std::snprintf (text, sizeof (text), "%d %.17g\n", reader.isIntegralNumber (), reader.getDouble ());
                 out += text;
                 break;
             }
@@ -424,29 +424,29 @@ testAssign ()
 }
 
 static void
-testReader ()
+testReadValue ()
 {
     // Only a part of a document.
     MemorySource source ("{\"skip\":[1,2],\"items\":[{\"id\":1},{\"id\":2},3],\"last\":\"x\"}");
-    JsonParser<MemorySource> parser (source);
-    parser.next ();
-    parser.next ();
-    ASSERT_EQ (readValue (parser).size (), 2u);         // at a key
-    ASSERT_TRUE (parser.getEvent () == Event::END_ARRAY);
-    parser.next ();
-    parser.next ();
+    JsonReader<MemorySource> reader (source);
+    reader.next ();
+    reader.next ();
+    ASSERT_EQ (readValue (reader).size (), 2u);         // at a key
+    ASSERT_TRUE (reader.getEvent () == Event::END_ARRAY);
+    reader.next ();
+    reader.next ();
     int sum = 0;
-    while (parser.next () != Event::END_ARRAY)          // at each element
+    while (reader.next () != Event::END_ARRAY)          // at each element
     {
-        const JsonValue item = readValue (parser);
+        const JsonValue item = readValue (reader);
         sum += item.isObject () ? item["id"].getInt<int> () : item.getInt<int> ();
     }
     ASSERT_EQ (sum, 6);
-    ASSERT_TRUE (getError ([&] { readValue (parser); }) == JsonError::STATE);
-    parser.next ();
-    ASSERT_TRUE (readValue (parser).getString () == "x");
-    parser.next ();
-    ASSERT_TRUE (!parser.hasNext ());
+    ASSERT_TRUE (getError ([&] { readValue (reader); }) == JsonError::STATE);
+    reader.next ();
+    ASSERT_TRUE (readValue (reader).getString () == "x");
+    reader.next ();
+    ASSERT_TRUE (!reader.hasNext ());
 
     // Errors.
     ASSERT_TRUE (getError ([] { parseJson ("[1, 2"); }) == JsonError::UNEXPECTED_EOF);
@@ -462,7 +462,7 @@ testReader ()
     ASSERT_TRUE (getError ([&] { parseJson (std::string (max + 1, '[') + std::string (max + 1, ']')); }) == JsonError::DEPTH);
     ASSERT_TRUE (getError ([&] { parseJson (std::string (1000000, '[')); }) == JsonError::DEPTH);
     MemorySource levels ("[[1]]");
-    JsonParser<MemorySource> limited (levels);
+    JsonReader<MemorySource> limited (levels);
     ASSERT_TRUE (getError ([&] { readValue (limited, 1); }) == JsonError::DEPTH);
 
     const Utf16JsonValue wide = parseJson (u"{\"\\u4e2d\": [\"x\", 1]}");
@@ -476,7 +476,7 @@ static void
 testMemory ()
 {
     typedef TestAllocator<int> Allocator;   // has to be rebound
-    typedef JsonParser<MemorySource, Allocator> TestParser;
+    typedef JsonReader<MemorySource, Allocator> TestReader;
     typedef cookjson::BasicJsonValue<char, Allocator> Value;
 
     Heap heap = { 0, 0, 1000000 };
@@ -484,8 +484,8 @@ testMemory ()
     std::size_t needed;
     {
         MemorySource source (MEMORY_JSON);
-        TestParser parser (source, Allocator (heap));
-        Value value = readValue (parser);
+        TestReader reader (source, Allocator (heap));
+        Value value = readValue (reader);
         std::string expected;
         describe (value, expected);
         needed = heap.bytes;
@@ -521,8 +521,8 @@ testMemory ()
         try
         {
             MemorySource source (MEMORY_JSON);
-            TestParser parser (source, Allocator (heap));
-            const Value value = readValue (parser);
+            TestReader reader (source, Allocator (heap));
+            const Value value = readValue (reader);
             const Value copy = value;
         }
         catch (const std::bad_alloc&)
@@ -543,8 +543,8 @@ testMemory ()
     {
         heap.limit = 1000000;
         MemorySource source (MEMORY_JSON);
-        TestParser parser (source, Allocator (heap));
-        const Value value = readValue (parser);
+        TestReader reader (source, Allocator (heap));
+        const Value value = readValue (reader);
         const std::size_t count = heap.count;
         const std::size_t bytes = heap.bytes;
         failures = 0;
@@ -756,14 +756,14 @@ testFiles (const std::string& dir)
         {
             std::ifstream stream (path.c_str (), std::ios::binary);
             cookjson::StreamSource<> source (stream);
-            JsonParser<cookjson::StreamSource<> > parser (source);
-            expected = describeEvents (parser);
+            JsonReader<cookjson::StreamSource<> > reader (source);
+            expected = describeEvents (reader);
         }
         std::ifstream stream (path.c_str (), std::ios::binary);
         cookjson::StreamSource<> source (stream, 100);
-        JsonParser<cookjson::StreamSource<> > parser (source);
-        const JsonValue value = readValue (parser);
-        parser.finish ();
+        JsonReader<cookjson::StreamSource<> > reader (source);
+        const JsonValue value = readValue (reader);
+        reader.finish ();
         std::string out;
         describe (value, out);
         ASSERT_TRUE (out == expected);
@@ -787,7 +787,7 @@ main (int argc, const char* argv[])
     testStrings ();
     testContainers ();
     testAssign ();
-    testReader ();
+    testReadValue ();
     testMemory ();
     testMovedMembers ();
     testRejected ();

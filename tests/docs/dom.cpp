@@ -110,15 +110,15 @@ void
 readParts ()
 {
     cookjson::MemorySource source ("[ { \"id\": 1 }, { \"id\": 2 }, { \"id\": 3 } ]");
-    cookjson::JsonParser<cookjson::MemorySource> parser (source);
+    cookjson::JsonReader<cookjson::MemorySource> reader (source);
 
-    parser.next ();     // START_ARRAY
-    while (parser.next () != cookjson::Event::END_ARRAY)
+    reader.next ();     // START_ARRAY
+    while (reader.next () != cookjson::Event::END_ARRAY)
     {
-        const JsonValue item = cookjson::readValue (parser);
+        const JsonValue item = cookjson::readValue (reader);
         std::cout << "id " << item["id"].getInt<int> () << '\n';
     }
-    parser.finish ();
+    reader.finish ();
 }
 // [parts end]
 

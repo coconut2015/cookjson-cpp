@@ -1,7 +1,7 @@
 Events
 ======
 
-The parser turns a document into events. ``next ()`` moves to the next one and
+``JsonReader`` turns a document into events. ``next ()`` moves to the next one and
 returns it, and ``getEvent ()`` returns the current one again.
 
 If you would rather have the document in memory, see :doc:`dom`.
@@ -45,7 +45,7 @@ For ``{ "id": 12, "tags": [ "a", null ] }``, it prints:
 The depth includes an object or array from its start event on, but no longer at its
 end event.
 
-The parser checks the syntax as it goes. After a ``KEY_NAME`` there is always a value,
+The reader checks the syntax as it goes. After a ``KEY_NAME`` there is always a value,
 and each start has its end, so you do not have to check for that.
 
 The end of the document
@@ -54,7 +54,7 @@ The end of the document
 ``hasNext ()`` is false once the root value is complete. The root can be any value,
 so ``12`` is a document with one event.
 
-The parser stops there, and does not look at what follows. Call ``finish ()`` to check
+The reader stops there, and does not look at what follows. Call ``finish ()`` to check
 that it is only white space. Without it, ``[ 1 ] x`` is not an error.
 
 Reading what you need

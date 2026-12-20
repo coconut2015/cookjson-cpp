@@ -14,7 +14,7 @@ Reading
 
 Both libraries read every string and number of a document.
 
-In short, for the parser:
+In short, for the reader:
 
 - With UTF-8, cookjson-cpp is faster on 14 of the 18 documents, and on 15 of them if
   RapidJSON uses SIMD instructions. cookjson-cpp does not need those.
@@ -232,7 +232,7 @@ On x64, the number of documents on which ``JsonWriter`` is faster is:
      - 14 of 18
 
 RapidJSON is faster there with documents that are mostly brackets. With MSVC, it is also faster
-with integers and literals. The charts are read as :ref:`those of the parser
+with integers and literals. The charts are read as :ref:`those of the reader
 <performance-gcc-msvc>`.
 
 .. image:: ../../benchmarks/write-utf8-gcc.svg

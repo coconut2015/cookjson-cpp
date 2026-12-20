@@ -16,7 +16,6 @@
 #ifndef COOKJSON_H
 #define COOKJSON_H
 
-#include "cookjson/buffer.h"
 #include "cookjson/event.h"
 #include "cookjson/exception.h"
 #include "cookjson/parser.h"

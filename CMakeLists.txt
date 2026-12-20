@@ -12,24 +12,10 @@ option (COOKJSON_BUILD_TESTS
 	"Build the CookJson tests and examples."
 	${COOKJSON_IS_TOP_LEVEL})
 
-# Use cookmem from the parent project or an installed copy if there is one,
-# and download it otherwise.
-if (NOT TARGET cookmem::cookmem)
-	find_package (cookmem 1.6 QUIET)
-endif ()
-if (NOT TARGET cookmem::cookmem)
-	include (FetchContent)
-	FetchContent_Declare (cookmem
-		GIT_REPOSITORY https://github.com/coconut2015/cookmem.git
-		GIT_TAG        v1.6.0)
-	FetchContent_MakeAvailable (cookmem)
-endif ()
-
 # CookJson is header-only.
 add_library (cookjson INTERFACE)
 add_library (cookjson::cookjson ALIAS cookjson)
 target_include_directories (cookjson INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/include")
-target_link_libraries (cookjson INTERFACE cookmem::cookmem)
 target_compile_features (cookjson INTERFACE cxx_std_11)
 
 # The test data is shared with the Java project.

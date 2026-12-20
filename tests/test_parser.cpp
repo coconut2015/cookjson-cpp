@@ -22,6 +22,7 @@
 #include <fstream>
 #include <limits>
 #include <memory>
+#include <new>
 #include <sstream>
 #include <string>
 
@@ -36,7 +37,62 @@ using cookjson::JsonParser;
 using cookjson::MemorySource;
 using cookjson::Utf16MemorySource;
 
-typedef cookmem::CachedMemContext<> MemCtx;
+// What the copies of a TestAllocator share.
+struct Heap
+{
+    std::size_t count;  // the number of allocations that are not freed
+    std::size_t bytes;  // their size
+    std::size_t limit;  // the most bytes to give out
+};
+
+// An allocator with only what the standard requires, and without a default
+// constructor.
+template<class T>
+struct TestAllocator
+{
+    typedef T value_type;
+
+    explicit TestAllocator (Heap& h) : heap (&h) {}
+    template<class U>
+    TestAllocator (const TestAllocator<U>& other) : heap (other.heap) {}
+
+    T*
+    allocate (std::size_t size)
+    {
+        if (size > (heap->limit - heap->bytes) / sizeof (T))
+        {
+            throw std::bad_alloc ();
+        }
+        T* ptr = std::allocator<T> ().allocate (size);
+        ++heap->count;
+        heap->bytes += size * sizeof (T);
+        return ptr;
+    }
+
+    void
+    deallocate (T* ptr, std::size_t size)
+    {
+        --heap->count;
+        heap->bytes -= size * sizeof (T);
+        std::allocator<T> ().deallocate (ptr, size);
+    }
+
+    Heap*   heap;
+};
+
+template<class T, class U>
+static bool
+operator== (const TestAllocator<T>& a, const TestAllocator<U>& b)
+{
+    return a.heap == b.heap;
+}
+
+template<class T, class U>
+static bool
+operator!= (const TestAllocator<T>& a, const TestAllocator<U>& b)
+{
+    return a.heap != b.heap;
+}
 
 // Gives out small chunks, each in new memory that is freed by the next
 // read ().  Address sanitizer then finds any use of an old chunk.
@@ -168,8 +224,7 @@ static std::string
 describe (Source& source, bool comments, bool positions = true)
 {
     std::ostringstream out;
-    MemCtx memCtx;
-    JsonParser<Source, MemCtx> parser (memCtx, source);
+    JsonParser<Source> parser (source);
     parser.setAllowComments (comments);
     try
     {
@@ -184,7 +239,7 @@ describe (Source& source, bool comments, bool positions = true)
             }
             if (event == Event::KEY_NAME || event == Event::VALUE_STRING || event == Event::VALUE_NUMBER)
             {
-                std::basic_string<typename JsonParser<Source, MemCtx>::char_type> str;
+                std::basic_string<typename JsonParser<Source>::char_type> str;
                 parser.getString (str);
                 out << '=' << toUtf8 (str);
             }
@@ -275,17 +330,16 @@ parseString (const std::string& json)
     return result.substr (prefix.size (), result.size () - prefix.size () - 1);
 }
 
-typedef JsonParser<MemorySource, MemCtx>        Parser;
-typedef JsonParser<Utf16MemorySource, MemCtx>   Utf16Parser;
+typedef JsonParser<MemorySource>        Parser;
+typedef JsonParser<Utf16MemorySource>   Utf16Parser;
 
 // Run a function on a parser that is at a number.
 template<class Source, class Char, class Function>
 static void
 withNumber (const std::basic_string<Char>& json, Function function)
 {
-    MemCtx memCtx;
     Source source (json.data (), json.size ());
-    JsonParser<Source, MemCtx> parser (memCtx, source);
+    JsonParser<Source> parser (source);
     ASSERT_TRUE (parser.next () == Event::VALUE_NUMBER);
     function (parser);
 }
@@ -297,7 +351,7 @@ readInt (const std::basic_string<Char>& json, Int& value)
 {
     try
     {
-        withNumber<Source> (json, [&] (JsonParser<Source, MemCtx>& parser)
+        withNumber<Source> (json, [&] (JsonParser<Source>& parser)
         {
             value = parser.template getInt<Int> ();
         });
@@ -496,10 +550,9 @@ testUtf16 ()
 {
     // Strings without escapes refer to the input, like in UTF-8.
     const char16_t* json = u"{\"caf\u00e9\": \"\\ud83d\\ude00\\u4e2d\"}";
-    MemCtx memCtx;
     {
         Utf16MemorySource source (json);
-        Utf16Parser parser (memCtx, source);
+        Utf16Parser parser (source);
         parser.next ();
         parser.next ();
         ASSERT_TRUE (parser.getString () == u"caf\u00e9");
@@ -508,20 +561,19 @@ testUtf16 ()
         ASSERT_TRUE (parser.getString () == u"\U0001f600\u4e2d");
         ASSERT_EQ (parser.getString ().size (), 3u);
 
-        cookjson::Utf16String<MemCtx> str ((cookjson::Utf16StringAllocator<MemCtx> (memCtx)));
+        std::u16string str;
         parser.getString (str);
         ASSERT_TRUE (str == u"\U0001f600\u4e2d");
         ASSERT_TRUE (parser.next () == Event::END_OBJECT);
         parser.finish ();
     }
-    ASSERT_EQ (memCtx.forEachAllocation ([] (const void*, std::size_t) {}), 0u);
 
     // Long tokens grow the buffer.
     {
         const std::u16string value = u"\u4e2d" + std::u16string (100000, u'\u00e9');
         const std::u16string text = u"\"\\u4e2d" + value.substr (1) + u"\"";
         Utf16MemorySource source (text.data (), text.size ());
-        Utf16Parser parser (memCtx, source);
+        Utf16Parser parser (source);
         parser.next ();
         std::u16string str;
         parser.getString (str);
@@ -555,9 +607,8 @@ testUtf16 ()
 static void
 testState ()
 {
-    MemCtx memCtx;
     MemorySource source ("[1]");
-    Parser parser (memCtx, source);
+    Parser parser (source);
 
     auto fails = [&] (void (*function) (Parser&))
     {
@@ -588,72 +639,93 @@ testState ()
     parser.finish ();
 }
 
+template<class Source, class Char>
 static void
-testMemory ()
+testMemory (const std::basic_string<Char>& simple, const std::basic_string<Char>& large)
 {
+    typedef TestAllocator<int> Allocator;   // has to be rebound
+    typedef JsonParser<Source, Allocator> TestParser;
+
+    Heap heap = { 0, 0, 10000000 };
+
     // Strings without escapes refer to the input, and nothing is allocated
     // for them.
-    const char* json = "\"abc\"";
-    MemCtx memCtx;
     {
-        MemorySource source (json);
-        Parser parser (memCtx, source);
+        Source source (simple.data (), simple.size ());
+        TestParser parser (source, Allocator (heap));
         parser.next ();
-        ASSERT_TRUE (parser.getString ().data () == json + 1);
-        ASSERT_EQ (memCtx.forEachAllocation ([] (const void*, std::size_t) {}), 0u);
-
-        cookjson::String<MemCtx> str ((cookjson::StringAllocator<MemCtx> (memCtx)));
-        parser.getString (str);
-        ASSERT_TRUE (str == "abc");
+        ASSERT_TRUE (parser.getString ().data () == simple.data () + 1);
+        ASSERT_EQ (parser.getString ().size (), simple.size () - 2);
+        ASSERT_EQ (heap.count, 0u);
     }
 
-    // Long tokens and deep nesting use the context, and free everything.
+    // Long tokens and deep nesting use the allocator, and free everything.
     {
-        const std::string text = std::string (3000, '[') + "\"\\n" + std::string (100000, 'x') + "\"" + std::string (3000, ']');
-        MemorySource source (text.data (), text.size ());
-        Parser parser (memCtx, source);
+        Source source (large.data (), large.size ());
+        TestParser parser (source, Allocator (heap));
         while (parser.hasNext ())
         {
-            if (parser.next () == Event::VALUE_STRING)
+            const Event event = parser.next ();
+            if (event == Event::VALUE_STRING)
             {
                 ASSERT_EQ (parser.getDepth (), 3000u);
                 ASSERT_EQ (parser.getString ().size (), 100001u);
-                ASSERT_TRUE (memCtx.forEachAllocation ([] (const void*, std::size_t) {}) > 0);
+                ASSERT_TRUE (heap.bytes >= 3000 + 100001 * sizeof (Char));
+            }
+            else if (event == Event::VALUE_NUMBER)
+            {
+                // This also needs a buffer.
+                const std::size_t count = heap.count;
+                ASSERT_EQ (parser.getDouble (), 0.1234567890123456789012345678901234567890);
+                ASSERT_EQ (heap.count, count);
             }
         }
     }
-    ASSERT_EQ (memCtx.forEachAllocation ([] (const void*, std::size_t) {}), 0u);
+    ASSERT_EQ (heap.count, 0u);
+    ASSERT_EQ (heap.bytes, 0u);
 
-    // The parser works in a fixed amount of memory, and reports when it is
-    // too small.
+    // The parser reports when there is not enough memory.
     {
-        typedef cookmem::MemContext<cookmem::FixedArena, cookmem::NoActionMemLogger> FixedContext;
-        static char memory[32768];
-        cookmem::FixedArena arena (memory, sizeof (memory));
-        cookmem::NoActionMemLogger logger;
-        FixedContext fixedCtx (arena, logger);
-
-        MemorySource source ("[\"a\\tb\"]");
-        JsonParser<MemorySource, FixedContext> parser (fixedCtx, source);
-        parser.next ();
-        parser.next ();
-        ASSERT_TRUE (parser.getString () == "a\tb");
-
-        const std::string text = "\"\\n" + std::string (100000, 'x') + "\"";
-        MemorySource largeSource (text.data (), text.size ());
-        JsonParser<MemorySource, FixedContext> largeParser (fixedCtx, largeSource);
+        heap.limit = 20000;
+        Source source (large.data (), large.size ());
+        TestParser parser (source, Allocator (heap));
         bool failed = false;
         try
         {
-            largeParser.next ();
+            while (parser.hasNext ())
+            {
+                parser.next ();
+            }
         }
         catch (const std::bad_alloc&)
         {
             failed = true;
         }
         ASSERT_TRUE (failed);
-        ASSERT_TRUE (!largeParser.hasNext ());
+        ASSERT_TRUE (!parser.hasNext ());
     }
+    ASSERT_EQ (heap.count, 0u);
+}
+
+static void
+testMemory ()
+{
+    const std::string simple = "\"" + std::string (1000, 'a') + "\"";
+    const std::string large = std::string (3000, '[') +
+                              "0.1234567890123456789012345678901234567890, \"\\n" +
+                              std::string (100000, 'x') + "\"" + std::string (3000, ']');
+    testMemory<MemorySource> (simple, large);
+    testMemory<Utf16MemorySource> (toUtf16 (simple), toUtf16 (large));
+
+    // The sources allocate their buffer.
+    Heap heap = { 0, 0, 1000 };
+    {
+        std::istringstream stream ("[1, 2]");
+        cookjson::StreamSource<TestAllocator<char> > source (stream, 4, TestAllocator<char> (heap));
+        ASSERT_TRUE (heap.count > 0);
+        ASSERT_EQ (describe (source, false), parse ("[1, 2]"));
+    }
+    ASSERT_EQ (heap.count, 0u);
 }
 
 // Parse the files shared with the Java tests.
@@ -689,22 +761,20 @@ testFiles (const std::string& dir)
         MemorySource again (json.data (), json.size ());
         ASSERT_EQ (describe (source16, true, false), describe (again, true, false));
 
-        MemCtx memCtx;
         stream.clear ();
         stream.seekg (0);
-        cookjson::StreamSource<MemCtx> streamSource (memCtx, stream, 1000);
+        cookjson::StreamSource<> streamSource (stream, 1000);
         ASSERT_EQ (describe (streamSource, true), expected);
 
         std::FILE* file = std::fopen (path.c_str (), "rb");
         ASSERT_TRUE (file != nullptr);
-        cookjson::FileSource<MemCtx> fileSource (memCtx, file);
+        cookjson::FileSource<> fileSource (file);
         ASSERT_EQ (describe (fileSource, true), expected);
         std::fclose (file);
     }
 
-    MemCtx memCtx;
     std::ifstream missing ((dir + "/missing").c_str ());
-    cookjson::StreamSource<MemCtx> missingSource (memCtx, missing);
+    cookjson::StreamSource<> missingSource (missing);
     ASSERT_EQ (describe (missingSource, false), "error cannot read the input stream\n");
 }
 

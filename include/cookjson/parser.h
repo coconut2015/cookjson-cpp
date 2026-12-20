@@ -24,11 +24,10 @@
 #include <cstdlib>
 #include <cstring>
 #include <limits>
+#include <memory>
+#include <string>
 #include <type_traits>
 
-#include <cookmem.h>
-
-#include "buffer.h"
 #include "event.h"
 #include "exception.h"
 #include "string.h"
@@ -66,7 +65,7 @@ public:
  *
  * Strings and numbers that are inside a single chunk of the source and have
  * no escape sequences are not copied.  Others are assembled in a buffer that
- * is allocated from the memory context and reused.
+ * comes from the allocator and is reused.
  *
  * The source decides the encoding.  With a source of char16_t, such as
  * Utf16MemorySource, both the input and the strings are UTF-16.  Nothing is
@@ -77,17 +76,17 @@ public:
  *
  * @tparam  Source
  *          the input, such as MemorySource.  See source.h.
- * @tparam  MemCtx
- *          the cookmem memory context to allocate from.
+ * @tparam  Allocator
+ *          a standard allocator for any type.  It is rebound as needed.
  */
-template<class Source, class MemCtx = cookmem::CachedMemContext<> >
+template<class Source, class Allocator = std::allocator<char> >
 class JsonParser
 {
 public:
     /** The type of the source. */
     typedef Source  source_type;
-    /** The type of the memory context. */
-    typedef MemCtx  context_type;
+    /** The type of the allocator. */
+    typedef Allocator   allocator_type;
     /** The character type: char for UTF-8, or char16_t for UTF-16. */
     typedef typename SourceChar<Source>::type   char_type;
     /** The type of the strings returned by getString (). */
@@ -99,16 +98,15 @@ public:
     /**
      * Constructor.
      *
-     * @param   memCtx
-     *          the memory context, which must outlive this parser.
      * @param   source
      *          the input, which must outlive this parser.
+     * @param   allocator
+     *          the allocator to copy.
      */
-    JsonParser (MemCtx& memCtx, Source& source)
-    : m_memCtx (memCtx),
-      m_source (source),
-      m_scratch (memCtx),
-      m_stack (memCtx),
+    explicit JsonParser (Source& source, const Allocator& allocator = Allocator ())
+    : m_source (source),
+      m_scratch (CharAllocator<char_type> (allocator)),
+      m_stack (CharAllocator<char> (allocator)),
       m_begin (nullptr),
       m_pos (nullptr),
       m_end (nullptr),
@@ -240,7 +238,7 @@ public:
      *
      * @tparam  Str
      *          any string type with assign (const char_type*, size), such as
-     *          String<MemCtx>, or Utf16String<MemCtx> for UTF-16.
+     *          std::string, or std::u16string for UTF-16.
      * @param   str
      *          the string to assign the text to.
      */
@@ -341,7 +339,7 @@ public:
 
         // strtod () needs a NUL terminated string that has the decimal point
         // of the current locale.
-        Buffer<MemCtx> number (m_memCtx);
+        String<char> number (m_stack.get_allocator ());
         for (const char_type* p = m_text.begin (); p != m_text.end (); ++p)
         {
             if (*p == '.')
@@ -351,11 +349,10 @@ public:
             }
             else
             {
-                number.push (static_cast<char> (*p));   // always ASCII
+                number.push_back (static_cast<char> (*p));   // always ASCII
             }
         }
-        number.push ('\0');
-        return std::strtod (number.data (), nullptr);
+        return std::strtod (number.c_str (), nullptr);
     }
 
 private:
@@ -364,6 +361,11 @@ private:
     typedef std::integral_constant<std::size_t, sizeof (char_type)> CharSize;
     typedef std::integral_constant<std::size_t, 1>          Utf8;
     typedef std::integral_constant<std::size_t, 2>          Utf16;
+
+    template<class Char>
+    using CharAllocator = typename std::allocator_traits<Allocator>::template rebind_alloc<Char>;
+    template<class Char>
+    using String = std::basic_string<Char, std::char_traits<Char>, CharAllocator<Char> >;
 
     enum class State
     {
@@ -676,7 +678,7 @@ private:
     endStructure (Event event)
     {
         startEvent ();
-        m_stack.pop ();
+        m_stack.pop_back ();
         endValue ();
         return event;
     }
@@ -707,11 +709,11 @@ private:
         switch (ch)
         {
             case '{':
-                m_stack.push ('{');
+                m_stack.push_back ('{');
                 m_state = State::FIRST_KEY;
                 return Event::START_OBJECT;
             case '[':
-                m_stack.push ('[');
+                m_stack.push_back ('[');
                 m_state = State::FIRST_ELEMENT;
                 return Event::START_ARRAY;
             case '"':
@@ -893,22 +895,22 @@ private:
             case '"':
             case '\\':
             case '/':
-                m_scratch.push (static_cast<char_type> (ch));
+                m_scratch.push_back (static_cast<char_type> (ch));
                 break;
             case 'b':
-                m_scratch.push (static_cast<char_type> ('\b'));
+                m_scratch.push_back (static_cast<char_type> ('\b'));
                 break;
             case 'f':
-                m_scratch.push (static_cast<char_type> ('\f'));
+                m_scratch.push_back (static_cast<char_type> ('\f'));
                 break;
             case 'n':
-                m_scratch.push (static_cast<char_type> ('\n'));
+                m_scratch.push_back (static_cast<char_type> ('\n'));
                 break;
             case 'r':
-                m_scratch.push (static_cast<char_type> ('\r'));
+                m_scratch.push_back (static_cast<char_type> ('\r'));
                 break;
             case 't':
-                m_scratch.push (static_cast<char_type> ('\t'));
+                m_scratch.push_back (static_cast<char_type> ('\t'));
                 break;
             case 'u':
                 readUnicodeEscape ();
@@ -982,12 +984,12 @@ private:
     {
         if (code < 0x10000)
         {
-            m_scratch.push (static_cast<char_type> (code));
+            m_scratch.push_back (static_cast<char_type> (code));
         }
         else
         {
-            m_scratch.push (static_cast<char_type> (0xd800 + ((code - 0x10000) >> 10)));
-            m_scratch.push (static_cast<char_type> (0xdc00 + ((code - 0x10000) & 0x3ff)));
+            m_scratch.push_back (static_cast<char_type> (0xd800 + ((code - 0x10000) >> 10)));
+            m_scratch.push_back (static_cast<char_type> (0xdc00 + ((code - 0x10000) & 0x3ff)));
         }
     }
 
@@ -1021,7 +1023,7 @@ private:
     void
     pushByte (std::uint32_t byte)
     {
-        m_scratch.push (static_cast<char_type> (static_cast<unsigned char> (byte)));
+        m_scratch.push_back (static_cast<char_type> (static_cast<unsigned char> (byte)));
     }
 
     /**
@@ -1083,10 +1085,9 @@ private:
 #endif
     }
 
-    MemCtx&         m_memCtx;
-    Source&         m_source;
-    Buffer<MemCtx, char_type>   m_scratch;  // tokens that cannot stay in the chunk
-    Buffer<MemCtx>  m_stack;                // a '{' or '[' for each open structure
+    Source&             m_source;
+    String<char_type>   m_scratch;  // tokens that cannot stay in the chunk
+    String<char>        m_stack;    // a '{' or '[' for each open structure
 
     const char_type*    m_begin;    // the current chunk
     const char_type*    m_pos;

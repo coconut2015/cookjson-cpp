@@ -58,7 +58,14 @@ public:
      */
     explicit BasicStringOutput (String& str) : m_string (str) {}
 
-    /** Write characters. */
+    /**
+     * Write characters.
+     *
+     * @param   text
+     *          the characters.
+     * @param   size
+     *          the number of characters.
+     */
     void write (const char_type* text, std::size_t size) { m_string.append (text, size); }
 
 private:
@@ -97,6 +104,10 @@ public:
     /**
      * Write characters.
      *
+     * @param   text
+     *          the characters.
+     * @param   size
+     *          the number of characters.
      * @throws  JsonException
      *          with JsonError::IO if this fails.
      */
@@ -146,6 +157,10 @@ public:
     /**
      * Write characters.
      *
+     * @param   text
+     *          the characters.
+     * @param   size
+     *          the number of characters.
      * @throws  JsonException
      *          with JsonError::IO if this fails.
      */

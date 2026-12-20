@@ -12,6 +12,10 @@ option (COOKJSON_BUILD_TESTS
 	"Build the CookJson tests and examples."
 	${COOKJSON_IS_TOP_LEVEL})
 
+option (COOKJSON_BUILD_BENCHMARKS
+	"Build the benchmarks, which need RapidJSON and CMake 3.18."
+	OFF)
+
 # CookJson is header-only.
 add_library (cookjson INTERFACE)
 add_library (cookjson::cookjson ALIAS cookjson)
@@ -33,4 +37,37 @@ if (COOKJSON_BUILD_TESTS)
 	add_executable (example_parser examples/example_parser.cpp)
 	target_link_libraries (example_parser PRIVATE cookjson::cookjson)
 	add_test (NAME example_parser COMMAND example_parser)
+endif ()
+
+if (COOKJSON_BUILD_BENCHMARKS)
+	set (RAPIDJSON_INCLUDE_DIR "" CACHE PATH
+		"The include directory of RapidJSON.  It is downloaded if this is empty.")
+	if (RAPIDJSON_INCLUDE_DIR)
+		set (COOKJSON_RAPIDJSON_INCLUDE "${RAPIDJSON_INCLUDE_DIR}")
+	else ()
+		# SOURCE_SUBDIR has no CMakeLists.txt, so this only downloads RapidJSON
+		# without adding its targets.  The last release is from 2016.
+		include (FetchContent)
+		FetchContent_Declare (rapidjson
+			GIT_REPOSITORY https://github.com/Tencent/rapidjson.git
+			GIT_TAG        297637bc0a0f00dc504dbc1a47ebdaa577f8ae19
+			GIT_SUBMODULES ""
+			SOURCE_SUBDIR  include)
+		FetchContent_MakeAvailable (rapidjson)
+		set (COOKJSON_RAPIDJSON_INCLUDE "${rapidjson_SOURCE_DIR}/include")
+	endif ()
+
+	foreach (name benchmark_rapidjson benchmark_rapidjson_simd)
+		add_executable (${name} benchmarks/benchmark.cpp)
+		target_link_libraries (${name} PRIVATE cookjson::cookjson)
+		target_include_directories (${name} SYSTEM PRIVATE "${COOKJSON_RAPIDJSON_INCLUDE}")
+	endforeach ()
+	if (CMAKE_SYSTEM_PROCESSOR MATCHES "arm64|aarch64|ARM64")
+		target_compile_definitions (benchmark_rapidjson_simd PRIVATE RAPIDJSON_NEON)
+	else ()
+		target_compile_definitions (benchmark_rapidjson_simd PRIVATE RAPIDJSON_SSE42)
+		if (NOT MSVC)
+			target_compile_options (benchmark_rapidjson_simd PRIVATE -msse4.2)
+		endif ()
+	endif ()
 endif ()

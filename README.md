@@ -77,3 +77,5 @@ The tests read the JSON files of the
 [cookjson](https://github.com/coconut2015/cookjson) repository, which is expected
 next to this directory.  Use `-DCOOKJSON_TEST_DATA=<path>` if its `tests/data` is
 somewhere else.
+
+See [benchmarks](benchmarks/README.md) for a comparison with RapidJSON.

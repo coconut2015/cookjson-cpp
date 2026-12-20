@@ -87,11 +87,12 @@ public:
     explicit JsonWriter (Output& output, unsigned int indent = 0, bool writeBOM = false,
                          const Allocator& allocator = Allocator ())
     : m_output (output),
-      m_levels (RebindAllocator<State> (allocator)),
+      m_levels (RebindAllocator<unsigned char> (allocator)),
       m_pos (m_buffer),
       m_indent (indent),
       m_state (State::ROOT),
-      m_validateEncoding (false)
+      m_validateEncoding (false),
+      m_arrayLine (0)
     {
         if (writeBOM)
         {
@@ -122,6 +123,29 @@ public:
      * @since   1.0
      */
     void setValidateEncoding (bool validateEncoding) { m_validateEncoding = validateEncoding; }
+
+    /**
+     * Check if arrays are written in one line when the document is indented.
+     *
+     * @return  whether they are.
+     * @since   1.0
+     */
+    bool isSingleLineArrays () const { return m_arrayLine != 0; }
+
+    /**
+     * Set whether arrays that start from now on are written in one line, such
+     * as [10, 20, 30], when the document is indented.  The default is false,
+     * which puts each element in its own line.
+     *
+     * An object in such an array is still indented, in several lines.  An array
+     * keeps the setting that it started with, so it can be changed between
+     * arrays.  Without indentation, this changes nothing.
+     *
+     * @param   singleLineArrays
+     *          whether to write arrays in one line.
+     * @since   1.0
+     */
+    void setSingleLineArrays (bool singleLineArrays) { m_arrayLine = singleLineArrays ? SINGLE_LINE : 0; }
 
     /**
      * Start an object, as a value.
@@ -654,6 +678,9 @@ private:
         FAILED
     };
 
+    // Added to the state in m_levels for an array in one line
+    static const unsigned char SINGLE_LINE = 0x80;
+
     // It has to be larger than any number.
     static const std::size_t BUFFER_SIZE = 1024;
 
@@ -715,7 +742,22 @@ private:
         {
             *out++ = ',';
         }
-        return m_indent == 0 ? out : reserve (startLine (out), size);
+        return m_indent == 0 ? out : startIndentedItem (out, first, size);
+    }
+
+    COOKJSON_NOINLINE char_type*
+    startIndentedItem (char_type* out, bool first, std::size_t size)
+    {
+        if ((m_levels.back () & SINGLE_LINE) == 0)
+        {
+            return reserve (startLine (out), size);
+        }
+        out = reserve (out, size + 1);
+        if (!first)
+        {
+            *out++ = ' ';
+        }
+        return out;
     }
 
     COOKJSON_NOINLINE char_type*
@@ -767,9 +809,10 @@ private:
     startStructure (char ch, State state)
     {
         char_type* const out = startValue (1);
-        const State after = m_state;
+        const unsigned char level = static_cast<unsigned char> (static_cast<unsigned char> (m_state) |
+                                                               (ch == '[' ? m_arrayLine : 0));
         m_state = State::FAILED;        // stays if there is not enough memory
-        m_levels.push_back (after);
+        m_levels.push_back (level);
         *out = static_cast<char_type> (ch);
         m_pos = out + 1;
         m_state = state;
@@ -782,10 +825,11 @@ private:
         {
             throwStateError (function);
         }
-        const bool empty = m_state == first;
-        m_state = m_levels.back ();
+        const unsigned char level = m_levels.back ();
+        const bool sameLine = m_state == first || (level & SINGLE_LINE) != 0;
+        m_state = static_cast<State> (level & ~SINGLE_LINE);
         m_levels.pop_back ();
-        char_type* const out = reserve (m_indent == 0 || empty ? m_pos : startLine (m_pos), 1);
+        char_type* const out = reserve (m_indent == 0 || sameLine ? m_pos : startLine (m_pos), 1);
         *out = static_cast<char_type> (ch);
         m_pos = out + 1;
     }
@@ -949,12 +993,13 @@ private:
     }
 
     Output&     m_output;
-    // The state after each object and array that is not ended
-    std::vector<State, RebindAllocator<State> > m_levels;
+    // The state after each object and array that is not ended, and SINGLE_LINE
+    std::vector<unsigned char, RebindAllocator<unsigned char> > m_levels;
     char_type*      m_pos;          // the end of the used part of the buffer
     unsigned int    m_indent;
     State           m_state;
     bool            m_validateEncoding;
+    unsigned char   m_arrayLine;        // SINGLE_LINE or 0, for new arrays
     char_type       m_buffer[BUFFER_SIZE];
 };
 

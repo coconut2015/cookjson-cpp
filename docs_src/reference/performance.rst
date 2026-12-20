@@ -2,8 +2,17 @@ Performance
 ===========
 
 How fast cookjson-cpp is, compared with `RapidJSON
-<https://github.com/Tencent/rapidjson>`__. Both get every string and number of a document,
-with exact numbers.
+<https://github.com/Tencent/rapidjson>`__, for reading and for writing. Both libraries get the
+same documents, and numbers are exact in both.
+
+.. contents:: On this page
+   :local:
+   :depth: 2
+
+Reading
+-------
+
+Both libraries read every string and number of a document.
 
 In short, for the parser:
 
@@ -15,88 +24,28 @@ In short, for the parser:
 - The default mode of RapidJSON is faster with decimals, but can be wrong in the last
   digits.
 
-For the DOM, see :ref:`performance-dom`, and for writing, :ref:`performance-writer`.
-
-UTF-8
------
+Parsing UTF-8
+^^^^^^^^^^^^^
 
 Further right is faster. The scale is logarithmic.
 
 .. image:: ../../benchmarks/utf8.svg
    :alt: Speed of cookjson-cpp and RapidJSON with UTF-8
 
-UTF-16
-------
+Parsing UTF-16
+^^^^^^^^^^^^^^
 
 .. image:: ../../benchmarks/utf16.svg
    :alt: Speed of cookjson-cpp and RapidJSON with UTF-16
 
-.. _performance-dom:
+.. _performance-gcc-msvc:
 
-Values in memory
-----------------
+Parsing with GCC and MSVC
+^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Building a ``JsonValue``, going through it and freeing it is faster than with the ``Document``
-of RapidJSON on 8 of the 18 documents, and on 4 if RapidJSON uses SIMD instructions. Both have
-exact numbers.
-
-- cookjson-cpp is much faster with long strings, and RapidJSON with small nested arrays (about
-  5 times). With records, RapidJSON is 10 to 20% faster.
-- RapidJSON takes memory in large blocks, and frees it only when the whole document is
-  destroyed. With an allocator that can free single values, as in cookjson-cpp, cookjson-cpp
-  is faster on 13 of the 18.
-- cookjson-cpp needs less memory for most documents, but twice as much for small nested arrays.
-
-.. _performance-writer:
-
-Writing
--------
-
-Both writers get the same keys, strings and numbers, and write them to a string in memory.
-
-.. image:: ../../benchmarks/write-utf8.svg
-   :alt: Speed of the writers of cookjson-cpp and RapidJSON with UTF-8
-
-- With UTF-8, ``JsonWriter`` is faster on 17 of the 18 documents, and on 15 if RapidJSON uses
-  SIMD instructions. RapidJSON with SIMD is faster with long strings.
-- With UTF-16, it is faster on 9 of the 18. RapidJSON is faster with short strings and brackets.
-- ``toJson ()`` is faster than writing the ``Document`` of RapidJSON on 17 of the 18.
-- ``JsonWriter`` always checks that the calls make a valid document. RapidJSON only does in a
-  debug build.
-
-On x64, the number of documents on which ``JsonWriter`` is faster is:
-
-.. list-table::
-   :header-rows: 1
-
-   * -
-     - UTF-8
-     - UTF-8, SIMD in RapidJSON
-     - UTF-16
-   * - GCC
-     - 16 of 18
-     - 12 of 18
-     - 12 of 18
-   * - MSVC
-     - 15 of 18
-     - 9 of 18
-     - 14 of 18
-
-.. image:: ../../benchmarks/write-utf8-gcc.svg
-   :alt: How many times as fast as RapidJSON the writer of cookjson-cpp is with UTF-8 and GCC
-
-.. image:: ../../benchmarks/write-utf8-msvc.svg
-   :alt: How many times as fast as RapidJSON the writer of cookjson-cpp is with UTF-8 and MSVC
-
-There, RapidJSON is faster with documents that are mostly brackets. MSVC is also slower with
-integers and literals.
-
-GCC and MSVC
-------------
-
-The charts of the parser above are from an Apple M6, and these are from x64 computers. They show
-how many times as fast as RapidJSON cookjson-cpp is, so dots on the right of 1 mean that cookjson-cpp is
-faster. The dot is the median of three runs, and the line goes from the lowest to the highest.
+The charts above are from an Apple M6, and these are from x64 computers. They show how many times
+as fast as RapidJSON cookjson-cpp is, so dots on the right of 1 mean that cookjson-cpp is faster.
+The dot is the median of three runs, and the line goes from the lowest to the highest.
 
 .. image:: ../../benchmarks/utf8-gcc.svg
    :alt: How many times as fast as RapidJSON cookjson-cpp is with UTF-8 and GCC
@@ -218,13 +167,99 @@ The numbers of the charts for UTF-8:
      - 5.25
      - 0.67
 
+.. _performance-dom:
+
+Reading values into memory
+^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+Building a ``JsonValue``, going through it and freeing it is faster than with the ``Document``
+of RapidJSON on 8 of the 18 documents, and on 4 if RapidJSON uses SIMD instructions. Both have
+exact numbers.
+
+- cookjson-cpp is much faster with long strings, and RapidJSON with small nested arrays (about
+  5 times). With records, RapidJSON is 10 to 20% faster.
+- RapidJSON takes memory in large blocks, and frees it only when the whole document is
+  destroyed. With an allocator that can free single values, as in cookjson-cpp, cookjson-cpp
+  is faster on 13 of the 18.
+- cookjson-cpp needs less memory for most documents, but twice as much for small nested arrays.
+
+.. _performance-writer:
+
+Writing
+-------
+
+Both libraries get the same keys, strings and numbers, and write them to a string in memory.
+
+In short:
+
+- With UTF-8, ``JsonWriter`` is faster on 17 of the 18 documents, and on 15 if RapidJSON uses
+  SIMD instructions. RapidJSON with SIMD is faster with long strings.
+- With UTF-16, it is faster on 9 of the 18. RapidJSON is faster with short strings and brackets.
+- ``JsonWriter`` always checks that the calls make a valid document. RapidJSON only does in a
+  debug build.
+
+Writing UTF-8
+^^^^^^^^^^^^^
+
+.. image:: ../../benchmarks/write-utf8.svg
+   :alt: Speed of the writers of cookjson-cpp and RapidJSON with UTF-8
+
+Writing UTF-16
+^^^^^^^^^^^^^^
+
+.. image:: ../../benchmarks/write-utf16.svg
+   :alt: Speed of the writers of cookjson-cpp and RapidJSON with UTF-16
+
+Writing with GCC and MSVC
+^^^^^^^^^^^^^^^^^^^^^^^^^
+
+On x64, the number of documents on which ``JsonWriter`` is faster is:
+
+.. list-table::
+   :header-rows: 1
+
+   * -
+     - UTF-8
+     - UTF-8, SIMD in RapidJSON
+     - UTF-16
+   * - GCC
+     - 16 of 18
+     - 12 of 18
+     - 12 of 18
+   * - MSVC
+     - 15 of 18
+     - 9 of 18
+     - 14 of 18
+
+RapidJSON is faster there with documents that are mostly brackets. With MSVC, it is also faster
+with integers and literals. The charts are read as :ref:`those of the parser
+<performance-gcc-msvc>`.
+
+.. image:: ../../benchmarks/write-utf8-gcc.svg
+   :alt: How many times as fast as RapidJSON the writer of cookjson-cpp is with UTF-8 and GCC
+
+.. image:: ../../benchmarks/write-utf8-msvc.svg
+   :alt: How many times as fast as RapidJSON the writer of cookjson-cpp is with UTF-8 and MSVC
+
+.. image:: ../../benchmarks/write-utf16-gcc.svg
+   :alt: How many times as fast as RapidJSON the writer of cookjson-cpp is with UTF-16 and GCC
+
+.. image:: ../../benchmarks/write-utf16-msvc.svg
+   :alt: How many times as fast as RapidJSON the writer of cookjson-cpp is with UTF-16 and MSVC
+
+Writing values from memory
+^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+``toJson ()`` is faster than writing the ``Document`` of RapidJSON on 17 of the 18 documents, and on
+15 if RapidJSON uses SIMD instructions. On x64, it is faster on 16 with GCC, and on 13 with MSVC.
+
 About the numbers
 -----------------
 
 The charts in MB per second are from one computer, an Apple M6 with Apple clang 21, on
-2026-12-19, and 2026-12-20 for writing. Those for GCC and MSVC are from three runs on shared machines with AMD EPYC
-processors (for writing, also Intel Xeon), with GCC 15.2 and MSVC 19.52. Those runs differ, often by 10 to 30%, so small
-differences do not mean much.
+2026-12-19 for reading and 2026-12-20 for writing. Those for GCC and MSVC are from three runs on
+shared machines with AMD EPYC processors (for writing, also Intel Xeon), with GCC 15.2 and MSVC
+19.52. Those runs differ, often by 10 to 30%, so small differences do not mean much.
 
 :source:`benchmarks/README.md <benchmarks/README.md>` has all numbers, also for files and
 for finding the tokens only, and explains how to run the benchmarks on your computer.

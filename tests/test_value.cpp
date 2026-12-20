@@ -651,6 +651,7 @@ testCompare ()
     // These are the same after converting them to double.
     ASSERT_TRUE (!isEqual ("9007199254740993", "9007199254740992.0"));
     ASSERT_TRUE (!isEqual ("9223372036854775807", "9223372036854775808.0"));
+    ASSERT_TRUE (!isEqual ("9223372036854775809", "9223372036854775808.0"));
     ASSERT_TRUE (!isEqual ("18446744073709551615", "18446744073709551616.0"));
     ASSERT_TRUE (!isEqual ("2", "2.5"));
     ASSERT_TRUE (!isEqual ("-2", "-2.5"));

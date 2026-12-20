@@ -37,51 +37,59 @@ RapidJSON commit `297637bc`, 2026-12-19.  SIMD is NEON.  Each is the fastest of 
 samples.  `large.json` is from the test data, and the other files are from the
 RapidJSON repository.
 
+### Charts
+
+![Speed with UTF-8](utf8.svg)
+
+![Speed with UTF-16](utf16.svg)
+
+`charts.py` draws these from the output of the two programs.
+
 ### UTF-8, find the tokens
 
 | Input | cookjson | RapidJSON | RapidJSON pull | RapidJSON SIMD |
 | --- | ---: | ---: | ---: | ---: |
-| one small record | 1417 | 704 | 657 | 932 |
-| records | 1400 | 757 | 749 | 1135 |
-| records, indented | 1188 | 1092 | 1044 | 1473 |
-| integers | 960 | 369 | 367 | 369 |
-| short decimals | 934 | 355 | 355 | 342 |
-| 17 digit decimals | 1823 | 378 | 377 | 374 |
-| short strings | 1290 | 814 | 798 | 798 |
-| long strings | 3331 | 495 | 493 | 10373 |
-| escaped strings | 945 | 811 | 797 | 1026 |
-| \u escapes | 958 | 1623 | 1615 | 1440 |
-| Chinese strings | 3326 | 554 | 555 | 6394 |
-| nested arrays | 367 | 1007 | 461 | 983 |
-| literals | 680 | 1058 | 973 | 1142 |
-| large.json | 1512 | 782 | 732 | 1023 |
-| sample.json | 911 | 1864 | 1731 | 5825 |
-| alotofkeys.json | 2599 | 920 | 758 | 3102 |
-| mixed.json | 1426 | 971 | 881 | 1665 |
-| paragraphs.json | 2777 | 525 | 532 | 7762 |
+| one small record | 1546 | 652 | 641 | 909 |
+| records | 1439 | 746 | 737 | 1118 |
+| records, indented | 1727 | 1065 | 997 | 1436 |
+| integers | 940 | 365 | 367 | 368 |
+| short decimals | 1131 | 352 | 347 | 356 |
+| 17 digit decimals | 2030 | 375 | 376 | 380 |
+| short strings | 1469 | 783 | 762 | 758 |
+| long strings | 19549 | 492 | 494 | 10246 |
+| escaped strings | 1134 | 799 | 772 | 1012 |
+| \u escapes | 1490 | 1588 | 1583 | 1393 |
+| Chinese strings | 11767 | 551 | 551 | 6342 |
+| nested arrays | 489 | 899 | 446 | 964 |
+| literals | 820 | 1002 | 949 | 1216 |
+| large.json | 1697 | 783 | 726 | 999 |
+| sample.json | 10043 | 1780 | 1730 | 5789 |
+| alotofkeys.json | 4093 | 820 | 757 | 3044 |
+| mixed.json | 2193 | 950 | 863 | 1639 |
+| paragraphs.json | 10468 | 529 | 532 | 7730 |
 
 ### UTF-8, get the values
 
 | Input | cookjson | RapidJSON exact | RapidJSON default | RapidJSON in-situ | RapidJSON exact SIMD | RapidJSON in-situ SIMD |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| one small record | 1325 | 787 | 827 | 936 | 1041 | 1527 |
-| records | 1258 | 870 | 927 | 815 | 1214 | 1341 |
-| records, indented | 1161 | 1213 | 1256 | 1176 | 1496 | 1592 |
-| integers | 615 | 650 | 904 | 880 | 649 | 861 |
-| short decimals | 687 | 737 | 1433 | 1294 | 719 | 1310 |
-| 17 digit decimals | 370 | 596 | 1973 | 1879 | 596 | 1908 |
-| short strings | 1211 | 814 | 810 | 711 | 779 | 838 |
-| long strings | 3326 | 496 | 492 | 2042 | 10414 | 21464 |
-| escaped strings | 932 | 824 | 832 | 811 | 1036 | 1144 |
-| \u escapes | 928 | 1641 | 1632 | 1488 | 1407 | 1154 |
-| Chinese strings | 3337 | 580 | 585 | 1553 | 6394 | 10605 |
-| nested arrays | 354 | 990 | 991 | 1025 | 890 | 990 |
-| literals | 667 | 1051 | 1046 | 1044 | 1123 | 1239 |
-| large.json | 1367 | 1013 | 1213 | 1179 | 1296 | 1588 |
-| sample.json | 865 | 1935 | 2029 | 2433 | 6683 | 8225 |
-| alotofkeys.json | 2501 | 852 | 834 | 1326 | 3034 | 3579 |
-| mixed.json | 1405 | 1027 | 968 | 1229 | 1736 | 1932 |
-| paragraphs.json | 2771 | 541 | 541 | 1259 | 7796 | 13750 |
+| one small record | 1423 | 757 | 811 | 865 | 1025 | 1500 |
+| records | 1425 | 847 | 905 | 804 | 1176 | 1313 |
+| records, indented | 1709 | 1180 | 1222 | 1090 | 1454 | 1575 |
+| integers | 698 | 625 | 829 | 834 | 628 | 863 |
+| short decimals | 707 | 718 | 1253 | 1214 | 706 | 1266 |
+| 17 digit decimals | 940 | 573 | 1818 | 1793 | 587 | 1835 |
+| short strings | 1491 | 778 | 770 | 758 | 751 | 843 |
+| long strings | 19770 | 490 | 494 | 1542 | 10269 | 21301 |
+| escaped strings | 1121 | 812 | 805 | 802 | 987 | 1161 |
+| \u escapes | 1479 | 1553 | 1575 | 1458 | 1423 | 1139 |
+| Chinese strings | 11743 | 585 | 585 | 1535 | 6373 | 10369 |
+| nested arrays | 420 | 1007 | 868 | 799 | 957 | 755 |
+| literals | 825 | 1046 | 1006 | 965 | 1194 | 1244 |
+| large.json | 1588 | 981 | 1175 | 1099 | 1272 | 1584 |
+| sample.json | 8693 | 1862 | 1950 | 2434 | 6554 | 8168 |
+| alotofkeys.json | 4037 | 853 | 831 | 1312 | 2957 | 3592 |
+| mixed.json | 2115 | 1003 | 952 | 1200 | 1706 | 1937 |
+| paragraphs.json | 10609 | 543 | 541 | 1244 | 7680 | 13564 |
 
 ### UTF-16, get the values
 
@@ -89,24 +97,24 @@ RapidJSON has no SIMD code for UTF-16.
 
 | Input | cookjson | RapidJSON exact | RapidJSON default | RapidJSON in-situ |
 | --- | ---: | ---: | ---: | ---: |
-| one small record | 2604 | 1469 | 1624 | 1803 |
-| records | 2518 | 1771 | 1910 | 1559 |
-| records, indented | 2288 | 2450 | 2593 | 2107 |
-| integers | 1206 | 1277 | 1781 | 1676 |
-| short decimals | 1349 | 1512 | 2544 | 2445 |
-| 17 digit decimals | 731 | 1156 | 3438 | 3427 |
-| short strings | 2047 | 1639 | 1623 | 1205 |
-| long strings | 6638 | 1548 | 1548 | 1859 |
-| escaped strings | 1857 | 1793 | 1788 | 1522 |
-| \u escapes | 2013 | 3828 | 3405 | 3294 |
-| Chinese strings | 5055 | 1565 | 1561 | 1656 |
-| nested arrays | 617 | 2017 | 1762 | 1903 |
-| literals | 1064 | 2739 | 2610 | 2545 |
-| large.json | 2358 | 2114 | 2484 | 2085 |
-| sample.json | 1611 | 4891 | 5262 | 4870 |
-| alotofkeys.json | 4884 | 1807 | 1825 | 1905 |
-| mixed.json | 2771 | 2112 | 2171 | 2010 |
-| paragraphs.json | 5527 | 1567 | 1566 | 1780 |
+| one small record | 2601 | 1468 | 1600 | 1658 |
+| records | 2700 | 1741 | 1865 | 1548 |
+| records, indented | 3185 | 2428 | 2533 | 2096 |
+| integers | 1408 | 1249 | 1690 | 1632 |
+| short decimals | 1428 | 1472 | 2732 | 2412 |
+| 17 digit decimals | 1845 | 1119 | 3471 | 3327 |
+| short strings | 2602 | 1579 | 1571 | 1204 |
+| long strings | 20815 | 1545 | 1548 | 1863 |
+| escaped strings | 1958 | 1766 | 1741 | 1510 |
+| \u escapes | 2966 | 3724 | 3393 | 3319 |
+| Chinese strings | 10036 | 1561 | 1561 | 1664 |
+| nested arrays | 832 | 1947 | 1915 | 1904 |
+| literals | 1668 | 2491 | 2663 | 2538 |
+| large.json | 2776 | 2062 | 2435 | 2066 |
+| sample.json | 13052 | 4894 | 5235 | 4843 |
+| alotofkeys.json | 6606 | 1817 | 1776 | 1902 |
+| mixed.json | 3750 | 2067 | 2124 | 2012 |
+| paragraphs.json | 13383 | 1567 | 1566 | 1781 |
 
 ### UTF-8, get the values from a FILE or istream
 
@@ -114,6 +122,6 @@ Both use a buffer of 64 KB.  The file is in the cache of the operating system.
 
 | Input | cookjson FILE | RapidJSON FILE | cookjson istream | RapidJSON istream |
 | --- | ---: | ---: | ---: | ---: |
-| records | 1155 | 791 | 1189 | 814 |
-| short decimals | 691 | 605 | 694 | 603 |
-| long strings | 2900 | 399 | 2983 | 404 |
+| records | 1396 | 772 | 1411 | 799 |
+| short decimals | 707 | 600 | 720 | 578 |
+| long strings | 13704 | 398 | 15895 | 401 |

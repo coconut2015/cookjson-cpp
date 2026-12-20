@@ -16,7 +16,6 @@
 #ifndef COOKJSON_PARSER_H
 #define COOKJSON_PARSER_H
 
-#include <cfloat>
 #include <clocale>
 #include <cstddef>
 #include <cstdint>
@@ -27,9 +26,13 @@
 #include <memory>
 #include <string>
 #include <type_traits>
+#include <vector>
 
+#include "buffer.h"
 #include "event.h"
 #include "exception.h"
+#include "number.h"
+#include "scan.h"
 #include "string.h"
 
 namespace cookjson
@@ -105,8 +108,10 @@ public:
      */
     explicit JsonParser (Source& source, const Allocator& allocator = Allocator ())
     : m_source (source),
-      m_scratch (CharAllocator<char_type> (allocator)),
-      m_stack (CharAllocator<char> (allocator)),
+      m_scratch (RebindAllocator<char_type> (allocator)),
+      m_outerLevels (RebindAllocator<std::uint64_t> (allocator)),
+      m_levels (0),
+      m_depth (0),
       m_begin (nullptr),
       m_pos (nullptr),
       m_end (nullptr),
@@ -120,7 +125,9 @@ public:
       m_allowComments (false),
       m_state (State::ROOT),
       m_event (Event::NONE),
-      m_location (Location { 1, 1, 0 })
+      m_eventLine (1),
+      m_eventLineOffset (0),
+      m_eventOffset (0)
     {
     }
 
@@ -165,22 +172,20 @@ public:
     {
         if (!hasNext ())
         {
-            throw JsonException (JsonError::STATE, "next () called without a next event", m_location);
+            throwError (JsonError::STATE, "next () called without a next event", getLocation ());
         }
 
         const State state = m_state;
         // These stay in place if an exception is thrown.
         m_state = State::FAILED;
         m_event = Event::NONE;
-        m_inToken = false;
-        m_text = string_ref_type ();
         m_scratch.clear ();
 
         if (state == State::ROOT)
         {
             skipByteOrderMark ();
         }
-        m_event = readEvent (state, nextNonSpace ());
+        m_event = readEvent (state);
         return m_event;
     }
 
@@ -197,12 +202,12 @@ public:
     {
         if (m_state != State::DONE)
         {
-            throw stateError ("finish ()");
+            throwStateError ("finish ()");
         }
         const int ch = nextNonSpace ();
         if (ch != END)
         {
-            throw unexpected (ch);
+            throwUnexpected (ch);
         }
     }
 
@@ -210,10 +215,14 @@ public:
     Event getEvent () const { return m_event; }
 
     /** @return  where the current event starts. */
-    const Location& getLocation () const { return m_location; }
+    Location
+    getLocation () const
+    {
+        return Location { m_eventLine, m_eventOffset - m_eventLineOffset + 1, m_eventOffset };
+    }
 
     /** @return  the number of objects and arrays that are open. */
-    std::size_t getDepth () const { return m_stack.size (); }
+    std::size_t getDepth () const { return m_depth; }
 
     /**
      * Get the text of the current KEY_NAME, VALUE_STRING or VALUE_NUMBER.
@@ -228,7 +237,7 @@ public:
             m_event != Event::VALUE_STRING &&
             m_event != Event::VALUE_NUMBER)
         {
-            throw stateError ("getString ()");
+            throwStateError ("getString ()");
         }
         return m_text;
     }
@@ -285,7 +294,7 @@ public:
         expectNumber ("getInt ()");
         if (!m_integral)
         {
-            throw JsonException (JsonError::RANGE, "the number is not an integer", m_location);
+            throwError (JsonError::RANGE, "the number is not an integer", getLocation ());
         }
 
         const char_type* p = m_text.begin ();
@@ -302,12 +311,24 @@ public:
         }
 
         std::uintmax_t value = 0;
+        if (m_text.end () - p <= std::numeric_limits<std::uintmax_t>::digits10)
+        {
+            // This cannot overflow.
+            for (; p != m_text.end (); ++p)
+            {
+                value = value * 10 + static_cast<std::uintmax_t> (*p - '0');
+            }
+            if (value > limit)
+            {
+                throwError (JsonError::RANGE, "the number is out of range", getLocation ());
+            }
+        }
         for (; p != m_text.end (); ++p)
         {
             const std::uintmax_t digit = static_cast<std::uintmax_t> (*p - '0');
             if (value > limit / 10 || digit > limit - value * 10)
             {
-                throw JsonException (JsonError::RANGE, "the number is out of range", m_location);
+                throwError (JsonError::RANGE, "the number is out of range", getLocation ());
             }
             value = value * 10 + digit;
         }
@@ -332,14 +353,15 @@ public:
         expectNumber ("getDouble ()");
 
         double value;
-        if (getSimpleDouble (value))
+        if (DoubleConverter::convert (m_text.begin (), m_text.end (), value))
         {
             return value;
         }
 
         // strtod () needs a NUL terminated string that has the decimal point
         // of the current locale.
-        String<char> number (m_stack.get_allocator ());
+        const RebindAllocator<char> allocator (m_scratch.getAllocator ());
+        std::basic_string<char, std::char_traits<char>, RebindAllocator<char> > number (allocator);
         for (const char_type* p = m_text.begin (); p != m_text.end (); ++p)
         {
             if (*p == '.')
@@ -362,10 +384,8 @@ private:
     typedef std::integral_constant<std::size_t, 1>          Utf8;
     typedef std::integral_constant<std::size_t, 2>          Utf16;
 
-    template<class Char>
-    using CharAllocator = typename std::allocator_traits<Allocator>::template rebind_alloc<Char>;
-    template<class Char>
-    using String = std::basic_string<Char, std::char_traits<Char>, CharAllocator<Char> >;
+    template<class T>
+    using RebindAllocator = typename std::allocator_traits<Allocator>::template rebind_alloc<T>;
 
     enum class State
     {
@@ -386,7 +406,7 @@ private:
     /**
      * Get the next chunk.  If a token is being read, save its current part.
      */
-    bool
+    COOKJSON_NOINLINE bool
     fill ()
     {
         if (m_eof)
@@ -458,12 +478,21 @@ private:
 
     // -- errors --------------------------------------------------------------
 
-    JsonException
-    stateError (const char* function) const
+    // These are not inlined, since an exception makes the stack frame of the
+    // function that creates it large.
+
+    [[noreturn]] COOKJSON_NOINLINE static void
+    throwError (JsonError error, const char* msg, const Location& location)
+    {
+        throw JsonException (error, msg, location);
+    }
+
+    [[noreturn]] COOKJSON_NOINLINE void
+    throwStateError (const char* function) const
     {
         char msg[96];
         std::snprintf (msg, sizeof (msg), "%s cannot be called at the event %s", function, getEventName (m_event));
-        return JsonException (JsonError::STATE, msg, m_location);
+        throwError (JsonError::STATE, msg, getLocation ());
     }
 
     void
@@ -471,19 +500,19 @@ private:
     {
         if (m_event != Event::VALUE_NUMBER)
         {
-            throw stateError (function);
+            throwStateError (function);
         }
     }
 
     /**
-     * Create the exception for a character that was just returned by get ().
+     * Throw the exception for a character that was just returned by get ().
      */
-    JsonException
-    unexpected (int ch) const
+    [[noreturn]] COOKJSON_NOINLINE void
+    throwUnexpected (int ch) const
     {
         if (ch == END)
         {
-            return JsonException (JsonError::UNEXPECTED_EOF, "unexpected end of input", makeLocation (getOffset ()));
+            throwError (JsonError::UNEXPECTED_EOF, "unexpected end of input", makeLocation (getOffset ()));
         }
         char msg[48];
         if (ch > ' ' && ch < 0x7f)
@@ -498,13 +527,13 @@ private:
         {
             std::snprintf (msg, sizeof (msg), "unexpected code unit 0x%04x", static_cast<unsigned int> (ch));
         }
-        return syntaxError (msg);
+        throwSyntaxError (msg);
     }
 
-    JsonException
-    syntaxError (const char* msg) const
+    [[noreturn]] COOKJSON_NOINLINE void
+    throwSyntaxError (const char* msg) const
     {
-        return JsonException (JsonError::SYNTAX, msg, makeLocation (getOffset () - 1));
+        throwError (JsonError::SYNTAX, msg, makeLocation (getOffset () - 1));
     }
 
     // -- white space ---------------------------------------------------------
@@ -543,7 +572,7 @@ private:
             const int ch = get ();
             if (ch != expected)
             {
-                throw unexpected (ch);
+                throwUnexpected (ch);
             }
         }
         return true;
@@ -555,29 +584,52 @@ private:
     int
     nextNonSpace ()
     {
-        for (;;)
+        if (m_pos != m_end)
         {
-            const int ch = get ();
-            switch (ch)
+            const unsigned_type ch = static_cast<unsigned_type> (*m_pos);
+            if (ch > ' ' && ch != '/')
             {
-                case ' ':
-                case '\t':
-                case '\r':
-                    break;
-                case '\n':
-                    newLine ();
-                    break;
-                case '/':
-                    if (!m_allowComments)
-                    {
-                        return ch;
-                    }
-                    skipComment ();
-                    break;
-                default:
-                    return ch;
+                ++m_pos;
+                return ch;
             }
         }
+        return skipSpace ();
+    }
+
+    COOKJSON_NOINLINE int
+    skipSpace ()
+    {
+        do
+        {
+            const char_type* pos = m_pos;
+            const char_type* end = m_end;
+            while (pos != end)
+            {
+                const unsigned_type ch = static_cast<unsigned_type> (*pos);
+                ++pos;
+                if (ch == '\n')
+                {
+                    ++m_line;
+                    m_lineOffset = m_chunkOffset + static_cast<std::uint64_t> (pos - m_begin);
+                    pos = skipIndentation (pos, end);
+                }
+                else if (ch == '/' && m_allowComments)
+                {
+                    m_pos = pos;
+                    skipComment ();
+                    pos = m_pos;
+                    end = m_end;
+                }
+                else if (ch != ' ' && ch != '\t' && ch != '\r')
+                {
+                    m_pos = pos;
+                    return ch;
+                }
+            }
+            m_pos = pos;
+        }
+        while (fill ());
+        return END;
     }
 
     void
@@ -599,7 +651,7 @@ private:
         }
         if (ch != '*')
         {
-            throw unexpected (ch);
+            throwUnexpected (ch);
         }
         for (;;)
         {
@@ -615,7 +667,7 @@ private:
             }
             else if (ch == END)
             {
-                throw unexpected (ch);
+                throwUnexpected (ch);
             }
         }
     }
@@ -623,8 +675,9 @@ private:
     // -- structure -----------------------------------------------------------
 
     Event
-    readEvent (State state, int ch)
+    readEvent (State state)
     {
+        int ch = nextNonSpace ();
         switch (state)
         {
             case State::FIRST_KEY:
@@ -633,52 +686,89 @@ private:
             case State::AFTER_KEY:
                 if (ch != ':')
                 {
-                    throw unexpected (ch);
+                    throwUnexpected (ch);
                 }
-                return readValue (nextNonSpace ());
+                ch = nextNonSpace ();
+                break;
 
             case State::FIRST_ELEMENT:
-                return ch == ']' ? endStructure (Event::END_ARRAY) : readValue (ch);
+                if (ch == ']')
+                {
+                    return endStructure (Event::END_ARRAY);
+                }
+                break;
 
             case State::AFTER_VALUE:
             {
-                const bool inObject = m_stack.back () == '{';
-                if (ch == ',')
+                const bool inObject = (m_levels & 1) != 0;
+                if (ch != ',')
                 {
-                    ch = nextNonSpace ();
-                    return inObject ? readKey (ch) : readValue (ch);
+                    if (ch != (inObject ? '}' : ']'))
+                    {
+                        throwUnexpected (ch);
+                    }
+                    return endStructure (inObject ? Event::END_OBJECT : Event::END_ARRAY);
                 }
-                if (ch != (inObject ? '}' : ']'))
+                ch = nextNonSpace ();
+                if (inObject)
                 {
-                    throw unexpected (ch);
+                    return readKey (ch);
                 }
-                return endStructure (inObject ? Event::END_OBJECT : Event::END_ARRAY);
+                break;
             }
 
             default:
-                return readValue (ch);
+                break;
         }
+        return readValue (ch);
     }
 
     /** Record that the current event starts at the last character. */
     void
     startEvent ()
     {
-        m_location = makeLocation (getOffset () - 1);
+        m_eventLine = m_line;
+        m_eventLineOffset = m_lineOffset;
+        m_eventOffset = getOffset () - 1;
+    }
+
+    /** Enter an object or array. */
+    void
+    pushLevel (bool isObject)
+    {
+        if (m_depth % 64 == 0 && m_depth != 0)
+        {
+            m_outerLevels.push_back (m_levels);
+        }
+        m_levels = (m_levels << 1) | (isObject ? 1 : 0);
+        ++m_depth;
+    }
+
+    /** Leave an object or array. */
+    void
+    popLevel ()
+    {
+        --m_depth;
+        m_levels >>= 1;
+        if (m_depth % 64 == 0 && m_depth != 0)
+        {
+            m_levels = m_outerLevels.back ();
+            m_outerLevels.pop_back ();
+        }
     }
 
     /** Set the state after a complete value. */
     void
     endValue ()
     {
-        m_state = m_stack.empty () ? State::DONE : State::AFTER_VALUE;
+        m_state = m_depth == 0 ? State::DONE : State::AFTER_VALUE;
     }
 
     Event
     endStructure (Event event)
     {
         startEvent ();
-        m_stack.pop_back ();
+        popLevel ();
         endValue ();
         return event;
     }
@@ -688,7 +778,7 @@ private:
     {
         if (ch != '"')
         {
-            throw unexpected (ch);
+            throwUnexpected (ch);
         }
         startEvent ();
         readString ();
@@ -701,7 +791,7 @@ private:
     {
         if (ch == END)
         {
-            throw unexpected (ch);
+            throwUnexpected (ch);
         }
         startEvent ();
 
@@ -709,11 +799,11 @@ private:
         switch (ch)
         {
             case '{':
-                m_stack.push_back ('{');
+                pushLevel (true);
                 m_state = State::FIRST_KEY;
                 return Event::START_OBJECT;
             case '[':
-                m_stack.push_back ('[');
+                pushLevel (false);
                 m_state = State::FIRST_ELEMENT;
                 return Event::START_ARRAY;
             case '"':
@@ -735,7 +825,7 @@ private:
             default:
                 if (ch != '-' && !isDigit (ch))
                 {
-                    throw unexpected (ch);
+                    throwUnexpected (ch);
                 }
                 readNumber (ch);
                 event = Event::VALUE_NUMBER;
@@ -774,15 +864,36 @@ private:
         }
     }
 
+    template<std::size_t SIZE>
     void
-    readLiteral (const char* rest)
+    readLiteral (const char (&rest)[SIZE])
+    {
+        if (static_cast<std::size_t> (m_end - m_pos) >= SIZE - 1)
+        {
+            bool same = true;
+            for (std::size_t i = 0; i < SIZE - 1; ++i)
+            {
+                same &= m_pos[i] == static_cast<char_type> (rest[i]);
+            }
+            if (same)
+            {
+                m_pos += SIZE - 1;
+                return;
+            }
+        }
+        readSplitLiteral (rest);
+    }
+
+    /** Read a literal that is not in a single chunk, or find its error. */
+    COOKJSON_NOINLINE void
+    readSplitLiteral (const char* rest)
     {
         for (; *rest != '\0'; ++rest)
         {
             const int ch = get ();
             if (ch != *rest)
             {
-                throw unexpected (ch);
+                throwUnexpected (ch);
             }
         }
     }
@@ -794,7 +905,7 @@ private:
         const int ch = get ();
         if (!isDigit (ch))
         {
-            throw unexpected (ch);
+            throwUnexpected (ch);
         }
         while (isDigit (peek ()))
         {
@@ -802,8 +913,66 @@ private:
         }
     }
 
+    /** Skip digits. */
+    static const char_type*
+    skipDigits (const char_type* pos, const char_type* end)
+    {
+        while (pos != end && isDigit (static_cast<unsigned_type> (*pos)))
+        {
+            ++pos;
+        }
+        return pos;
+    }
+
     void
     readNumber (int ch)
+    {
+        // Most numbers are valid, and end before the chunk does.
+        const char_type* const end = m_end;
+        const char_type* pos = m_pos;
+        bool integral = true;
+        bool valid = true;
+        if (ch == '-')
+        {
+            ch = pos != end ? static_cast<unsigned_type> (*pos++) : 0;
+            valid = isDigit (ch);
+        }
+        if (ch != '0')
+        {
+            pos = skipDigits (pos, end);
+        }
+        if (pos != end && *pos == '.')
+        {
+            const char_type* const digits = pos + 1;
+            pos = skipDigits (digits, end);
+            valid &= pos != digits;
+            integral = false;
+        }
+        if (pos != end && (*pos == 'e' || *pos == 'E'))
+        {
+            ++pos;
+            if (pos != end && (*pos == '+' || *pos == '-'))
+            {
+                ++pos;
+            }
+            const char_type* const digits = pos;
+            pos = skipDigits (digits, end);
+            valid &= pos != digits;
+            integral = false;
+        }
+        if (valid && pos != end)
+        {
+            m_text = string_ref_type (m_pos - 1, static_cast<std::size_t> (pos - m_pos) + 1);
+            m_integral = integral;
+            m_pos = pos;
+            return;
+        }
+        readSplitNumber (static_cast<unsigned_type> (m_pos[-1]));
+    }
+
+    /** Read a number that may continue in the next chunk, or find its error. */
+    COOKJSON_NOINLINE void
+    readSplitNumber (int ch)
     {
         startToken (m_pos - 1);
         m_integral = true;
@@ -813,7 +982,7 @@ private:
             ch = get ();
             if (!isDigit (ch))
             {
-                throw unexpected (ch);
+                throwUnexpected (ch);
             }
         }
         if (ch != '0')
@@ -850,19 +1019,15 @@ private:
         startToken (m_pos);
         for (;;)
         {
-            const char_type* pos = m_pos;
             const char_type* const end = m_end;
-            while (pos != end && *pos != '"' && *pos != '\\' && static_cast<unsigned_type> (*pos) >= 0x20)
-            {
-                ++pos;
-            }
+            const char_type* const pos = findStringEnd (m_pos, end);
             m_pos = pos;
 
             if (pos == end)
             {
                 if (!fill ())
                 {
-                    throw unexpected (END);
+                    throwUnexpected (END);
                 }
             }
             else if (*pos == '"')
@@ -875,18 +1040,107 @@ private:
             {
                 m_scratch.append (m_tokenBegin, static_cast<std::size_t> (pos - m_tokenBegin));
                 m_inToken = false;
-                ++m_pos;
-                readEscape ();
+                readEscapes ();
                 startToken (m_pos);
             }
             else
             {
-                throw unexpected (get ());
+                throwUnexpected (get ());
             }
         }
     }
 
+    /** Read one or more escape sequences that follow each other. */
     void
+    readEscapes ()
+    {
+        do
+        {
+            // The longest sequence is a surrogate pair of 12 characters.
+            if (m_end - m_pos < 12 || !readWholeEscape ())
+            {
+                ++m_pos;
+                readEscape ();
+            }
+        }
+        while (m_pos != m_end && *m_pos == '\\');
+    }
+
+    /**
+     * Read an escape sequence that is in the chunk.
+     *
+     * @return  false if it is not valid.  Nothing was read then.
+     */
+    bool
+    readWholeEscape ()
+    {
+        const char_type* const pos = m_pos;
+        char ch;
+        switch (pos[1])
+        {
+            case '"':
+            case '\\':
+            case '/':
+                ch = static_cast<char> (pos[1]);
+                break;
+            case 'b':
+                ch = '\b';
+                break;
+            case 'f':
+                ch = '\f';
+                break;
+            case 'n':
+                ch = '\n';
+                break;
+            case 'r':
+                ch = '\r';
+                break;
+            case 't':
+                ch = '\t';
+                break;
+            case 'u':
+            {
+                std::int32_t code = getHex4 (pos + 2);
+                if (code < 0)
+                {
+                    return false;
+                }
+                m_pos = pos + 6;
+                if (code >= 0xd800 && code <= 0xdfff)
+                {
+                    const std::int32_t low = pos[6] == '\\' && pos[7] == 'u' ? getHex4 (pos + 8) : -1;
+                    if (code >= 0xdc00 || low < 0xdc00 || low > 0xdfff)
+                    {
+                        m_pos = pos;
+                        return false;
+                    }
+                    code = 0x10000 + ((code - 0xd800) << 10) + (low - 0xdc00);
+                    m_pos = pos + 12;
+                }
+                pushCodePoint (static_cast<std::uint32_t> (code), CharSize ());
+                return true;
+            }
+            default:
+                return false;
+        }
+        m_scratch.push (static_cast<char_type> (ch));
+        m_pos = pos + 2;
+        return true;
+    }
+
+    /** @return  the value of 4 hexadecimal digits, or a negative number. */
+    static std::int32_t
+    getHex4 (const char_type* pos)
+    {
+        const int a = getHexDigit (static_cast<unsigned_type> (pos[0]));
+        const int b = getHexDigit (static_cast<unsigned_type> (pos[1]));
+        const int c = getHexDigit (static_cast<unsigned_type> (pos[2]));
+        const int d = getHexDigit (static_cast<unsigned_type> (pos[3]));
+        return (a | b | c | d) < 0 ? -1 : (a << 12) | (b << 8) | (c << 4) | d;
+    }
+
+    /** Read an escape sequence after the backslash. */
+    COOKJSON_NOINLINE void
     readEscape ()
     {
         const int ch = get ();
@@ -895,29 +1149,44 @@ private:
             case '"':
             case '\\':
             case '/':
-                m_scratch.push_back (static_cast<char_type> (ch));
+                m_scratch.push (static_cast<char_type> (ch));
                 break;
             case 'b':
-                m_scratch.push_back (static_cast<char_type> ('\b'));
+                m_scratch.push (static_cast<char_type> ('\b'));
                 break;
             case 'f':
-                m_scratch.push_back (static_cast<char_type> ('\f'));
+                m_scratch.push (static_cast<char_type> ('\f'));
                 break;
             case 'n':
-                m_scratch.push_back (static_cast<char_type> ('\n'));
+                m_scratch.push (static_cast<char_type> ('\n'));
                 break;
             case 'r':
-                m_scratch.push_back (static_cast<char_type> ('\r'));
+                m_scratch.push (static_cast<char_type> ('\r'));
                 break;
             case 't':
-                m_scratch.push_back (static_cast<char_type> ('\t'));
+                m_scratch.push (static_cast<char_type> ('\t'));
                 break;
             case 'u':
                 readUnicodeEscape ();
                 break;
             default:
-                throw unexpected (ch);
+                throwUnexpected (ch);
         }
+    }
+
+    /** @return  the value of a hexadecimal digit, or -1 for others. */
+    static int
+    getHexDigit (unsigned int ch)
+    {
+        static const signed char values[] =
+        {
+            0, 1, 2, 3, 4, 5, 6, 7, 8, 9, -1, -1, -1, -1, -1, -1,           // 0 to ?
+            -1, 10, 11, 12, 13, 14, 15, -1, -1, -1, -1, -1, -1, -1, -1, -1, // @ to O
+            -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, // P to _
+            -1, 10, 11, 12, 13, 14, 15                                      // ` to f
+        };
+        const unsigned int index = ch - '0';
+        return index < sizeof (values) ? values[index] : -1;
     }
 
     std::uint32_t
@@ -927,22 +1196,10 @@ private:
         for (int i = 0; i < 4; ++i)
         {
             const int ch = get ();
-            int digit;
-            if (isDigit (ch))
+            const int digit = getHexDigit (static_cast<unsigned int> (ch));
+            if (digit < 0)
             {
-                digit = ch - '0';
-            }
-            else if (ch >= 'a' && ch <= 'f')
-            {
-                digit = ch - 'a' + 10;
-            }
-            else if (ch >= 'A' && ch <= 'F')
-            {
-                digit = ch - 'A' + 10;
-            }
-            else
-            {
-                throw unexpected (ch);
+                throwUnexpected (ch);
             }
             value = (value << 4) | static_cast<std::uint32_t> (digit);
         }
@@ -961,18 +1218,18 @@ private:
         {
             if (code >= 0xdc00 || peek () != '\\')
             {
-                throw syntaxError ("unpaired surrogate in a \\u escape sequence");
+                throwSyntaxError ("unpaired surrogate in a \\u escape sequence");
             }
             ++m_pos;
             if (peek () != 'u')
             {
-                throw syntaxError ("unpaired surrogate in a \\u escape sequence");
+                throwSyntaxError ("unpaired surrogate in a \\u escape sequence");
             }
             ++m_pos;
             const std::uint32_t low = readHex4 ();
             if (low < 0xdc00 || low > 0xdfff)
             {
-                throw syntaxError ("unpaired surrogate in a \\u escape sequence");
+                throwSyntaxError ("unpaired surrogate in a \\u escape sequence");
             }
             code = 0x10000 + ((code - 0xd800) << 10) + (low - 0xdc00);
         }
@@ -984,110 +1241,62 @@ private:
     {
         if (code < 0x10000)
         {
-            m_scratch.push_back (static_cast<char_type> (code));
+            m_scratch.push (static_cast<char_type> (code));
         }
         else
         {
-            m_scratch.push_back (static_cast<char_type> (0xd800 + ((code - 0x10000) >> 10)));
-            m_scratch.push_back (static_cast<char_type> (0xdc00 + ((code - 0x10000) & 0x3ff)));
+            m_scratch.push (static_cast<char_type> (0xd800 + ((code - 0x10000) >> 10)));
+            m_scratch.push (static_cast<char_type> (0xdc00 + ((code - 0x10000) & 0x3ff)));
         }
     }
 
     void
     pushCodePoint (std::uint32_t code, Utf8)
     {
+        char_type* const out = m_scratch.prepare (4);
         if (code < 0x80)
         {
-            pushByte (code);
+            out[0] = toByte (code);
+            m_scratch.add (1);
         }
         else if (code < 0x800)
         {
-            pushByte (0xc0 | (code >> 6));
-            pushByte (0x80 | (code & 0x3f));
+            out[0] = toByte (0xc0 | (code >> 6));
+            out[1] = toByte (0x80 | (code & 0x3f));
+            m_scratch.add (2);
         }
         else if (code < 0x10000)
         {
-            pushByte (0xe0 | (code >> 12));
-            pushByte (0x80 | ((code >> 6) & 0x3f));
-            pushByte (0x80 | (code & 0x3f));
+            out[0] = toByte (0xe0 | (code >> 12));
+            out[1] = toByte (0x80 | ((code >> 6) & 0x3f));
+            out[2] = toByte (0x80 | (code & 0x3f));
+            m_scratch.add (3);
         }
         else
         {
-            pushByte (0xf0 | (code >> 18));
-            pushByte (0x80 | ((code >> 12) & 0x3f));
-            pushByte (0x80 | ((code >> 6) & 0x3f));
-            pushByte (0x80 | (code & 0x3f));
+            out[0] = toByte (0xf0 | (code >> 18));
+            out[1] = toByte (0x80 | ((code >> 12) & 0x3f));
+            out[2] = toByte (0x80 | ((code >> 6) & 0x3f));
+            out[3] = toByte (0x80 | (code & 0x3f));
+            m_scratch.add (4);
         }
     }
 
-    void
-    pushByte (std::uint32_t byte)
+    static char_type
+    toByte (std::uint32_t byte)
     {
-        m_scratch.push_back (static_cast<char_type> (static_cast<unsigned char> (byte)));
-    }
-
-    /**
-     * Convert numbers that have an exact result with a single floating point
-     * operation: at most 15 digits, and a power of ten up to 22.
-     */
-    bool
-    getSimpleDouble (double& value) const
-    {
-#if defined (FLT_EVAL_METHOD) && FLT_EVAL_METHOD == 0
-        static const double powers[] =
-        {
-            1e0, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11,
-            1e12, 1e13, 1e14, 1e15, 1e16, 1e17, 1e18, 1e19, 1e20, 1e21, 1e22
-        };
-
-        if (m_text.size () > 17)    // 15 digits, a sign and a decimal point
-        {
-            return false;
-        }
-        const char_type* p = m_text.begin ();
-        const bool negative = *p == '-';
-        if (negative)
-        {
-            ++p;
-        }
-        std::int64_t digits = 0;
-        int count = 0;
-        int scale = 0;
-        bool fraction = false;
-        for (; p != m_text.end (); ++p)
-        {
-            if (*p == '.')
-            {
-                fraction = true;
-                continue;
-            }
-            if (!isDigit (*p))
-            {
-                return false;       // leave exponents to strtod ()
-            }
-            digits = digits * 10 + (*p - '0');
-            ++count;
-            scale += fraction ? 1 : 0;
-        }
-        if (count > 15)
-        {
-            return false;
-        }
-        value = static_cast<double> (digits) / powers[scale];
-        if (negative)
-        {
-            value = -value;
-        }
-        return true;
-#else
-        (void) value;
-        return false;
-#endif
+        return static_cast<char_type> (static_cast<unsigned char> (byte));
     }
 
     Source&             m_source;
-    String<char_type>   m_scratch;  // tokens that cannot stay in the chunk
-    String<char>        m_stack;    // a '{' or '[' for each open structure
+    /** Tokens that cannot stay in the chunk. */
+    Buffer<char_type, RebindAllocator<char_type> >                  m_scratch;
+
+    // A bit for each open structure, which is 1 for objects.  The current one
+    // is the lowest bit of m_levels.  Each 64 outer ones are in m_outerLevels.
+    std::vector<std::uint64_t, RebindAllocator<std::uint64_t> >     m_outerLevels;
+    std::uint64_t       m_levels;
+    std::size_t         m_depth;
 
     const char_type*    m_begin;    // the current chunk
     const char_type*    m_pos;
@@ -1104,7 +1313,12 @@ private:
 
     State           m_state;
     Event           m_event;
-    Location        m_location;
+
+    // Where the current event starts.
+    std::uint64_t   m_eventLine;
+    std::uint64_t   m_eventLineOffset;
+    std::uint64_t   m_eventOffset;
+
     string_ref_type m_text;
 };
 

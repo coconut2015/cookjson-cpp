@@ -28,6 +28,127 @@ parser.finish ();   // optional: check that nothing follows the root value
 
 See [example_parser.cpp](examples/example_parser.cpp) for nested objects.
 
+## Motivation
+
+This library exists because of the API and the design of
+[RapidJSON](https://github.com/Tencent/rapidjson).  It is fast, but the speed comes with
+an API that is hard to use.  With its streaming parser,
+
+* **It calls you.**  The parser runs the loop and calls a handler for each token, so your
+  code has to remember where it is in the document.
+* **One number has five callbacks**: `Int`, `Uint`, `Int64`, `Uint64` and `Double`.  The
+  input decides which one is called, so `2` and `2.5` arrive in different functions.
+* **The pull mode still needs the handler.**  `IterativeParseNext ()` lets you run the
+  loop, but passes the token to a callback instead of returning it.
+* **Exact numbers are an option.**  By default, the last digits of a `double` can be
+  wrong.  You have to know about `kParseFullPrecisionFlag`.
+* **Errors are easy to miss.**  You have to check `HasParseError ()` after parsing.
+
+Its DOM avoids the callbacks, but has the whole document in memory.  There, `a = b` moves
+the value and leaves `b` null, and `GetInt ()` checks the type with an `assert`, which a
+release build usually does not have.
+
+For example, this reads the `name` and `price` of each item in an array:
+
+<table>
+<tr><th>cookjson-cpp</th><th>RapidJSON</th></tr>
+<tr><td valign="top">
+
+```cpp
+template<class Parser>
+Item
+readItem (Parser& json)
+{
+    Item item;
+    while (json.next () == Event::KEY_NAME)
+    {
+        std::string key;
+        json.getString (key);
+        json.next ();
+        if (key == "name")
+        {
+            json.getString (item.name);
+        }
+        else if (key == "price")
+        {
+            item.price = json.getDouble ();
+        }
+    }
+    return item;
+}
+
+// in the caller
+while (json.next () == Event::START_OBJECT)
+{
+    items.push_back (readItem (json));
+}
+```
+
+</td><td valign="top">
+
+```cpp
+struct ItemHandler
+: BaseReaderHandler<UTF8<>, ItemHandler>
+{
+    std::vector<Item> items;
+    std::string key;
+
+    bool StartObject ()
+    { items.push_back (Item ()); return true; }
+    bool Key (const char* s, SizeType n, bool)
+    { key.assign (s, n); return true; }
+    bool String (const char* s, SizeType n, bool)
+    {
+        if (key == "name")
+            items.back ().name.assign (s, n);
+        return true;
+    }
+    bool Int (int n) { return set (n); }
+    bool Uint (unsigned n) { return set (n); }
+    bool Int64 (int64_t n) { return set (n); }
+    bool Uint64 (uint64_t n) { return set (n); }
+    bool Double (double n) { return set (n); }
+    bool set (double n)
+    {
+        if (key == "price")
+            items.back ().price = n;
+        return true;
+    }
+};
+
+// in the caller
+reader.Parse<kParseFullPrecisionFlag> (
+    stream, handler);
+if (reader.HasParseError ()) { /* ... */ }
+```
+
+</td></tr>
+</table>
+
+With cookjson-cpp, your code asks for the next token.  A nested object is a function call,
+and the state is in local variables.  A number is read as the type that you ask for,
+always exactly, and every error is an exception with the line and column.
+
+cookjson-cpp only parses.  If you need a DOM or a JSON writer, RapidJSON has both.
+
+## Performance
+
+You do not have to give up speed for this.  The chart compares getting every string and
+number of a document, with exact numbers in both libraries.  Further right is faster, and
+the scale is logarithmic.
+
+[![Speed of cookjson-cpp and RapidJSON with UTF-8](benchmarks/utf8.svg)](benchmarks/README.md)
+
+cookjson-cpp is faster than RapidJSON on 14 of the 18 documents, and faster than RapidJSON
+with SIMD on 16.  It does not need SIMD instructions or compiler flags for this.
+
+RapidJSON is faster with documents that are mostly brackets (*nested arrays*) or `true`,
+`false` and `null` (*literals*), and about the same with short decimals and `\u` escapes.
+Its default mode is also faster with decimals, but not exact.
+
+This is from one computer, an Apple M6.  See [benchmarks](benchmarks/README.md) for
+UTF-16, files, memory use, all numbers, and how to run it on yours.
+
 ## Template parameters
 
 * **Source** provides the input in chunks: `MemorySource` (not copied),
@@ -84,5 +205,3 @@ The tests read the JSON files of the
 [cookjson](https://github.com/coconut2015/cookjson) repository, which is expected
 next to this directory.  Use `-DCOOKJSON_TEST_DATA=<path>` if its `tests/data` is
 somewhere else.
-
-See [benchmarks](benchmarks/README.md) for a comparison with RapidJSON.

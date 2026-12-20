@@ -40,6 +40,9 @@ are larger than the memory:
   or a ``JsonValue``.
 - In an object, ``write (key, value)``, ``startObject (key)`` and ``startArray (key)`` write the
   key too. ``writeKey ()`` writes only the key.
+- Keys and strings can be a NUL terminated ``const char*``, a ``std::string`` or a ``StringRef``.
+  For characters that are not NUL terminated, put the pointer and the size in braces:
+  ``write ({text, size})``. Without them, ``write (text, size)`` writes a key and a number.
 - Commas and escapes are written for you.
 - Always call ``finish ()`` at the end. Without it, the last part is missing.
 

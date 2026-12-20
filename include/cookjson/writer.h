@@ -106,6 +106,12 @@ public:
         startObject ();
     }
 
+    /** The same, with a NUL terminated key. */
+    void startObject (const char_type* key) { startObject (string_ref_type (key)); }
+
+    /** A key cannot be null. */
+    void startObject (std::nullptr_t) = delete;
+
     /** End the current object. */
     void endObject () { endStructure ('}', State::FIRST_KEY, State::NEXT_KEY, "endObject ()"); }
 
@@ -119,6 +125,12 @@ public:
         writeKey (key);
         startArray ();
     }
+
+    /** The same, with a NUL terminated key. */
+    void startArray (const char_type* key) { startArray (string_ref_type (key)); }
+
+    /** A key cannot be null. */
+    void startArray (std::nullptr_t) = delete;
 
     /** End the current array. */
     void endArray () { endStructure (']', State::FIRST_ELEMENT, State::NEXT_ELEMENT, "endArray ()"); }
@@ -141,6 +153,12 @@ public:
         }
         m_state = State::AFTER_KEY;
     }
+
+    /** The same, with a NUL terminated key. */
+    void writeKey (const char_type* key) { writeKey (string_ref_type (key)); }
+
+    /** A key cannot be null. */
+    void writeKey (std::nullptr_t) = delete;
 
     /** Write null. */
     void
@@ -282,6 +300,18 @@ public:
         writeKey (key);
         write (value);
     }
+
+    /** The same, with a NUL terminated key. */
+    template<class T>
+    void
+    write (const char_type* key, const T& value)
+    {
+        write (string_ref_type (key), value);
+    }
+
+    /** A key cannot be null. */
+    template<class T>
+    void write (std::nullptr_t, const T& value) = delete;
 
     /**
      * Check that the document is complete, and give the last part of it to the

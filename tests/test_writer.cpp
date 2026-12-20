@@ -57,6 +57,32 @@ static_assert (!decltype (canWrite<int*> (0))::value, "pointers must not convert
 static_assert (!decltype (canWrite<char> (0))::value, "characters must not convert");
 static_assert (!decltype (canWrite<char16_t> (0))::value, "characters must not convert");
 
+// Whether all functions with a key accept a type
+template<class T>
+static auto
+canBeKey (int) -> decltype (std::declval<Writer&> ().writeKey (std::declval<T> ()),
+                            std::declval<Writer&> ().startObject (std::declval<T> ()),
+                            std::declval<Writer&> ().startArray (std::declval<T> ()),
+                            std::declval<Writer&> ().write (std::declval<T> (), 1), std::true_type ());
+template<class T>
+static std::false_type canBeKey (...);
+
+static_assert (decltype (canBeKey<const char*> (0))::value, "C strings must be accepted");
+static_assert (decltype (canBeKey<char*> (0))::value, "C strings must be accepted");
+static_assert (decltype (canBeKey<std::string> (0))::value, "strings must be accepted");
+static_assert (decltype (canBeKey<cookjson::StringRef> (0))::value, "strings must be accepted");
+static_assert (!decltype (canBeKey<const char16_t*> (0))::value, "the encoding must be the same");
+
+// Whether each function rejects nullptr as a key
+#define REJECTS_NULL(NAME, CALL) \
+    template<class T> static auto NAME (int) -> decltype (std::declval<Writer&> ().CALL, std::true_type ()); \
+    template<class T> static std::false_type NAME (...); \
+    static_assert (!decltype (NAME<std::nullptr_t> (0))::value, "a key cannot be null")
+REJECTS_NULL (nullKey, writeKey (std::declval<T> ()));
+REJECTS_NULL (nullObject, startObject (std::declval<T> ()));
+REJECTS_NULL (nullArray, startArray (std::declval<T> ()));
+REJECTS_NULL (nullMember, write (std::declval<T> (), 1));
+
 static std::u16string
 toUtf16 (const std::string& ascii)
 {
@@ -254,6 +280,46 @@ testStructures ()
     // The indentation is larger than the buffer.
     const std::string spaces (5000, ' ');
     ASSERT_EQ (toJson (parseJson ("[[1]]"), 5000), "[\n" + spaces + "[\n" + spaces + spaces + "1\n" + spaces + "]\n]");
+}
+
+// Everything works with pointers to characters, without any string class.
+template<class Output, class Char>
+static std::basic_string<Char>
+writePointers (const Char* key, const Char* value)
+{
+    Char buffer[8] = {};
+    buffer[0] = value[0];
+    Char* const pointer = buffer;
+
+    std::basic_string<Char> json;
+    Output output (json);
+    JsonWriter<Output> writer (output);
+    writer.startObject ();
+    writer.writeKey (key);
+    writer.write (value);
+    writer.write (key, value);
+    writer.write (pointer, pointer);
+    writer.write (buffer, buffer);
+    writer.write (key, nullptr);
+    writer.startArray (key);
+    writer.write (pointer);
+    writer.write ({ value, 2 });        // not NUL terminated
+    writer.endArray ();
+    writer.startObject (pointer);
+    writer.write ({ key, 1 }, 5);
+    writer.endObject ();
+    writer.endObject ();
+    writer.finish ();
+    return json;
+}
+
+static void
+testPointers ()
+{
+    const std::string expected = "{\"key\":\"value\",\"key\":\"value\",\"v\":\"v\",\"v\":\"v\",\"key\":null,"
+                                 "\"key\":[\"v\",\"va\"],\"v\":{\"k\":5}}";
+    ASSERT_EQ ((writePointers<StringOutput> ("key", "value")), expected);
+    ASSERT_TRUE (writePointers<Utf16StringOutput> (u"key", u"value") == toUtf16 (expected));
 }
 
 // Call functions, given as characters, until one fails.
@@ -502,6 +568,7 @@ main (int argc, const char* argv[])
     testDoubles ();
     testStrings ();
     testStructures ();
+    testPointers ();
     testWrongCalls ();
     testBOM ();
     testDom ();

@@ -19,7 +19,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
-#include <cstdlib>
 #include <cstring>
 #include <limits>
 #include <memory>
@@ -385,26 +384,15 @@ private:
     COOKJSON_NOINLINE double
     convertSlowly () const
     {
-        // strtod () needs a NUL terminated string.
-        const RebindAllocator<char> allocator (m_scratch.getAllocator ());
-        std::basic_string<char, std::char_traits<char>, RebindAllocator<char> > number (allocator);
-        for (const char_type* p = m_text.begin (); p != m_text.end (); ++p)
+        // with space for another decimal point
+        const std::size_t size = m_text.size ();
+        std::vector<char, RebindAllocator<char> > number (size + MAX_DECIMAL_POINT, '\0',
+                                                          RebindAllocator<char> (m_scratch.getAllocator ()));
+        for (std::size_t i = 0; i < size; ++i)
         {
-            number.push_back (static_cast<char> (*p));  // always ASCII
+            number[i] = static_cast<char> (m_text.data ()[i]);  // always ASCII
         }
-        char* end;
-        double value = std::strtod (number.c_str (), &end);
-        if (*end == '.')
-        {
-            // The locale has another decimal point, which is between the digits
-            // of 1.0.  std::localeconv () is not safe with more than one thread.
-            char one[32];
-            const int length = std::snprintf (one, sizeof (one), "%.1f", 1.0);
-            number.replace (static_cast<std::size_t> (end - number.c_str ()), 1,
-                            one + 1, static_cast<std::size_t> (length - 2));
-            value = std::strtod (number.c_str (), nullptr);
-        }
-        return value;
+        return convertWithStrtod (number.data (), size);
     }
 
     enum class State

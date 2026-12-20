@@ -111,8 +111,8 @@ jobs:
           sparse-checkout: include
 
       # for the test of numbers with another decimal point
-      - name: Install a locale
-        run: sudo locale-gen de_DE.UTF-8
+      - name: Install locales
+        run: sudo locale-gen de_DE.UTF-8 fa_IR.UTF-8
 
       - name: Build and test
         run: |

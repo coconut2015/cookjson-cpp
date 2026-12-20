@@ -18,6 +18,8 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <limits>
 
@@ -380,6 +382,38 @@ private:
         return powers[exponent - MIN_EXPONENT];
     }
 };
+
+/** The space that convertWithStrtod () needs after a number. */
+const std::size_t MAX_DECIMAL_POINT = 32;
+
+/**
+ * Convert any number with std::strtod (), which is slow.
+ *
+ * @param   number
+ *          the number, followed by MAX_DECIMAL_POINT NUL characters.  This
+ *          changes it.
+ * @param   size
+ *          the number of characters, without the NUL characters.
+ * @return  the closest double.
+ */
+inline double
+convertWithStrtod (char* number, std::size_t size)
+{
+    char* end;
+    const double value = std::strtod (number, &end);
+    if (*end != '.')
+    {
+        return value;
+    }
+
+    // The current locale has another decimal point, which is between the digits
+    // of 1.0.  std::localeconv () is not safe with more than one thread.
+    char one[MAX_DECIMAL_POINT];
+    const std::size_t pointSize = static_cast<std::size_t> (std::snprintf (one, sizeof (one), "%.1f", 1.0)) - 2;
+    std::memmove (end + pointSize, end + 1, static_cast<std::size_t> (number + size - end));
+    std::memcpy (end, one + 1, pointSize);
+    return std::strtod (number, nullptr);
+}
 
 }   // namespace cookjson
 

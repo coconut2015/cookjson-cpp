@@ -501,7 +501,7 @@ testDoubles ()
     ASSERT_TRUE (std::isinf (toDouble ("1e999")));
 
     // The result does not depend on the locale.
-    const char* locales[] = { "de_DE.UTF-8", "fr_FR.UTF-8", "German" };
+    const char* locales[] = { "de_DE.UTF-8", "fr_FR.UTF-8", "fa_IR.UTF-8", "German" };
     for (const char* name : locales)
     {
         if (std::setlocale (LC_NUMERIC, name) != nullptr)

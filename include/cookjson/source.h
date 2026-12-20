@@ -35,6 +35,12 @@
  * It sets begin and end to the next chunk and returns true, or returns false
  * at the end of the input.  A chunk only has to stay valid until the next
  * read () call, and can have any size.
+ *
+ * A source of UTF-16 has char16_t instead of char in read (), and declares it:
+ *
+ *     typedef char16_t char_type;
+ *
+ * The code units are in the byte order of the machine.
  */
 namespace cookjson
 {
@@ -44,17 +50,24 @@ const std::size_t DEFAULT_READ_SIZE = 8192;
 
 /**
  * Reads from memory owned by the caller.  The memory is not copied.
+ *
+ * @tparam  Char
+ *          char for UTF-8, or char16_t for UTF-16.
  */
-class MemorySource
+template<class Char>
+class BasicMemorySource
 {
 public:
+    /** The character type of the input. */
+    typedef Char    char_type;
+
     /**
      * Constructor.
      *
      * @param   input
-     *          the UTF-8 input, which must outlive this source.
+     *          the input, which must outlive this source.
      */
-    explicit MemorySource (const StringRef& input)
+    explicit BasicMemorySource (const BasicStringRef<Char>& input)
     : m_input (input),
       m_done (false)
     {
@@ -64,11 +77,11 @@ public:
      * Constructor.
      *
      * @param   data
-     *          the UTF-8 input, which must outlive this source.
+     *          the input, which must outlive this source.
      * @param   size
-     *          the number of bytes.
+     *          the number of characters.
      */
-    MemorySource (const char* data, std::size_t size)
+    BasicMemorySource (const Char* data, std::size_t size)
     : m_input (data, size),
       m_done (false)
     {
@@ -76,7 +89,7 @@ public:
 
     /** Get the next chunk. */
     bool
-    read (const char*& begin, const char*& end)
+    read (const Char*& begin, const Char*& end)
     {
         if (m_done)
         {
@@ -89,12 +102,17 @@ public:
     }
 
 private:
-    StringRef   m_input;
-    bool        m_done;
+    BasicStringRef<Char>    m_input;
+    bool                    m_done;
 };
 
+/** Reads UTF-8 from memory. */
+typedef BasicMemorySource<char>     MemorySource;
+/** Reads UTF-16 from memory. */
+typedef BasicMemorySource<char16_t> Utf16MemorySource;
+
 /**
- * Reads from a C FILE.  The caller opens and closes the file.
+ * Reads UTF-8 from a C FILE.  The caller opens and closes the file.
  */
 template<class MemCtx = cookmem::CachedMemContext<> >
 class FileSource
@@ -139,7 +157,7 @@ private:
 };
 
 /**
- * Reads from a std::istream.
+ * Reads UTF-8 from a std::istream.
  */
 template<class MemCtx = cookmem::CachedMemContext<> >
 class StreamSource

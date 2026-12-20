@@ -25,10 +25,15 @@ namespace cookjson
 {
 
 /**
- * A growable byte buffer that allocates from a cookmem memory context.  It
- * grows with reallocate (), which can often extend the memory in place.
+ * A growable buffer that allocates from a cookmem memory context.  It grows
+ * with reallocate (), which can often extend the memory in place.
+ *
+ * @tparam  MemCtx
+ *          the cookmem memory context to allocate from.
+ * @tparam  Char
+ *          the character type.
  */
-template<class MemCtx>
+template<class MemCtx, class Char = char>
 class Buffer
 {
 public:
@@ -58,26 +63,26 @@ public:
     Buffer& operator= (const Buffer&) = delete;
 
     /** @return  the content, or nullptr if nothing was ever allocated. */
-    char* data () const { return m_data; }
-    /** @return  the number of bytes in the buffer. */
+    Char* data () const { return m_data; }
+    /** @return  the number of characters in the buffer. */
     std::size_t size () const { return m_size; }
     /** @return  whether the buffer is empty. */
     bool empty () const { return m_size == 0; }
-    /** @return  the last byte.  The buffer must not be empty. */
-    char back () const { return m_data[m_size - 1]; }
-    /** Remove the last byte.  The buffer must not be empty. */
+    /** @return  the last character.  The buffer must not be empty. */
+    Char back () const { return m_data[m_size - 1]; }
+    /** Remove the last character.  The buffer must not be empty. */
     void pop () { --m_size; }
     /** Remove the content, but keep the memory. */
     void clear () { m_size = 0; }
 
     /**
-     * Append a byte.
+     * Append a character.
      *
      * @param   ch
-     *          the byte to append.
+     *          the character to append.
      */
     void
-    push (char ch)
+    push (Char ch)
     {
         if (m_size == m_capacity)
         {
@@ -87,15 +92,15 @@ public:
     }
 
     /**
-     * Append bytes.
+     * Append characters.
      *
      * @param   data
-     *          the bytes to append.  They must not be in this buffer.
+     *          the characters to append.  They must not be in this buffer.
      * @param   size
-     *          the number of bytes.
+     *          the number of characters.
      */
     void
-    append (const char* data, std::size_t size)
+    append (const Char* data, std::size_t size)
     {
         if (size == 0)
         {
@@ -105,7 +110,7 @@ public:
         {
             grow (size);
         }
-        std::memcpy (m_data + m_size, data, size);
+        std::memcpy (m_data + m_size, data, size * sizeof (Char));
         m_size += size;
     }
 
@@ -113,7 +118,7 @@ public:
      * Make sure the buffer has at least the given capacity.
      *
      * @param   capacity
-     *          the capacity in bytes.
+     *          the capacity in characters.
      * @throws  std::bad_alloc
      *          if the memory cannot be allocated.  The content is unchanged.
      */
@@ -124,14 +129,19 @@ public:
         {
             return;
         }
+        if (capacity > (std::numeric_limits<std::size_t>::max) () / sizeof (Char))
+        {
+            throw std::bad_alloc ();
+        }
+        const std::size_t bytes = capacity * sizeof (Char);
         void* ptr = m_data == nullptr
-                    ? m_memCtx.allocate (capacity)
-                    : m_memCtx.reallocate (toPointer (m_data), capacity);
+                    ? m_memCtx.allocate (bytes)
+                    : m_memCtx.reallocate (toPointer (m_data), bytes);
         if (ptr == nullptr)
         {
             throw std::bad_alloc ();
         }
-        m_data = static_cast<char*> (ptr);
+        m_data = static_cast<Char*> (ptr);
         m_capacity = capacity;
     }
 
@@ -139,7 +149,7 @@ private:
     typedef typename MemCtx::pointer pointer;
 
     static pointer
-    toPointer (char* data)
+    toPointer (Char* data)
     {
         return static_cast<pointer> (static_cast<void*> (data));
     }
@@ -147,7 +157,7 @@ private:
     void
     grow (std::size_t extra)
     {
-        const std::size_t maxSize = (std::numeric_limits<std::size_t>::max) () / 2;
+        const std::size_t maxSize = (std::numeric_limits<std::size_t>::max) () / 2 / sizeof (Char);
         if (extra > maxSize - m_size)
         {
             throw std::bad_alloc ();
@@ -161,7 +171,7 @@ private:
     }
 
     MemCtx&         m_memCtx;
-    char*           m_data;
+    Char*           m_data;
     std::size_t     m_size;
     std::size_t     m_capacity;
 };

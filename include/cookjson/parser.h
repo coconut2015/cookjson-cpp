@@ -37,7 +37,24 @@ namespace cookjson
 {
 
 /**
- * A pull parser for UTF-8 JSON text, similar to javax.json.stream.JsonParser.
+ * The character type of a source: its char_type, or char if it has none.
+ */
+template<class Source>
+struct SourceChar
+{
+private:
+    template<class S>
+    static typename S::char_type test (typename S::char_type*);
+    template<class S>
+    static char test (...);
+
+public:
+    /** The character type. */
+    typedef decltype (test<Source> (nullptr)) type;
+};
+
+/**
+ * A pull parser for UTF-8 or UTF-16 JSON text, similar to javax.json.stream.JsonParser.
  *
  *     while (parser.hasNext ())
  *     {
@@ -51,8 +68,12 @@ namespace cookjson
  * no escape sequences are not copied.  Others are assembled in a buffer that
  * is allocated from the memory context and reused.
  *
- * The parser checks the JSON syntax, but not whether the bytes in strings
- * are valid UTF-8.
+ * The source decides the encoding.  With a source of char16_t, such as
+ * Utf16MemorySource, both the input and the strings are UTF-16.  Nothing is
+ * converted between the encodings.
+ *
+ * The parser checks the JSON syntax, but not whether the characters in
+ * strings are valid UTF-8 or UTF-16.
  *
  * @tparam  Source
  *          the input, such as MemorySource.  See source.h.
@@ -67,6 +88,13 @@ public:
     typedef Source  source_type;
     /** The type of the memory context. */
     typedef MemCtx  context_type;
+    /** The character type: char for UTF-8, or char16_t for UTF-16. */
+    typedef typename SourceChar<Source>::type   char_type;
+    /** The type of the strings returned by getString (). */
+    typedef BasicStringRef<char_type>           string_ref_type;
+
+    static_assert (sizeof (char_type) == 1 || sizeof (char_type) == 2,
+                   "the source must be UTF-8 or UTF-16");
 
     /**
      * Constructor.
@@ -127,7 +155,7 @@ public:
     /**
      * Move to the next event.  This invalidates the result of getString ().
      *
-     * Nothing is read past the root value, except for the byte that ends a
+     * Nothing is read past the root value, except for the character that ends a
      * number.  Call finish () to check that nothing follows it.
      *
      * @return  the next event.
@@ -147,7 +175,7 @@ public:
         m_state = State::FAILED;
         m_event = Event::NONE;
         m_inToken = false;
-        m_text = StringRef ();
+        m_text = string_ref_type ();
         m_scratch.clear ();
 
         if (state == State::ROOT)
@@ -195,7 +223,7 @@ public:
      * @return  the text, which is valid until next () or finish () is called
      *          or the parser is destroyed.
      */
-    StringRef
+    string_ref_type
     getString () const
     {
         if (m_event != Event::KEY_NAME &&
@@ -211,8 +239,8 @@ public:
      * Copy the text of the current KEY_NAME, VALUE_STRING or VALUE_NUMBER.
      *
      * @tparam  Str
-     *          any string type with assign (const char*, size), such as
-     *          String<MemCtx>.
+     *          any string type with assign (const char_type*, size), such as
+     *          String<MemCtx>, or Utf16String<MemCtx> for UTF-16.
      * @param   str
      *          the string to assign the text to.
      */
@@ -220,7 +248,7 @@ public:
     void
     getString (Str& str) const
     {
-        const StringRef text = getString ();
+        const string_ref_type text = getString ();
         str.assign (text.data (), text.size ());
     }
 
@@ -262,7 +290,7 @@ public:
             throw JsonException (JsonError::RANGE, "the number is not an integer", m_location);
         }
 
-        const char* p = m_text.begin ();
+        const char_type* p = m_text.begin ();
         const bool negative = *p == '-';
         if (negative)
         {
@@ -314,23 +342,29 @@ public:
         // strtod () needs a NUL terminated string that has the decimal point
         // of the current locale.
         Buffer<MemCtx> number (m_memCtx);
-        const char* point = static_cast<const char*> (std::memchr (m_text.data (), '.', m_text.size ()));
-        if (point == nullptr)
+        for (const char_type* p = m_text.begin (); p != m_text.end (); ++p)
         {
-            number.append (m_text.data (), m_text.size ());
-        }
-        else
-        {
-            const char* localPoint = std::localeconv ()->decimal_point;
-            number.append (m_text.begin (), static_cast<std::size_t> (point - m_text.begin ()));
-            number.append (localPoint, std::strlen (localPoint));
-            number.append (point + 1, static_cast<std::size_t> (m_text.end () - point - 1));
+            if (*p == '.')
+            {
+                const char* localPoint = std::localeconv ()->decimal_point;
+                number.append (localPoint, std::strlen (localPoint));
+            }
+            else
+            {
+                number.push (static_cast<char> (*p));   // always ASCII
+            }
         }
         number.push ('\0');
         return std::strtod (number.data (), nullptr);
     }
 
 private:
+    typedef typename std::make_unsigned<char_type>::type    unsigned_type;
+    /** The size of a character, to select the functions for an encoding. */
+    typedef std::integral_constant<std::size_t, sizeof (char_type)> CharSize;
+    typedef std::integral_constant<std::size_t, 1>          Utf8;
+    typedef std::integral_constant<std::size_t, 2>          Utf16;
+
     enum class State
     {
         ROOT,           // before the root value
@@ -364,8 +398,8 @@ private:
         m_chunkOffset += static_cast<std::uint64_t> (m_end - m_begin);
         m_begin = m_pos = m_end = m_tokenBegin = nullptr;
 
-        const char* begin = nullptr;
-        const char* end = nullptr;
+        const char_type* begin = nullptr;
+        const char_type* end = nullptr;
         do
         {
             if (!m_source.read (begin, end))
@@ -387,7 +421,7 @@ private:
         {
             return END;
         }
-        return static_cast<unsigned char> (*m_pos);
+        return static_cast<unsigned_type> (*m_pos);
     }
 
     int
@@ -454,9 +488,13 @@ private:
         {
             std::snprintf (msg, sizeof (msg), "unexpected character '%c'", ch);
         }
-        else
+        else if (sizeof (char_type) == 1)
         {
             std::snprintf (msg, sizeof (msg), "unexpected byte 0x%02x", static_cast<unsigned int> (ch));
+        }
+        else
+        {
+            std::snprintf (msg, sizeof (msg), "unexpected code unit 0x%04x", static_cast<unsigned int> (ch));
         }
         return syntaxError (msg);
     }
@@ -472,9 +510,29 @@ private:
     void
     skipByteOrderMark ()
     {
+        if (readByteOrderMark (CharSize ()))
+        {
+            m_lineOffset = getOffset ();
+        }
+    }
+
+    bool
+    readByteOrderMark (Utf16)
+    {
+        if (peek () != 0xfeff)
+        {
+            return false;
+        }
+        ++m_pos;
+        return true;
+    }
+
+    bool
+    readByteOrderMark (Utf8)
+    {
         if (peek () != 0xef)
         {
-            return;
+            return false;
         }
         static const int rest[] = { 0xbb, 0xbf };
         ++m_pos;
@@ -486,7 +544,7 @@ private:
                 throw unexpected (ch);
             }
         }
-        m_lineOffset = getOffset ();
+        return true;
     }
 
     /**
@@ -691,7 +749,7 @@ private:
 
     /** Start a token at the given position of the current chunk. */
     void
-    startToken (const char* begin)
+    startToken (const char_type* begin)
     {
         m_tokenBegin = begin;
         m_inToken = true;
@@ -705,12 +763,12 @@ private:
         m_inToken = false;
         if (m_scratch.empty ())
         {
-            m_text = StringRef (m_tokenBegin, size);
+            m_text = string_ref_type (m_tokenBegin, size);
         }
         else
         {
             m_scratch.append (m_tokenBegin, size);
-            m_text = StringRef (m_scratch.data (), m_scratch.size ());
+            m_text = string_ref_type (m_scratch.data (), m_scratch.size ());
         }
     }
 
@@ -790,9 +848,9 @@ private:
         startToken (m_pos);
         for (;;)
         {
-            const char* pos = m_pos;
-            const char* const end = m_end;
-            while (pos != end && *pos != '"' && *pos != '\\' && static_cast<unsigned char> (*pos) >= 0x20)
+            const char_type* pos = m_pos;
+            const char_type* const end = m_end;
+            while (pos != end && *pos != '"' && *pos != '\\' && static_cast<unsigned_type> (*pos) >= 0x20)
             {
                 ++pos;
             }
@@ -835,22 +893,22 @@ private:
             case '"':
             case '\\':
             case '/':
-                m_scratch.push (static_cast<char> (ch));
+                m_scratch.push (static_cast<char_type> (ch));
                 break;
             case 'b':
-                m_scratch.push ('\b');
+                m_scratch.push (static_cast<char_type> ('\b'));
                 break;
             case 'f':
-                m_scratch.push ('\f');
+                m_scratch.push (static_cast<char_type> ('\f'));
                 break;
             case 'n':
-                m_scratch.push ('\n');
+                m_scratch.push (static_cast<char_type> ('\n'));
                 break;
             case 'r':
-                m_scratch.push ('\r');
+                m_scratch.push (static_cast<char_type> ('\r'));
                 break;
             case 't':
-                m_scratch.push ('\t');
+                m_scratch.push (static_cast<char_type> ('\t'));
                 break;
             case 'u':
                 readUnicodeEscape ();
@@ -891,7 +949,7 @@ private:
 
     /**
      * Read the escape sequence after \\u, and the second half of a surrogate
-     * pair.  Unpaired surrogates have no UTF-8 encoding and are rejected.
+     * pair.  Unpaired surrogates are not characters and are rejected.
      */
     void
     readUnicodeEscape ()
@@ -916,7 +974,26 @@ private:
             }
             code = 0x10000 + ((code - 0xd800) << 10) + (low - 0xdc00);
         }
+        pushCodePoint (code, CharSize ());
+    }
 
+    void
+    pushCodePoint (std::uint32_t code, Utf16)
+    {
+        if (code < 0x10000)
+        {
+            m_scratch.push (static_cast<char_type> (code));
+        }
+        else
+        {
+            m_scratch.push (static_cast<char_type> (0xd800 + ((code - 0x10000) >> 10)));
+            m_scratch.push (static_cast<char_type> (0xdc00 + ((code - 0x10000) & 0x3ff)));
+        }
+    }
+
+    void
+    pushCodePoint (std::uint32_t code, Utf8)
+    {
         if (code < 0x80)
         {
             pushByte (code);
@@ -944,7 +1021,7 @@ private:
     void
     pushByte (std::uint32_t byte)
     {
-        m_scratch.push (static_cast<char> (static_cast<unsigned char> (byte)));
+        m_scratch.push (static_cast<char_type> (static_cast<unsigned char> (byte)));
     }
 
     /**
@@ -965,7 +1042,7 @@ private:
         {
             return false;
         }
-        const char* p = m_text.begin ();
+        const char_type* p = m_text.begin ();
         const bool negative = *p == '-';
         if (negative)
         {
@@ -1008,17 +1085,17 @@ private:
 
     MemCtx&         m_memCtx;
     Source&         m_source;
-    Buffer<MemCtx>  m_scratch;      // tokens that cannot stay in the chunk
-    Buffer<MemCtx>  m_stack;        // a '{' or '[' for each open structure
+    Buffer<MemCtx, char_type>   m_scratch;  // tokens that cannot stay in the chunk
+    Buffer<MemCtx>  m_stack;                // a '{' or '[' for each open structure
 
-    const char*     m_begin;        // the current chunk
-    const char*     m_pos;
-    const char*     m_end;
+    const char_type*    m_begin;    // the current chunk
+    const char_type*    m_pos;
+    const char_type*    m_end;
     std::uint64_t   m_chunkOffset;  // input offset of the current chunk
     std::uint64_t   m_line;
     std::uint64_t   m_lineOffset;   // input offset of the current line
 
-    const char*     m_tokenBegin;   // the part of the token not in m_scratch
+    const char_type*    m_tokenBegin;   // the part of the token not in m_scratch
     bool            m_inToken;
     bool            m_eof;
     bool            m_integral;
@@ -1027,7 +1104,7 @@ private:
     State           m_state;
     Event           m_event;
     Location        m_location;
-    StringRef       m_text;
+    string_ref_type m_text;
 };
 
 }   // namespace cookjson

@@ -34,15 +34,17 @@ using cookjson::JsonError;
 using cookjson::JsonException;
 using cookjson::JsonParser;
 using cookjson::MemorySource;
+using cookjson::Utf16MemorySource;
 
 typedef cookmem::CachedMemContext<> MemCtx;
 
 // Gives out small chunks, each in new memory that is freed by the next
 // read ().  Address sanitizer then finds any use of an old chunk.
-class ChunkSource
+template<class Char>
+class BasicChunkSource
 {
 public:
-    ChunkSource (const std::string& input, std::size_t chunkSize)
+    BasicChunkSource (const std::basic_string<Char>& input, std::size_t chunkSize)
     : m_input (input),
       m_chunkSize (chunkSize),
       m_pos (0)
@@ -50,7 +52,7 @@ public:
     }
 
     bool
-    read (const char*& begin, const char*& end)
+    read (const Char*& begin, const Char*& end)
     {
         m_chunk.reset ();
         const std::size_t size = (std::min) (m_chunkSize, m_input.size () - m_pos);
@@ -58,8 +60,8 @@ public:
         {
             return false;
         }
-        m_chunk.reset (new char[size]);
-        std::memcpy (m_chunk.get (), m_input.data () + m_pos, size);
+        m_chunk.reset (new Char[size]);
+        std::copy_n (m_input.data () + m_pos, size, m_chunk.get ());
         m_pos += size;
         begin = m_chunk.get ();
         end = begin + size;
@@ -67,16 +69,103 @@ public:
     }
 
 private:
-    const std::string&      m_input;
-    std::size_t             m_chunkSize;
-    std::size_t             m_pos;
-    std::unique_ptr<char[]> m_chunk;
+    const std::basic_string<Char>&  m_input;
+    std::size_t                     m_chunkSize;
+    std::size_t                     m_pos;
+    std::unique_ptr<Char[]>         m_chunk;
 };
 
-// Describe every event, or the error that ended the parsing.
+// A UTF-8 source does not need a char_type.
+typedef BasicChunkSource<char> ChunkSource;
+
+class Utf16ChunkSource : public BasicChunkSource<char16_t>
+{
+public:
+    typedef char16_t char_type;
+
+    Utf16ChunkSource (const std::u16string& input, std::size_t chunkSize)
+    : BasicChunkSource<char16_t> (input, chunkSize)
+    {
+    }
+};
+
+// Convert to UTF-16.  Returns false if the input is not valid UTF-8.
+static bool
+toUtf16 (const std::string& str, std::u16string& result)
+{
+    result.clear ();
+    for (std::size_t i = 0; i < str.size ();)
+    {
+        const unsigned char first = static_cast<unsigned char> (str[i++]);
+        const int extra = first < 0x80 ? 0 : first < 0xc0 ? -1 : first < 0xe0 ? 1 : first < 0xf0 ? 2 : first < 0xf8 ? 3 : -1;
+        if (extra < 0 || str.size () - i < static_cast<std::size_t> (extra))
+        {
+            return false;
+        }
+        std::uint32_t code = extra == 0 ? first : first & (0x3fu >> extra);
+        for (int j = 0; j < extra; ++j)
+        {
+            const unsigned char next = static_cast<unsigned char> (str[i++]);
+            if ((next & 0xc0) != 0x80)
+            {
+                return false;
+            }
+            code = (code << 6) | (next & 0x3fu);
+        }
+        if (code >= 0x10000)
+        {
+            code -= 0x10000;
+            result.push_back (static_cast<char16_t> (0xd800 + (code >> 10)));
+            code = 0xdc00 + (code & 0x3ff);
+        }
+        result.push_back (static_cast<char16_t> (code));
+    }
+    return true;
+}
+
+static std::u16string
+toUtf16 (const std::string& str)
+{
+    std::u16string result;
+    ASSERT_TRUE (toUtf16 (str, result));
+    return result;
+}
+
+// Convert to UTF-8, so that the results of the parsers can be compared.
+static std::string
+toUtf8 (const std::string& str)
+{
+    return str;
+}
+
+static std::string
+toUtf8 (const std::u16string& str)
+{
+    std::string result;
+    for (std::size_t i = 0; i < str.size (); ++i)
+    {
+        std::uint32_t code = str[i];
+        if (code >= 0xd800 && code < 0xdc00)
+        {
+            ASSERT_TRUE (i + 1 < str.size () && str[i + 1] >= 0xdc00 && str[i + 1] < 0xe000);
+            code = 0x10000 + ((code - 0xd800) << 10) + (str[++i] - 0xdc00u);
+        }
+        const int extra = code < 0x80 ? 0 : code < 0x800 ? 1 : code < 0x10000 ? 2 : 3;
+        static const unsigned int prefixes[] = { 0, 0xc0, 0xe0, 0xf0 };
+        result.push_back (static_cast<char> (prefixes[extra] | (code >> (6 * extra))));
+        for (int j = extra - 1; j >= 0; --j)
+        {
+            result.push_back (static_cast<char> (0x80 | ((code >> (6 * j)) & 0x3f)));
+        }
+    }
+    return result;
+}
+
+// Describe every event, or the error that ended the parsing.  The positions
+// are optional, since they depend on the encoding.
 template<class Source>
 static std::string
-describe (Source& source, bool comments)
+describe (Source& source, bool comments, bool positions = true)
 {
     std::ostringstream out;
     MemCtx memCtx;
@@ -87,13 +176,17 @@ describe (Source& source, bool comments)
         while (parser.hasNext ())
         {
             const Event event = parser.next ();
-            out << getEventName (event) << '@' << parser.getLocation ().line
-                << ':' << parser.getLocation ().column << ':' << parser.getLocation ().offset;
+            out << getEventName (event);
+            if (positions)
+            {
+                out << '@' << parser.getLocation ().line
+                    << ':' << parser.getLocation ().column << ':' << parser.getLocation ().offset;
+            }
             if (event == Event::KEY_NAME || event == Event::VALUE_STRING || event == Event::VALUE_NUMBER)
             {
-                std::string str;
+                std::basic_string<typename JsonParser<Source, MemCtx>::char_type> str;
                 parser.getString (str);
-                out << '=' << str;
+                out << '=' << toUtf8 (str);
             }
             out << '\n';
         }
@@ -102,12 +195,56 @@ describe (Source& source, bool comments)
     catch (const JsonException& ex)
     {
         ASSERT_TRUE (!parser.hasNext ());
-        out << "error " << ex.what () << '\n';
+        out << "error ";
+        if (positions)
+        {
+            out << ex.what ();
+        }
+        else
+        {
+            out << static_cast<int> (ex.getError ()) << " line " << ex.getLocation ().line;
+        }
+        out << '\n';
     }
     return out.str ();
 }
 
-// Parse the input whole and in small chunks.  The results must be the same.
+// Check that the UTF-16 parser has the same result as the UTF-8 parser.
+static void
+checkUtf16 (const std::string& json, bool comments)
+{
+    std::u16string json16;
+    if (!toUtf16 (json, json16))
+    {
+        return;
+    }
+    // The positions are the same if there is one byte for each code unit.
+    const bool positions = json16.size () == json.size ();
+    MemorySource source (json.data (), json.size ());
+    const std::string expected = describe (source, comments, positions);
+
+    const auto check = [&] (std::string result)
+    {
+        // Only the description of unprintable characters is different.
+        const std::string unit = "unexpected code unit 0x00";
+        const std::size_t pos = result.find (unit);
+        if (pos != std::string::npos)
+        {
+            result.replace (pos, unit.size (), "unexpected byte 0x");
+        }
+        ASSERT_EQ (result, expected);
+    };
+    Utf16MemorySource source16 (json16.data (), json16.size ());
+    check (describe (source16, comments, positions));
+    for (std::size_t size = 1; size <= 9; ++size)
+    {
+        Utf16ChunkSource chunks (json16, size);
+        check (describe (chunks, comments, positions));
+    }
+}
+
+// Parse the input whole, in small chunks, and as UTF-16.  The results must be
+// the same.
 static std::string
 parse (const std::string& json, bool comments = false)
 {
@@ -118,6 +255,7 @@ parse (const std::string& json, bool comments = false)
         ChunkSource chunks (json, size);
         ASSERT_EQ (describe (chunks, comments), expected);
     }
+    checkUtf16 (json, comments);
     return expected;
 }
 
@@ -137,26 +275,50 @@ parseString (const std::string& json)
     return result.substr (prefix.size (), result.size () - prefix.size () - 1);
 }
 
+typedef JsonParser<MemorySource, MemCtx>        Parser;
+typedef JsonParser<Utf16MemorySource, MemCtx>   Utf16Parser;
+
 // Run a function on a parser that is at a number.
-template<class Function>
+template<class Source, class Char, class Function>
 static void
-withNumber (const char* json, Function function)
+withNumber (const std::basic_string<Char>& json, Function function)
 {
     MemCtx memCtx;
-    MemorySource source (json);
-    JsonParser<MemorySource, MemCtx> parser (memCtx, source);
+    Source source (json.data (), json.size ());
+    JsonParser<Source, MemCtx> parser (memCtx, source);
     ASSERT_TRUE (parser.next () == Event::VALUE_NUMBER);
     function (parser);
 }
 
-typedef JsonParser<MemorySource, MemCtx> Parser;
+// Returns false if the number is out of range.
+template<class Int, class Source, class Char>
+static bool
+readInt (const std::basic_string<Char>& json, Int& value)
+{
+    try
+    {
+        withNumber<Source> (json, [&] (JsonParser<Source, MemCtx>& parser)
+        {
+            value = parser.template getInt<Int> ();
+        });
+    }
+    catch (const JsonException& ex)
+    {
+        ASSERT_TRUE (ex.getError () == JsonError::RANGE);
+        return false;
+    }
+    return true;
+}
 
 template<class Int>
 static Int
 toInt (const char* json)
 {
     Int value = 0;
-    withNumber (json, [&] (Parser& parser) { value = parser.template getInt<Int> (); });
+    Int value16 = 0;
+    ASSERT_TRUE ((readInt<Int, MemorySource> (std::string (json), value)));
+    ASSERT_TRUE ((readInt<Int, Utf16MemorySource> (toUtf16 (json), value16)));
+    ASSERT_EQ (value, value16);
     return value;
 }
 
@@ -164,22 +326,20 @@ template<class Int>
 static bool
 isOutOfRange (const char* json)
 {
-    try
-    {
-        toInt<Int> (json);
-    }
-    catch (const JsonException& ex)
-    {
-        return ex.getError () == JsonError::RANGE;
-    }
-    return false;
+    Int value;
+    return !readInt<Int, MemorySource> (std::string (json), value) &&
+           !readInt<Int, Utf16MemorySource> (toUtf16 (json), value);
 }
 
 static double
 toDouble (const char* json)
 {
     double value = 0;
-    withNumber (json, [&] (Parser& parser) { value = parser.getDouble (); });
+    double value16 = 0;
+    withNumber<MemorySource> (std::string (json), [&] (Parser& parser) { value = parser.getDouble (); });
+    withNumber<Utf16MemorySource> (toUtf16 (json), [&] (Utf16Parser& parser) { value16 = parser.getDouble (); });
+    ASSERT_EQ (value, value16);
+    ASSERT_EQ (std::signbit (value), std::signbit (value16));
     return value;
 }
 
@@ -318,6 +478,80 @@ testDoubles ()
     }
 }
 
+static std::string
+describeUtf16 (const std::u16string& json)
+{
+    Utf16MemorySource source (json.data (), json.size ());
+    const std::string expected = describe (source, false);
+    for (std::size_t size = 1; size <= 3; ++size)
+    {
+        Utf16ChunkSource chunks (json, size);
+        ASSERT_EQ (describe (chunks, false), expected);
+    }
+    return expected;
+}
+
+static void
+testUtf16 ()
+{
+    // Strings without escapes refer to the input, like in UTF-8.
+    const char16_t* json = u"{\"caf\u00e9\": \"\\ud83d\\ude00\\u4e2d\"}";
+    MemCtx memCtx;
+    {
+        Utf16MemorySource source (json);
+        Utf16Parser parser (memCtx, source);
+        parser.next ();
+        parser.next ();
+        ASSERT_TRUE (parser.getString () == u"caf\u00e9");
+        ASSERT_TRUE (parser.getString ().data () == json + 2);
+        parser.next ();
+        ASSERT_TRUE (parser.getString () == u"\U0001f600\u4e2d");
+        ASSERT_EQ (parser.getString ().size (), 3u);
+
+        cookjson::Utf16String<MemCtx> str ((cookjson::Utf16StringAllocator<MemCtx> (memCtx)));
+        parser.getString (str);
+        ASSERT_TRUE (str == u"\U0001f600\u4e2d");
+        ASSERT_TRUE (parser.next () == Event::END_OBJECT);
+        parser.finish ();
+    }
+    ASSERT_EQ (memCtx.forEachAllocation ([] (const void*, std::size_t) {}), 0u);
+
+    // Long tokens grow the buffer.
+    {
+        const std::u16string value = u"\u4e2d" + std::u16string (100000, u'\u00e9');
+        const std::u16string text = u"\"\\u4e2d" + value.substr (1) + u"\"";
+        Utf16MemorySource source (text.data (), text.size ());
+        Utf16Parser parser (memCtx, source);
+        parser.next ();
+        std::u16string str;
+        parser.getString (str);
+        ASSERT_TRUE (str == value);
+    }
+
+    // Positions are in code units.
+    ASSERT_EQ (describeUtf16 (u"[\"\U0001f600\u4e2d\", x]"),
+               "START_ARRAY@1:1:0\n"
+               "VALUE_STRING@1:2:1=\xf0\x9f\x98\x80\xe4\xb8\xad\n"
+               "error line 1, column 9, offset 8: unexpected character 'x'\n");
+
+    // The low byte of these code units is a quote, a backslash, a control
+    // character, or NUL.
+    ASSERT_EQ (describeUtf16 (u"\"\u0122\u015c\u010a\u0100\""),
+               "VALUE_STRING@1:1:0=\xc4\xa2\xc5\x9c\xc4\x8a\xc4\x80\n");
+    // The low byte of these is [, 1, and a space.
+    ASSERT_EQ (describeUtf16 (u"\u015b"), "error line 1, column 1, offset 0: unexpected code unit 0x015b\n");
+    ASSERT_EQ (describeUtf16 (u"\u0131"), "error line 1, column 1, offset 0: unexpected code unit 0x0131\n");
+    ASSERT_EQ (describeUtf16 (u"\u0120[]"), "error line 1, column 1, offset 0: unexpected code unit 0x0120\n");
+
+    // A byte order mark is skipped, but not one in the wrong byte order.
+    ASSERT_EQ (describeUtf16 (u"\ufeff1"), "VALUE_NUMBER@1:1:1=1\n");
+    ASSERT_EQ (describeUtf16 (std::u16string (1, static_cast<char16_t> (0xfffe)) + u"1"),
+               "error line 1, column 1, offset 0: unexpected code unit 0xfffe\n");
+    // This is not the end of the input.
+    ASSERT_EQ (describeUtf16 (std::u16string (1, static_cast<char16_t> (0xffff))),
+               "error line 1, column 1, offset 0: unexpected code unit 0xffff\n");
+}
+
 static void
 testState ()
 {
@@ -449,6 +683,12 @@ testFiles (const std::string& dir)
             std::exit (1);
         }
 
+        std::u16string json16;
+        ASSERT_TRUE (toUtf16 (json, json16));
+        Utf16MemorySource source16 (json16.data (), json16.size ());
+        MemorySource again (json.data (), json.size ());
+        ASSERT_EQ (describe (source16, true, false), describe (again, true, false));
+
         MemCtx memCtx;
         stream.clear ();
         stream.seekg (0);
@@ -482,6 +722,7 @@ main (int argc, const char* argv[])
     testComments ();
     testIntegers ();
     testDoubles ();
+    testUtf16 ();
     testState ();
     testMemory ();
     testFiles (argv[1]);

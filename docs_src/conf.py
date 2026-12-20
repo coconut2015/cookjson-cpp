@@ -104,8 +104,8 @@ ai_text_notes = '''
   fill your own classes. Both work together with `readValue (parser)`.
 - With the parser, call `next ()` to move to the next event. `hasNext ()` is false after the root value.
 - After `KEY_NAME`, call `next ()` to move to the value before reading it.
-- The result of `getString ()` of the parser is only valid until the next `next ()`. To keep the text, or
-  to compare a key after moving to its value, copy it with `getString (str)`.
+- The result of `getString ()` of the parser is only valid until the next `next ()` or `finish ()`. To keep the
+  text, or to compare a key after moving to its value, copy it with `getString (str)`.
 - There is no function to skip an object or array. The page about nested objects has one to
   copy, `skipValue ()`. Use it for keys that you do not know.
 - `getInt<T> ()` throws if the number does not fit, or has a fraction or an exponent.
@@ -117,5 +117,6 @@ ai_text_notes = '''
 - All errors are a `cookjson::JsonException`.
 - A `JsonValue` is a normal value: `=` copies it. `getArray ()` is a `std::vector`, and
   `getObject ().set ("key", value)` adds or replaces a key.
-- The source must outlive the parser. `FileSource<>` and `StreamSource<>` are templates.
+- The source must outlive the parser. `FileSource<>` and `StreamSource<>` are templates,
+  and so are `Utf16FileSource<>` and `Utf16StreamSource<>` for UTF-16.
 '''

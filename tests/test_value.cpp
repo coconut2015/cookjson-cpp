@@ -567,6 +567,42 @@ testMemory ()
     ASSERT_EQ (heap.count, 0u);
 }
 
+// The members that addAll () moves from stay usable.
+static void
+testMovedMembers ()
+{
+    JsonValue from = parseJson ("{\"a\": 1, \"a string that is not short\": 2}");
+    JsonValue to = JsonValue::createObject ();
+    JsonObject& members = from.getObject ();
+    to.getObject ().addAll (std::make_move_iterator (members.begin ()), std::make_move_iterator (members.end ()));
+    ASSERT_EQ (to["a string that is not short"].getInt<int> (), 2);
+
+    ASSERT_EQ (members.size (), 2u);
+    ASSERT_TRUE (members.begin ()->getKey ().empty ());
+    ASSERT_TRUE (from.find ("a") == nullptr);
+    members.set ("a", 3);
+    ASSERT_EQ (from["a"].getInt<int> (), 3);
+    ASSERT_TRUE (members.remove (""));
+    ASSERT_EQ (members.size (), 1u);
+}
+
+// These would be null pointers for a string, or characters.
+static void
+testRejected ()
+{
+    typedef std::allocator<char> Allocator;
+    ASSERT_TRUE ((std::is_constructible<JsonValue, const char*, Allocator>::value));
+    ASSERT_TRUE ((!std::is_constructible<JsonValue, std::nullptr_t, Allocator>::value));
+    ASSERT_TRUE ((std::is_constructible<JsonValue, std::nullptr_t>::value));
+    ASSERT_TRUE ((!std::is_constructible<JsonValue, char>::value));
+    ASSERT_TRUE ((!std::is_constructible<JsonValue, char16_t>::value));
+#ifdef __cpp_char8_t
+    ASSERT_TRUE ((!std::is_constructible<JsonValue, char8_t>::value));
+#endif
+    ASSERT_TRUE (JsonValue (0).isInt<int> ());
+    ASSERT_EQ (parseJson ("[5]")[0].getInt<int> (), 5);
+}
+
 // The files of the cookjson repository give the same as the events.
 static void
 testFiles (const std::string& dir)
@@ -611,6 +647,8 @@ main (int argc, const char* argv[])
     testAssign ();
     testReader ();
     testMemory ();
+    testMovedMembers ();
+    testRejected ();
     testFiles (argv[1]);
     std::cout << "All tests passed." << std::endl;
     return 0;

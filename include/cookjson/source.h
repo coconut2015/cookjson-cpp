@@ -133,7 +133,7 @@ public:
     explicit FileSource (std::FILE* file,
                          std::size_t bufferSize = DEFAULT_READ_SIZE,
                          const Allocator& allocator = Allocator ())
-    : m_buffer (bufferSize, '\0', allocator),
+    : m_buffer (bufferSize, '\0', CharAllocator (allocator)),
       m_file (file)
     {
     }
@@ -185,7 +185,7 @@ public:
     explicit StreamSource (std::istream& stream,
                            std::size_t bufferSize = DEFAULT_READ_SIZE,
                            const Allocator& allocator = Allocator ())
-    : m_buffer (bufferSize, '\0', allocator),
+    : m_buffer (bufferSize, '\0', CharAllocator (allocator)),
       m_stream (stream)
     {
     }
@@ -214,6 +214,219 @@ private:
 
     std::vector<char, CharAllocator>    m_buffer;
     std::istream&                       m_stream;
+};
+
+/**
+ * Check if UTF-16 is in the other byte order than that of the machine.
+ *
+ * This works with or without a byte order mark.  JSON starts with an ASCII
+ * character, so one byte of the first code unit is 0.
+ *
+ * @param   first
+ *          the first code unit, read in the order of the machine.
+ * @return  whether the bytes of the code units have to be swapped.
+ */
+inline bool
+isUtf16Swapped (char16_t first)
+{
+    return first == 0xfffe || (first & 0xff) == 0;
+}
+
+/**
+ * The read buffer of the sources that read UTF-16 as bytes.  It puts the bytes
+ * of the code units into the order of the machine.
+ */
+template<class Allocator>
+class Utf16ReadBuffer
+{
+public:
+    /** Constructor.  The size is in bytes. */
+    Utf16ReadBuffer (std::size_t size, const Allocator& allocator)
+    : m_units (size / 2 + (size < 2), u'\0', UnitAllocator (allocator)),
+      m_started (false),
+      m_swap (false),
+      m_restSize (0),
+      m_rest ('\0')
+    {
+    }
+
+    /** @return  where to write the next bytes. */
+    char*
+    getSpace ()
+    {
+        char* const bytes = reinterpret_cast<char*> (m_units.data ());
+        bytes[0] = m_rest;      // only used if there is a rest
+        return bytes + m_restSize;
+    }
+
+    /** @return  how many bytes can be written, which is at least 1. */
+    std::size_t getSpaceSize () const { return m_units.size () * 2 - m_restSize; }
+
+    /**
+     * Get the chunk with the bytes that were written.
+     *
+     * @param   size
+     *          the number of bytes, or 0 at the end of the input.
+     * @param   begin
+     *          set to the start of the chunk.
+     * @param   end
+     *          set to the end of the chunk.
+     * @return  false at the end of the input.
+     */
+    bool
+    read (std::size_t size, const char16_t*& begin, const char16_t*& end)
+    {
+        if (size == 0)
+        {
+            if (m_restSize != 0)
+            {
+                throw JsonException (JsonError::UNEXPECTED_EOF, "the input ends inside of a UTF-16 code unit");
+            }
+            return false;
+        }
+
+        size += m_restSize;
+        m_restSize = size % 2;
+        m_rest = reinterpret_cast<const char*> (m_units.data ())[size - 1];
+
+        char16_t* const units = m_units.data ();
+        const std::size_t count = size / 2;
+        if (!m_started && count != 0)
+        {
+            m_started = true;
+            m_swap = isUtf16Swapped (units[0]);
+        }
+        if (m_swap)
+        {
+            for (std::size_t i = 0; i < count; ++i)
+            {
+                units[i] = static_cast<char16_t> ((units[i] << 8) | (units[i] >> 8));
+            }
+        }
+        begin = units;
+        end = units + count;
+        return true;
+    }
+
+private:
+    typedef typename std::allocator_traits<Allocator>::template rebind_alloc<char16_t>  UnitAllocator;
+
+    std::vector<char16_t, UnitAllocator>    m_units;
+    bool                                    m_started;
+    bool                                    m_swap;
+    std::size_t                             m_restSize; // 1 if the last code unit is not complete
+    char                                    m_rest;     // its first byte then
+};
+
+/**
+ * Reads UTF-16 from a C FILE.  The caller opens and closes the file.
+ *
+ * The file can be little endian or big endian, with or without a byte order
+ * mark.
+ *
+ * @tparam  Allocator
+ *          the allocator for the read buffer.
+ */
+template<class Allocator = std::allocator<char> >
+class Utf16FileSource
+{
+public:
+    /** The character type of the input. */
+    typedef char16_t    char_type;
+
+    /**
+     * Constructor.
+     *
+     * @param   file
+     *          the file, which must be opened in binary mode.
+     * @param   bufferSize
+     *          the size of the read buffer in bytes.
+     * @param   allocator
+     *          the allocator for the read buffer.
+     */
+    explicit Utf16FileSource (std::FILE* file,
+                              std::size_t bufferSize = DEFAULT_READ_SIZE,
+                              const Allocator& allocator = Allocator ())
+    : m_buffer (bufferSize, allocator),
+      m_file (file)
+    {
+    }
+
+    Utf16FileSource (const Utf16FileSource&) = delete;
+    Utf16FileSource& operator= (const Utf16FileSource&) = delete;
+
+    /** Get the next chunk. */
+    bool
+    read (const char16_t*& begin, const char16_t*& end)
+    {
+        const std::size_t size = std::fread (m_buffer.getSpace (), 1, m_buffer.getSpaceSize (), m_file);
+        if (size == 0 && std::ferror (m_file))
+        {
+            throw JsonException (JsonError::IO, "cannot read the input file");
+        }
+        return m_buffer.read (size, begin, end);
+    }
+
+private:
+    Utf16ReadBuffer<Allocator>  m_buffer;
+    std::FILE*                  m_file;
+};
+
+/**
+ * Reads UTF-16 from a std::istream, which has the bytes of it.
+ *
+ * The input can be little endian or big endian, with or without a byte order
+ * mark.
+ *
+ * @tparam  Allocator
+ *          the allocator for the read buffer.
+ */
+template<class Allocator = std::allocator<char> >
+class Utf16StreamSource
+{
+public:
+    /** The character type of the input. */
+    typedef char16_t    char_type;
+
+    /**
+     * Constructor.
+     *
+     * @param   stream
+     *          the stream, which must be opened in binary mode.
+     * @param   bufferSize
+     *          the size of the read buffer in bytes.
+     * @param   allocator
+     *          the allocator for the read buffer.
+     */
+    explicit Utf16StreamSource (std::istream& stream,
+                                std::size_t bufferSize = DEFAULT_READ_SIZE,
+                                const Allocator& allocator = Allocator ())
+    : m_buffer (bufferSize, allocator),
+      m_stream (stream)
+    {
+    }
+
+    Utf16StreamSource (const Utf16StreamSource&) = delete;
+    Utf16StreamSource& operator= (const Utf16StreamSource&) = delete;
+
+    /** Get the next chunk. */
+    bool
+    read (const char16_t*& begin, const char16_t*& end)
+    {
+        char* const space = m_buffer.getSpace ();
+        m_stream.read (space, static_cast<std::streamsize> (m_buffer.getSpaceSize ()));
+        const std::size_t size = static_cast<std::size_t> (m_stream.gcount ());
+        // A stream that could not be opened has failbit without eofbit.
+        if (size == 0 && !m_stream.eof ())
+        {
+            throw JsonException (JsonError::IO, "cannot read the input stream");
+        }
+        return m_buffer.read (size, begin, end);
+    }
+
+private:
+    Utf16ReadBuffer<Allocator>  m_buffer;
+    std::istream&               m_stream;
 };
 
 }   // namespace cookjson

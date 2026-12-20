@@ -91,7 +91,7 @@ What to know
 **Depth.**
    At most 1000 arrays and objects can be inside of each other, so that a document cannot
    overflow the stack. ``readValue (parser, maxDepth)`` changes this. The parser has no
-   limit.
+   limit, and neither do values that you put together yourself.
 
 **UTF-16.**
    ``parseJson ()`` with UTF-16 text returns a ``Utf16JsonValue``.

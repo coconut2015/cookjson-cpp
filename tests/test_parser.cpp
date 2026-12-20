@@ -20,6 +20,7 @@
 #include <cstdio>
 #include <cstring>
 #include <fstream>
+#include <initializer_list>
 #include <limits>
 #include <memory>
 #include <new>
@@ -208,6 +209,21 @@ describe (Source& source, bool comments, bool positions = true)
     return out.str ();
 }
 
+// The bytes of UTF-16 in a file.
+static std::string
+toBytes (const std::u16string& str, bool bigEndian)
+{
+    std::string bytes;
+    for (const char16_t unit : str)
+    {
+        const char low = static_cast<char> (unit & 0xff);
+        const char high = static_cast<char> (unit >> 8);
+        bytes.push_back (bigEndian ? high : low);
+        bytes.push_back (bigEndian ? low : high);
+    }
+    return bytes;
+}
+
 // Check that the UTF-16 parser has the same result as the UTF-8 parser.
 static void
 checkUtf16 (const std::string& json, bool comments)
@@ -239,6 +255,20 @@ checkUtf16 (const std::string& json, bool comments)
     {
         Utf16ChunkSource chunks (json16, size);
         check (describe (chunks, comments, positions));
+    }
+
+    // The byte order is only known if the first character is a valid one.
+    if (json16.empty () || json16[0] < 0x80 || json16[0] == 0xfeff)
+    {
+        for (const bool bigEndian : { false, true })
+        {
+            for (const std::size_t size : std::initializer_list<std::size_t> { 1, 3, 4, 100 })
+            {
+                std::istringstream stream (toBytes (json16, bigEndian));
+                cookjson::Utf16StreamSource<> streamSource (stream, size);
+                check (describe (streamSource, comments, positions));
+            }
+        }
     }
 }
 
@@ -471,12 +501,14 @@ testDoubles ()
     ASSERT_TRUE (std::isinf (toDouble ("1e999")));
 
     // The result does not depend on the locale.
-    const char* locales[] = { "de_DE.UTF-8", "fr_FR.UTF-8", "German" };
+    const char* locales[] = { "de_DE.UTF-8", "fr_FR.UTF-8", "fa_IR.UTF-8", "German" };
     for (const char* name : locales)
     {
         if (std::setlocale (LC_NUMERIC, name) != nullptr)
         {
             ASSERT_EQ (toDouble ("1234.5678901234567890"), 1234.5678901234567890);
+            ASSERT_EQ (toDouble ("-1.5e100"), -1.5e100);
+            ASSERT_EQ (toDouble ("15e100"), 15e100);
             std::setlocale (LC_NUMERIC, "C");
         }
     }
@@ -699,6 +731,92 @@ testState ()
     ASSERT_TRUE (!parser.hasNext ());
     ASSERT_TRUE (fails ([] (Parser& p) { p.next (); }));
     parser.finish ();
+    parser.finish ();
+
+    // It stays failed after finish () fails.
+    MemorySource more ("[] x");
+    Parser failed (more);
+    failed.next ();
+    failed.next ();
+    ASSERT_TRUE (!fails ([] (Parser& p) { p.finish (); }));
+    try
+    {
+        failed.finish ();
+        ASSERT_TRUE (false);
+    }
+    catch (const JsonException& ex)
+    {
+        ASSERT_TRUE (ex.getError () == JsonError::SYNTAX);
+    }
+    try
+    {
+        failed.finish ();
+        ASSERT_TRUE (false);
+    }
+    catch (const JsonException& ex)
+    {
+        ASSERT_TRUE (ex.getError () == JsonError::STATE);
+    }
+
+    // finish () can replace the chunk with the text of the root value.
+    std::istringstream stream ("1234567        ");
+    cookjson::StreamSource<> chunks (stream, 8);
+    JsonParser<cookjson::StreamSource<> > number (chunks);
+    number.next ();
+    ASSERT_EQ (number.getInt<int> (), 1234567);
+    number.finish ();
+    ASSERT_TRUE (number.getEvent () == Event::NONE);
+    try
+    {
+        number.getInt<int> ();
+        ASSERT_TRUE (false);
+    }
+    catch (const JsonException& ex)
+    {
+        ASSERT_TRUE (ex.getError () == JsonError::STATE);
+    }
+}
+
+// StringRef has some functions that the parser does not use.
+static void
+testStringRef ()
+{
+    using cookjson::StringRef;
+    using cookjson::Utf16StringRef;
+
+    ASSERT_TRUE (StringRef (nullptr, 0) == StringRef (""));
+    ASSERT_TRUE (StringRef ("") == StringRef (nullptr, 0));
+    ASSERT_TRUE (StringRef (nullptr, 0) != StringRef ("a"));
+    ASSERT_TRUE ((!std::is_constructible<StringRef, std::nullptr_t>::value));
+
+#if COOKJSON_HAS_STRING_VIEW
+    const std::string_view view = StringRef ("a\0bcd", 3);
+    ASSERT_TRUE (view == std::string_view ("a\0b", 3));
+    const std::u16string_view view16 = Utf16StringRef (u"a\0bcd", 3);
+    ASSERT_TRUE (view16 == std::u16string_view (u"a\0b", 3));
+#endif
+}
+
+// An escape sequence that the input ends in is not the same as a wrong one.
+static void
+testIncompleteEscape ()
+{
+    const std::string json = "\"\\ud83d\\ude00\"";
+    for (std::size_t size = 1; size < json.size (); ++size)
+    {
+        MemorySource source (json.data (), size);
+        Parser parser (source);
+        try
+        {
+            parser.next ();
+            ASSERT_TRUE (false);
+        }
+        catch (const JsonException& ex)
+        {
+            ASSERT_TRUE (ex.getError () == JsonError::UNEXPECTED_EOF);
+            ASSERT_EQ (ex.getLocation ().offset, size);
+        }
+    }
 }
 
 template<class Source, class Char>
@@ -811,6 +929,7 @@ testLocation ()
 }
 
 // Reading from a file that is only open for writing fails.
+template<class Source>
 static void
 testReadError ()
 {
@@ -820,8 +939,8 @@ testReadError ()
     JsonError error = JsonError::SYNTAX;
     try
     {
-        cookjson::FileSource<> source (file);
-        JsonParser<cookjson::FileSource<> > parser (source);
+        Source source (file);
+        JsonParser<Source> parser (source);
         parser.next ();
     }
     catch (const JsonException& ex)
@@ -831,6 +950,77 @@ testReadError ()
     std::fclose (file);
     std::remove (path);
     ASSERT_TRUE (error == JsonError::IO);
+}
+
+// Write bytes to a file, and describe it as UTF-16.
+static std::string
+describeUtf16File (const std::string& bytes, std::size_t bufferSize)
+{
+    const char* path = "test_parser.tmp";
+    std::FILE* file = std::fopen (path, "wb");
+    ASSERT_TRUE (file != nullptr);
+    ASSERT_EQ (std::fwrite (bytes.data (), 1, bytes.size (), file), bytes.size ());
+    std::fclose (file);
+
+    file = std::fopen (path, "rb");
+    ASSERT_TRUE (file != nullptr);
+    std::string result;
+    {
+        cookjson::Utf16FileSource<> source (file, bufferSize);
+        result = describe (source, false);
+    }
+    std::fclose (file);
+    std::remove (path);
+    return result;
+}
+
+static void
+testUtf16Bytes ()
+{
+    const std::u16string json = u"{\"caf\u00e9\": [\"\U0001f600 \u4e00\", 12]}";
+    for (const std::u16string& text : { json, u"\ufeff" + json })
+    {
+        Utf16MemorySource source (text.data (), text.size ());
+        const std::string expected = describe (source, false);
+        ASSERT_TRUE (expected.find ("error") == std::string::npos);
+        for (const bool bigEndian : { false, true })
+        {
+            const std::string bytes = toBytes (text, bigEndian);
+            for (const std::size_t size : std::initializer_list<std::size_t> { 0, 1, 2, 3, 7, 8192 })
+            {
+                ASSERT_EQ (describeUtf16File (bytes, size), expected);
+            }
+
+            // An incomplete code unit, also as the whole input
+            for (const std::size_t size : std::initializer_list<std::size_t> { 1, 2, 3, 8192 })
+            {
+                const std::string error = "error the input ends inside of a UTF-16 code unit\n";
+                const std::string result = describeUtf16File (bytes + " ", size);
+                ASSERT_TRUE (result.size () > error.size ());
+                ASSERT_EQ (result.substr (result.size () - error.size ()), error);
+                ASSERT_EQ (describeUtf16File ("[", size), error);
+            }
+        }
+    }
+    ASSERT_EQ (describeUtf16File ("", 8192), "error line 1, column 1, offset 0: unexpected end of input\n");
+
+    // The buffer uses the allocator.
+    Heap heap = { 0, 0, 1000 };
+    {
+        std::istringstream stream (toBytes (json, true));
+        cookjson::Utf16StreamSource<TestAllocator<int> > source (stream, 100, TestAllocator<int> (heap));
+        ASSERT_EQ (heap.bytes, 100u);
+        JsonParser<cookjson::Utf16StreamSource<TestAllocator<int> > > parser (source);
+        const cookjson::Utf16JsonValue value = cookjson::readValue (parser);
+        parser.finish ();
+        ASSERT_EQ (value[u"caf\u00e9"][1].getInt<int> (), 12);
+    }
+    ASSERT_EQ (heap.count, 0u);
+
+    std::istringstream missing;
+    missing.setstate (std::ios::failbit);
+    cookjson::Utf16StreamSource<> missingSource (missing);
+    ASSERT_EQ (describe (missingSource, false), "error cannot read the input stream\n");
 }
 
 // Parse the files of the cookjson repository.
@@ -854,9 +1044,11 @@ testFiles (const std::string& dir)
 
         MemorySource source (json.data (), json.size ());
         const std::string expected = describe (source, true);
-        if (expected.find ("\nerror ") != std::string::npos)
+        // The first event can be the error.
+        const std::size_t error = ("\n" + expected).find ("\nerror ");
+        if (error != std::string::npos)
         {
-            std::cerr << path << ": " << expected.substr (expected.find ("\nerror ")) << std::endl;
+            std::cerr << path << ": " << expected.substr (error) << std::endl;
             std::exit (1);
         }
 
@@ -902,9 +1094,13 @@ main (int argc, const char* argv[])
     testNesting ();
     testUtf16 ();
     testState ();
+    testStringRef ();
+    testIncompleteEscape ();
     testMemory ();
     testLocation ();
-    testReadError ();
+    testReadError<cookjson::FileSource<> > ();
+    testReadError<cookjson::Utf16FileSource<> > ();
+    testUtf16Bytes ();
     testFiles (argv[1]);
     std::cout << "All tests passed." << std::endl;
     return 0;

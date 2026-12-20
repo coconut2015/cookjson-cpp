@@ -85,7 +85,11 @@ class BasicJsonObject;
  * not fit in one.
  *
  * Only strings, arrays and objects that are created with an allocator use it,
- * and they keep a copy of it.  Short strings need no memory.
+ * and they keep a copy of it.  Short strings need no memory.  Moving a value
+ * also moves its memory, so it still needs the same allocator.
+ *
+ * Copying and destroying a value calls a function for each level of arrays and
+ * objects.  A value cannot be moved into an array or object inside of it.
  *
  * @tparam  Char
  *          char for UTF-8, or char16_t for UTF-16.
@@ -105,6 +109,9 @@ private:
     {
         static const bool value = std::is_integral<T>::value && !std::is_same<T, bool>::value &&
                                   !std::is_same<T, char>::value && !std::is_same<T, wchar_t>::value &&
+#ifdef __cpp_char8_t
+                                  !std::is_same<T, char8_t>::value &&
+#endif
                                   !std::is_same<T, char16_t>::value && !std::is_same<T, char32_t>::value;
     };
 
@@ -193,6 +200,9 @@ public:
     {
         setString (BasicStringRef<Char> (text), allocator);
     }
+
+    /** Null and numbers have no allocator.  0 would be a const Char*. */
+    BasicJsonValue (std::nullptr_t, const Allocator&) = delete;
 
     /**
      * Constructor for a string.
@@ -386,6 +396,7 @@ public:
     {
         static_assert (std::is_integral<Int>::value && !std::is_same<Int, bool>::value,
                        "isInt () requires an integer type");
+        static_assert (sizeof (Int) <= sizeof (std::int64_t), "the integer type is too large");
 
         switch (m_data.large.kind)
         {
@@ -625,8 +636,8 @@ private:
     {
         LongString (std::size_t length, const Allocator& alloc) : size (length), allocator (alloc) {}
 
-        std::size_t                 size;
-        RebindAllocator<LongString> allocator;
+        std::size_t size;
+        Allocator   allocator;      // rebinding it needs the complete LongString
     };
 
     /**
@@ -819,8 +830,15 @@ public:
     {
     }
 
-    /** @return  the key, which is valid until the object is changed. */
-    BasicStringRef<Char> getKey () const { return m_key.getString (); }
+    /**
+     * @return  the key, which is valid until the object is changed.  It is
+     *          empty for a member that was moved from.
+     */
+    BasicStringRef<Char>
+    getKey () const
+    {
+        return m_key.isString () ? m_key.getString () : BasicStringRef<Char> ();
+    }
     /** @return  the value. */
     Value& getValue () { return m_value; }
     /** @return  the value. */
@@ -984,6 +1002,7 @@ public:
 
     /**
      * Add members at the end, without checking if their keys are already there.
+     * As for a std::vector, they must not be members of this object.
      *
      * @tparam  Iterator
      *          an iterator for members.  A std::move_iterator moves them.

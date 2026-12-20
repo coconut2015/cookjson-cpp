@@ -74,6 +74,9 @@ public:
     {
     }
 
+    /** This also rejects 0, such as an index for an object. */
+    BasicStringRef (std::nullptr_t) = delete;
+
     /**
      * Constructor.
      *
@@ -107,7 +110,9 @@ public:
     friend bool
     operator== (const BasicStringRef& a, const BasicStringRef& b)
     {
-        return a.m_size == b.m_size && std::memcmp (a.m_data, b.m_data, a.m_size * sizeof (Char)) == 0;
+        // The data of empty strings can be nullptr, which memcmp () does not allow.
+        return a.m_size == b.m_size &&
+               (a.m_size == 0 || std::memcmp (a.m_data, b.m_data, a.m_size * sizeof (Char)) == 0);
     }
 
     /** Compare the characters of two strings. */

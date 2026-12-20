@@ -16,11 +16,9 @@
 #ifndef COOKJSON_PARSER_H
 #define COOKJSON_PARSER_H
 
-#include <clocale>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
-#include <cstdlib>
 #include <cstring>
 #include <limits>
 #include <memory>
@@ -71,7 +69,7 @@ public:
  * comes from the allocator and is reused.
  *
  * The source decides the encoding.  With a source of char16_t, such as
- * Utf16MemorySource, both the input and the strings are UTF-16.  Nothing is
+ * Utf16MemorySource or Utf16FileSource, both the input and the strings are UTF-16.  Nothing is
  * converted between the encodings.
  *
  * The parser checks the JSON syntax, but not whether the characters in
@@ -193,6 +191,9 @@ public:
      * Check that only white space (and comments, if they are allowed) follows
      * the root value.  This reads the source to its end.
      *
+     * The root value must be used before this, since there is no current event
+     * afterwards.
+     *
      * @throws  JsonException
      *          if there is anything else, or if the root value is not
      *          complete.
@@ -204,11 +205,16 @@ public:
         {
             throwStateError ("finish ()");
         }
+        // These stay in place if an exception is thrown.  The text of the event
+        // can be in the chunk that is replaced.
+        m_state = State::FAILED;
+        m_event = Event::NONE;
         const int ch = nextNonSpace ();
         if (ch != END)
         {
             throwUnexpected (ch);
         }
+        m_state = State::DONE;
     }
 
     /** @return  a copy of the allocator. */
@@ -293,6 +299,7 @@ public:
     {
         static_assert (std::is_integral<Int>::value && !std::is_same<Int, bool>::value,
                        "getInt () requires an integer type");
+        static_assert (sizeof (Int) <= sizeof (std::uintmax_t), "the integer type is too large");
 
         expectNumber ("getInt ()");
         if (!m_integral)
@@ -360,23 +367,7 @@ public:
             return value;
         }
 
-        // strtod () needs a NUL terminated string that has the decimal point
-        // of the current locale.
-        const RebindAllocator<char> allocator (m_scratch.getAllocator ());
-        std::basic_string<char, std::char_traits<char>, RebindAllocator<char> > number (allocator);
-        for (const char_type* p = m_text.begin (); p != m_text.end (); ++p)
-        {
-            if (*p == '.')
-            {
-                const char* localPoint = std::localeconv ()->decimal_point;
-                number.append (localPoint, std::strlen (localPoint));
-            }
-            else
-            {
-                number.push_back (static_cast<char> (*p));   // always ASCII
-            }
-        }
-        return std::strtod (number.c_str (), nullptr);
+        return convertSlowly ();
     }
 
 private:
@@ -388,6 +379,21 @@ private:
 
     template<class T>
     using RebindAllocator = typename std::allocator_traits<Allocator>::template rebind_alloc<T>;
+
+    /** Convert a number that DoubleConverter cannot convert, which is rare. */
+    COOKJSON_NOINLINE double
+    convertSlowly () const
+    {
+        // with space for another decimal point
+        const std::size_t size = m_text.size ();
+        std::vector<char, RebindAllocator<char> > number (size + MAX_DECIMAL_POINT, '\0',
+                                                          RebindAllocator<char> (m_scratch.getAllocator ()));
+        for (std::size_t i = 0; i < size; ++i)
+        {
+            number[i] = static_cast<char> (m_text.data ()[i]);  // always ASCII
+        }
+        return convertWithStrtod (number.data (), size);
+    }
 
     enum class State
     {
@@ -1215,6 +1221,22 @@ private:
         return value;
     }
 
+    /** Read a character between the two halves of a surrogate pair. */
+    void
+    expectSurrogateChar (char expected)
+    {
+        const int ch = peek ();
+        if (ch == END)
+        {
+            throwUnexpected (ch);
+        }
+        if (ch != expected)
+        {
+            throwSyntaxError ("unpaired surrogate in a \\u escape sequence");
+        }
+        ++m_pos;
+    }
+
     /**
      * Read the escape sequence after \\u, and the second half of a surrogate
      * pair.  Unpaired surrogates are not characters and are rejected.
@@ -1225,16 +1247,12 @@ private:
         std::uint32_t code = readHex4 ();
         if (code >= 0xd800 && code <= 0xdfff)
         {
-            if (code >= 0xdc00 || peek () != '\\')
+            if (code >= 0xdc00)
             {
                 throwSyntaxError ("unpaired surrogate in a \\u escape sequence");
             }
-            ++m_pos;
-            if (peek () != 'u')
-            {
-                throwSyntaxError ("unpaired surrogate in a \\u escape sequence");
-            }
-            ++m_pos;
+            expectSurrogateChar ('\\');
+            expectSurrogateChar ('u');
             const std::uint32_t low = readHex4 ();
             if (low < 0xdc00 || low > 0xdfff)
             {

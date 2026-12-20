@@ -106,6 +106,10 @@ A copy uses the allocator that a copy of a ``std::vector`` would. With cookmem, 
 context. Values that you create, such as ``JsonValue ("a long string")``, take the allocator as
 an optional last argument.
 
+Moving a value moves its memory too. It still belongs to the allocator that it came from, also
+after moving it into an array or object with another one. So the memory, such as a context, must
+not end before the value does.
+
 Threads
 -------
 

@@ -273,7 +273,7 @@ The [guide](https://coconut2015.github.io/cookjson-cpp/guide/dom.html) has more 
 `JsonParser<Source, Allocator>` has two template parameters:
 
 * **Source** provides the input in chunks: `MemorySource` (not copied),
-  `FileSource`, `StreamSource`, or any class with
+  `FileSource`, `StreamSource`, those for UTF-16, or any class with
   `bool read (const char*& begin, const char*& end)`.
   The source also decides the encoding, see [UTF-16](#utf-16).
 * **Allocator** is any standard allocator, `std::allocator` by default.  Pass an
@@ -283,7 +283,7 @@ The [guide](https://coconut2015.github.io/cookjson-cpp/guide/dom.html) has more 
   values.
 
 `getString ()` of the parser returns a `StringRef` that is **only valid until the next call to
-`next ()`**.  To keep the text, copy it with `getString (str)`, where `str` is any
+`next ()` or `finish ()`**.  To keep the text, copy it with `getString (str)`, where `str` is any
 string type with `assign (const char*, size)`, such as `std::string`.  The text of a
 `JsonValue` is valid for as long as the value is there and does not change.
 
@@ -303,9 +303,12 @@ Nothing is converted to UTF-8: `getString ()` returns a `Utf16StringRef`, and
 `getString (str)` copies it to a `std::u16string`.  Columns and offsets are in
 16-bit code units instead of bytes.
 
-Other UTF-16 sources need `typedef char16_t char_type;` and
-`bool read (const char16_t*& begin, const char16_t*& end)`.  The code units must be in
-the byte order of the machine.  `FileSource` and `StreamSource` only read UTF-8.
+For files and streams, use `Utf16FileSource<>` and `Utf16StreamSource<>`.  They recognize both
+byte orders, with or without a byte order mark.
+
+Your own UTF-16 sources need `typedef char16_t char_type;` and
+`bool read (const char16_t*& begin, const char16_t*& end)`, with the code units in the byte
+order of the machine.
 
 ## Behavior
 

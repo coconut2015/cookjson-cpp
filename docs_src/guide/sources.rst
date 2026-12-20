@@ -1,7 +1,7 @@
 Sources
 =======
 
-A source gives the parser its input. It is the template parameter of the parser, so
+A source gives the reader its input. It is the template parameter of the reader, so
 its calls can be inlined.
 
 .. list-table::
@@ -23,9 +23,9 @@ its calls can be inlined.
    * - ``Utf16StreamSource<>``
      - UTF-16 from a ``std::istream``
 
-The source has to exist for as long as the parser, and can only be read once.
+The source has to exist for as long as the reader, and can only be read once.
 
-To read a document into memory from any of these, give the parser to ``readValue ()``, see
+To read a document into memory from any of these, give the reader to ``readValue ()``, see
 :doc:`dom`. For text that is already in memory, ``parseJson ()`` does not need a source.
 
 Memory
@@ -35,7 +35,7 @@ Memory
 
    std::string json = "...";
    cookjson::MemorySource source (json.data (), json.size ());
-   cookjson::JsonParser<cookjson::MemorySource> parser (source);
+   cookjson::JsonReader<cookjson::MemorySource> reader (source);
 
 The text does not have to end with a NUL. If it does, as a string literal, the size can
 be left out. The text has to stay valid and unchanged while it is parsed.
@@ -48,7 +48,7 @@ Files
    std::FILE* file = std::fopen ("data.json", "rb");
    // check that file is not null
    cookjson::FileSource<> source (file);
-   cookjson::JsonParser<cookjson::FileSource<> > parser (source);
+   cookjson::JsonReader<cookjson::FileSource<> > reader (source);
 
 The source does not close the file. The file is read in blocks, so it can be larger than
 the memory.
@@ -60,7 +60,7 @@ Streams
 
    std::ifstream stream ("data.json", std::ios::binary);
    cookjson::StreamSource<> source (stream);
-   cookjson::JsonParser<cookjson::StreamSource<> > parser (source);
+   cookjson::JsonReader<cookjson::StreamSource<> > reader (source);
 
 If the file could not be opened, the first ``next ()`` throws an exception with
 ``JsonError::IO``.
@@ -73,7 +73,7 @@ UTF-16 files
 .. code-block:: cpp
 
    cookjson::Utf16FileSource<> source (file);
-   cookjson::JsonParser<cookjson::Utf16FileSource<> > parser (source);
+   cookjson::JsonReader<cookjson::Utf16FileSource<> > reader (source);
 
 They recognize little endian and big endian by themselves, with or without a byte order mark. The
 file has to be opened in binary mode. If it ends in the middle of a 16-bit code unit, they

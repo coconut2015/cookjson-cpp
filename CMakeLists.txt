@@ -79,10 +79,10 @@ set (COOKMEM_INCLUDE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../cookmem/include"
 if (COOKJSON_BUILD_TESTS)
 	enable_testing ()
 
-	add_executable (test_parser tests/test_parser.cpp)
-	target_link_libraries (test_parser PRIVATE cookjson::cookjson)
-	add_test (NAME test_parser
-		COMMAND test_parser "${COOKJSON_TEST_DATA}")
+	add_executable (test_reader tests/test_reader.cpp)
+	target_link_libraries (test_reader PRIVATE cookjson::cookjson)
+	add_test (NAME test_reader
+		COMMAND test_reader "${COOKJSON_TEST_DATA}")
 
 	add_executable (test_utilities tests/test_utilities.cpp)
 	target_link_libraries (test_utilities PRIVATE cookjson::cookjson)
@@ -98,9 +98,9 @@ if (COOKJSON_BUILD_TESTS)
 	add_test (NAME test_writer
 		COMMAND test_writer "${COOKJSON_TEST_DATA}")
 
-	add_executable (example_parser examples/example_parser.cpp)
-	target_link_libraries (example_parser PRIVATE cookjson::cookjson)
-	add_test (NAME example_parser COMMAND example_parser)
+	add_executable (example_reader examples/example_reader.cpp)
+	target_link_libraries (example_reader PRIVATE cookjson::cookjson)
+	add_test (NAME example_reader COMMAND example_reader)
 
 	add_executable (example_dom examples/example_dom.cpp)
 	target_link_libraries (example_dom PRIVATE cookjson::cookjson)

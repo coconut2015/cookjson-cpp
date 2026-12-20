@@ -55,14 +55,14 @@ int
 main ()
 {
     PiecesSource source ({ "[ \"hel", "lo\", 12", "", "34 ]" });
-    cookjson::JsonParser<PiecesSource> parser (source);
+    cookjson::JsonReader<PiecesSource> reader (source);
 
-    parser.next ();     // START_ARRAY
-    parser.next ();
+    reader.next ();     // START_ARRAY
+    reader.next ();
     std::string text;
-    parser.getString (text);
-    parser.next ();
-    std::cout << text << ' ' << parser.getInt<int> () << '\n';
+    reader.getString (text);
+    reader.next ();
+    std::cout << text << ' ' << reader.getInt<int> () << '\n';
     return 0;
 }
 // [main end]

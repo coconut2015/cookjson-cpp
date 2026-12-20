@@ -23,7 +23,7 @@ Values in memory
 ----------------
 
 ``parseJson ()`` with UTF-16 text returns a ``Utf16JsonValue``, and so does ``readValue ()`` with a
-parser for UTF-16. Keys and strings are then UTF-16 too:
+reader for UTF-16. Keys and strings are then UTF-16 too:
 
 .. code-block:: cpp
 
@@ -38,7 +38,7 @@ strings are needed in UTF-16, or the document and the rest of your program diffe
 
 .. code-block:: cpp
 
-   std::u16string name = cookjson::toUtf16 (parser.getString ());
+   std::u16string name = cookjson::toUtf16 (reader.getString ());
    writer.write ("name", cookjson::toUtf8 (name));
 
    cookjson::Utf16JsonValue root = cookjson::parseJson (cookjson::toUtf16 (json));

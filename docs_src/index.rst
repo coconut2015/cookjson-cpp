@@ -11,32 +11,32 @@ values (a DOM):
    cookjson::JsonValue root = cookjson::parseJson ("{ \"items\": [ { \"id\": 12 } ] }");
    int id = root["items"][0]["id"].getInt<int> ();
 
-It is also a pull parser, which does not keep the document. Your code asks for the next event,
-and reads strings and numbers when it wants them:
+It also has a pull parser, ``JsonReader``, which does not keep the document. Your code asks for
+the next event, and reads strings and numbers when it wants them:
 
 .. code-block:: cpp
 
    cookjson::MemorySource source ("{ \"id\": 12 }");
-   cookjson::JsonParser<cookjson::MemorySource> parser (source);
+   cookjson::JsonReader<cookjson::MemorySource> reader (source);
 
-   while (parser.hasNext ())
+   while (reader.hasNext ())
    {
-       if (parser.next () == cookjson::Event::VALUE_NUMBER)
+       if (reader.next () == cookjson::Event::VALUE_NUMBER)
        {
-           int id = parser.getInt<int> ();
+           int id = reader.getInt<int> ();
        }
    }
 
 **Two ways to read.**
    Use :doc:`the DOM <guide/dom>` for values in any order, or to keep or change them. Use
-   :doc:`the events <guide/events>` of the parser for large documents, or to fill your own
+   :doc:`the events <guide/events>` of the reader for large documents, or to fill your own
    classes. Both work together: ``readValue ()`` reads a part of a document into memory.
 
 **Writing too.**
    ``toJson ()`` writes a value from memory, and ``JsonWriter`` writes piece by piece. See
    :doc:`guide/writing`.
 
-**You call the parser.**
+**You call the reader.**
    There is no handler to write. A nested object is a function call, and what you
    have read so far is in local variables.
 
@@ -51,11 +51,11 @@ and reads strings and numbers when it wants them:
    truncates.
 
 **Little memory.**
-   The parser does not keep the document. Strings are only copied if they have escapes or are
+   The reader does not keep the document. Strings are only copied if they have escapes or are
    split between two reads, and the memory for that comes from your allocator.
 
 **Fast.**
-   The parser and the writer are faster than RapidJSON on most UTF-8 documents. See :doc:`reference/performance`.
+   The reader and the writer are faster than RapidJSON on most UTF-8 documents. See :doc:`reference/performance`.
 
 Version
 -------
@@ -95,7 +95,7 @@ cookjson-cpp is licensed under the `Apache License 2.0
    :caption: API Reference
    :hidden:
 
-   reference/parser
+   reference/reader
    reference/value
    reference/writer
    reference/sources
@@ -138,5 +138,5 @@ Where to go next
 - Reading objects inside of objects? See :doc:`guide/nested`.
 - Need the whole document in memory? See :doc:`guide/dom`.
 - Writing JSON? See :doc:`guide/writing`.
-- Looking something up? See :doc:`reference/value`, :doc:`reference/parser` and
+- Looking something up? See :doc:`reference/value`, :doc:`reference/reader` and
   :doc:`reference/writer`.

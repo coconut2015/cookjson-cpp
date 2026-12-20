@@ -35,7 +35,7 @@
 using cookjson::Event;
 using cookjson::JsonError;
 using cookjson::JsonException;
-using cookjson::JsonParser;
+using cookjson::JsonReader;
 using cookjson::MemorySource;
 using cookjson::Utf16MemorySource;
 
@@ -132,7 +132,7 @@ toUtf16 (const std::string& str)
     return result;
 }
 
-// Convert to UTF-8, so that the results of the parsers can be compared.
+// Convert to UTF-8, so that the results of the readers can be compared.
 static std::string
 toUtf8 (const std::string& str)
 {
@@ -169,32 +169,32 @@ static std::string
 describe (Source& source, bool comments, bool positions = true)
 {
     std::ostringstream out;
-    JsonParser<Source> parser (source);
-    parser.setAllowComments (comments);
+    JsonReader<Source> reader (source);
+    reader.setAllowComments (comments);
     try
     {
-        while (parser.hasNext ())
+        while (reader.hasNext ())
         {
-            const Event event = parser.next ();
+            const Event event = reader.next ();
             out << getEventName (event);
             if (positions)
             {
-                out << '@' << parser.getLocation ().line
-                    << ':' << parser.getLocation ().column << ':' << parser.getLocation ().offset;
+                out << '@' << reader.getLocation ().line
+                    << ':' << reader.getLocation ().column << ':' << reader.getLocation ().offset;
             }
             if (event == Event::KEY_NAME || event == Event::VALUE_STRING || event == Event::VALUE_NUMBER)
             {
-                std::basic_string<typename JsonParser<Source>::char_type> str;
-                parser.getString (str);
+                std::basic_string<typename JsonReader<Source>::char_type> str;
+                reader.getString (str);
                 out << '=' << toUtf8 (str);
             }
             out << '\n';
         }
-        parser.finish ();
+        reader.finish ();
     }
     catch (const JsonException& ex)
     {
-        ASSERT_TRUE (!parser.hasNext ());
+        ASSERT_TRUE (!reader.hasNext ());
         out << "error ";
         if (positions)
         {
@@ -224,7 +224,7 @@ toBytes (const std::u16string& str, bool bigEndian)
     return bytes;
 }
 
-// Check that the UTF-16 parser has the same result as the UTF-8 parser.
+// Check that the UTF-16 reader has the same result as the UTF-8 reader.
 static void
 checkUtf16 (const std::string& json, bool comments)
 {
@@ -304,18 +304,18 @@ parseString (const std::string& json)
     return result.substr (prefix.size (), result.size () - prefix.size () - 1);
 }
 
-typedef JsonParser<MemorySource>        Parser;
-typedef JsonParser<Utf16MemorySource>   Utf16Parser;
+typedef JsonReader<MemorySource>        Reader;
+typedef JsonReader<Utf16MemorySource>   Utf16Reader;
 
-// Run a function on a parser that is at a number.
+// Run a function on a reader that is at a number.
 template<class Source, class Char, class Function>
 static void
 withNumber (const std::basic_string<Char>& json, Function function)
 {
     Source source (json.data (), json.size ());
-    JsonParser<Source> parser (source);
-    ASSERT_TRUE (parser.next () == Event::VALUE_NUMBER);
-    function (parser);
+    JsonReader<Source> reader (source);
+    ASSERT_TRUE (reader.next () == Event::VALUE_NUMBER);
+    function (reader);
 }
 
 // Returns false if the number is out of range.
@@ -325,9 +325,9 @@ readInt (const std::basic_string<Char>& json, Int& value)
 {
     try
     {
-        withNumber<Source> (json, [&] (JsonParser<Source>& parser)
+        withNumber<Source> (json, [&] (JsonReader<Source>& reader)
         {
-            value = parser.template getInt<Int> ();
+            value = reader.template getInt<Int> ();
         });
     }
     catch (const JsonException& ex)
@@ -364,8 +364,8 @@ toDouble (const char* json)
 {
     double value = 0;
     double value16 = 0;
-    withNumber<MemorySource> (std::string (json), [&] (Parser& parser) { value = parser.getDouble (); });
-    withNumber<Utf16MemorySource> (toUtf16 (json), [&] (Utf16Parser& parser) { value16 = parser.getDouble (); });
+    withNumber<MemorySource> (std::string (json), [&] (Reader& reader) { value = reader.getDouble (); });
+    withNumber<Utf16MemorySource> (toUtf16 (json), [&] (Utf16Reader& reader) { value16 = reader.getDouble (); });
     ASSERT_EQ (value, value16);
     ASSERT_EQ (std::signbit (value), std::signbit (value16));
     return value;
@@ -433,16 +433,16 @@ isValidEncoding (const std::basic_string<Char>& text)
     const std::basic_string<Char> json = std::basic_string<Char> (2, ' ') + quote + text + quote;
 
     Memory source (json);
-    JsonParser<Memory> parser (source);
-    ASSERT_TRUE (!parser.isValidateEncoding ());
+    JsonReader<Memory> reader (source);
+    ASSERT_TRUE (!reader.isValidateEncoding ());
     // It is not checked by default.
-    ASSERT_TRUE (parser.next () == Event::VALUE_STRING);
+    ASSERT_TRUE (reader.next () == Event::VALUE_STRING);
 
     bool valid = true;
     for (std::size_t size = 1; size <= json.size (); ++size)
     {
         Chunks chunks (json, size);
-        JsonParser<Chunks> checked (chunks);
+        JsonReader<Chunks> checked (chunks);
         checked.setValidateEncoding (true);
         ASSERT_TRUE (checked.isValidateEncoding ());
         bool result = true;
@@ -555,13 +555,13 @@ testEncoding ()
     for (const char* json : { "{\"\xff\": 1}", "{\"a\": [\"\xff\"]}" })
     {
         MemorySource source (json);
-        JsonParser<MemorySource> parser (source);
-        parser.setValidateEncoding (true);
-        parser.next ();
+        JsonReader<MemorySource> reader (source);
+        reader.setValidateEncoding (true);
+        reader.next ();
         bool thrown = false;
         try
         {
-            parser.skipObject ();
+            reader.skipObject ();
         }
         catch (const JsonException& ex)
         {
@@ -882,20 +882,20 @@ testUtf16 ()
     const char16_t* json = u"{\"caf\u00e9\": \"\\ud83d\\ude00\\u4e2d\"}";
     {
         Utf16MemorySource source (json);
-        Utf16Parser parser (source);
-        parser.next ();
-        parser.next ();
-        ASSERT_TRUE (parser.getString () == u"caf\u00e9");
-        ASSERT_TRUE (parser.getString ().data () == json + 2);
-        parser.next ();
-        ASSERT_TRUE (parser.getString () == u"\U0001f600\u4e2d");
-        ASSERT_EQ (parser.getString ().size (), 3u);
+        Utf16Reader reader (source);
+        reader.next ();
+        reader.next ();
+        ASSERT_TRUE (reader.getString () == u"caf\u00e9");
+        ASSERT_TRUE (reader.getString ().data () == json + 2);
+        reader.next ();
+        ASSERT_TRUE (reader.getString () == u"\U0001f600\u4e2d");
+        ASSERT_EQ (reader.getString ().size (), 3u);
 
         std::u16string str;
-        parser.getString (str);
+        reader.getString (str);
         ASSERT_TRUE (str == u"\U0001f600\u4e2d");
-        ASSERT_TRUE (parser.next () == Event::END_OBJECT);
-        parser.finish ();
+        ASSERT_TRUE (reader.next () == Event::END_OBJECT);
+        reader.finish ();
     }
 
     // Long tokens grow the buffer.
@@ -903,10 +903,10 @@ testUtf16 ()
         const std::u16string value = u"\u4e2d" + std::u16string (100000, u'\u00e9');
         const std::u16string text = u"\"\\u4e2d" + value.substr (1) + u"\"";
         Utf16MemorySource source (text.data (), text.size ());
-        Utf16Parser parser (source);
-        parser.next ();
+        Utf16Reader reader (source);
+        reader.next ();
         std::u16string str;
-        parser.getString (str);
+        reader.getString (str);
         ASSERT_TRUE (str == value);
     }
 
@@ -938,13 +938,13 @@ static void
 testState ()
 {
     MemorySource source ("[1]");
-    Parser parser (source);
+    Reader reader (source);
 
-    auto fails = [&] (void (*function) (Parser&))
+    auto fails = [&] (void (*function) (Reader&))
     {
         try
         {
-            function (parser);
+            function (reader);
         }
         catch (const JsonException& ex)
         {
@@ -953,25 +953,25 @@ testState ()
         return false;
     };
 
-    ASSERT_TRUE (fails ([] (Parser& p) { p.getString (); }));
-    ASSERT_EQ (parser.getDepth (), 0u);
-    parser.next ();
-    ASSERT_EQ (parser.getDepth (), 1u);
-    ASSERT_TRUE (fails ([] (Parser& p) { p.getInt (); }));
-    ASSERT_TRUE (fails ([] (Parser& p) { p.getDouble (); }));
-    ASSERT_TRUE (fails ([] (Parser& p) { p.isIntegralNumber (); }));
-    ASSERT_TRUE (fails ([] (Parser& p) { p.finish (); }));
-    parser.next ();
-    ASSERT_TRUE (parser.isIntegralNumber ());
-    parser.next ();
-    ASSERT_TRUE (!parser.hasNext ());
-    ASSERT_TRUE (fails ([] (Parser& p) { p.next (); }));
-    parser.finish ();
-    parser.finish ();
+    ASSERT_TRUE (fails ([] (Reader& p) { p.getString (); }));
+    ASSERT_EQ (reader.getDepth (), 0u);
+    reader.next ();
+    ASSERT_EQ (reader.getDepth (), 1u);
+    ASSERT_TRUE (fails ([] (Reader& p) { p.getInt (); }));
+    ASSERT_TRUE (fails ([] (Reader& p) { p.getDouble (); }));
+    ASSERT_TRUE (fails ([] (Reader& p) { p.isIntegralNumber (); }));
+    ASSERT_TRUE (fails ([] (Reader& p) { p.finish (); }));
+    reader.next ();
+    ASSERT_TRUE (reader.isIntegralNumber ());
+    reader.next ();
+    ASSERT_TRUE (!reader.hasNext ());
+    ASSERT_TRUE (fails ([] (Reader& p) { p.next (); }));
+    reader.finish ();
+    reader.finish ();
 
     // It stays failed after finish () fails.
     MemorySource more ("[] x");
-    Parser failed (more);
+    Reader failed (more);
     failed.next ();
     failed.next ();
     try
@@ -996,7 +996,7 @@ testState ()
     // finish () can replace the chunk with the text of the root value.
     std::istringstream stream ("1234567        ");
     cookjson::StreamSource<> chunks (stream, 8);
-    JsonParser<cookjson::StreamSource<> > number (chunks);
+    JsonReader<cookjson::StreamSource<> > number (chunks);
     number.next ();
     ASSERT_EQ (number.getInt<int> (), 1234567);
     number.finish ();
@@ -1020,33 +1020,33 @@ static std::string
 skipAt (const std::basic_string<Char>& json, int events, Skip skip)
 {
     Source source (json.data (), json.size ());
-    JsonParser<Source> parser (source);
+    JsonReader<Source> reader (source);
     std::ostringstream out;
     try
     {
         for (int i = 0; i < events; ++i)
         {
-            parser.next ();
+            reader.next ();
         }
         switch (skip)
         {
-            case Skip::VALUE:   parser.skipValue ();    break;
-            case Skip::OBJECT:  parser.skipObject ();   break;
-            case Skip::ARRAY:   parser.skipArray ();    break;
+            case Skip::VALUE:   reader.skipValue ();    break;
+            case Skip::OBJECT:  reader.skipObject ();   break;
+            case Skip::ARRAY:   reader.skipArray ();    break;
         }
-        out << getEventName (parser.getEvent ()) << ' ' << parser.getDepth ();
-        if (parser.hasNext ())
+        out << getEventName (reader.getEvent ()) << ' ' << reader.getDepth ();
+        if (reader.hasNext ())
         {
-            out << ' ' << getEventName (parser.next ());
+            out << ' ' << getEventName (reader.next ());
         }
         else
         {
-            parser.finish ();
+            reader.finish ();
         }
     }
     catch (const JsonException& ex)
     {
-        ASSERT_EQ (parser.hasNext (), ex.getError () == JsonError::STATE && parser.getEvent () != Event::NONE);
+        ASSERT_EQ (reader.hasNext (), ex.getError () == JsonError::STATE && reader.getEvent () != Event::NONE);
         out << "error " << static_cast<int> (ex.getError ());
     }
     return out.str ();
@@ -1094,7 +1094,7 @@ testSkipValue ()
     ASSERT_EQ (skipAt ("[[1, 2", 2), endError);
     ASSERT_EQ (skipAt ("", 0), endError);
 
-    // The rest of the object or array that the parser is in
+    // The rest of the object or array that the reader is in
     const std::string mixed = "[1, {\"a\": 2, \"b\": [3, {}, 4], \"c\": 5}, 6, [7]]";
     ASSERT_EQ (skipAt (mixed, 0, Skip::OBJECT), "NONE 0 START_ARRAY");
     ASSERT_EQ (skipAt (mixed, 0, Skip::ARRAY), "NONE 0 START_ARRAY");
@@ -1109,7 +1109,7 @@ testSkipValue ()
     ASSERT_EQ (skipAt (mixed, 5, Skip::ARRAY), "VALUE_NUMBER 2 KEY_NAME");
     ASSERT_EQ (skipAt (mixed, 8, Skip::ARRAY), "END_ARRAY 2 KEY_NAME");
     ASSERT_EQ (skipAt (mixed, 8, Skip::OBJECT), "VALUE_NUMBER 3 START_OBJECT");
-    // after the end of the inner {}, the parser is in the array
+    // after the end of the inner {}, the reader is in the array
     ASSERT_EQ (skipAt (mixed, 10, Skip::OBJECT), "END_OBJECT 3 VALUE_NUMBER");
     ASSERT_EQ (skipAt (mixed, 10, Skip::ARRAY), "END_ARRAY 2 KEY_NAME");
     // the last event
@@ -1123,12 +1123,12 @@ testSkipValue ()
 
     // There is nothing to skip after finish ().
     MemorySource source ("1");
-    Parser parser (source);
-    parser.next ();
-    parser.finish ();
+    Reader reader (source);
+    reader.next ();
+    reader.finish ();
     try
     {
-        parser.skipValue ();
+        reader.skipValue ();
         ASSERT_TRUE (false);
     }
     catch (const JsonException& ex)
@@ -1137,7 +1137,7 @@ testSkipValue ()
     }
 }
 
-// StringRef has some functions that the parser does not use.
+// StringRef has some functions that the reader does not use.
 static void
 testStringRef ()
 {
@@ -1165,10 +1165,10 @@ testIncompleteEscape ()
     for (std::size_t size = 1; size < json.size (); ++size)
     {
         MemorySource source (json.data (), size);
-        Parser parser (source);
+        Reader reader (source);
         try
         {
-            parser.next ();
+            reader.next ();
             ASSERT_TRUE (false);
         }
         catch (const JsonException& ex)
@@ -1184,7 +1184,7 @@ static void
 testMemory (const std::basic_string<Char>& simple, const std::basic_string<Char>& large)
 {
     typedef TestAllocator<int> Allocator;   // has to be rebound
-    typedef JsonParser<Source, Allocator> TestParser;
+    typedef JsonReader<Source, Allocator> TestReader;
 
     Heap heap = { 0, 0, 10000000 };
 
@@ -1192,31 +1192,31 @@ testMemory (const std::basic_string<Char>& simple, const std::basic_string<Char>
     // for them.
     {
         Source source (simple.data (), simple.size ());
-        TestParser parser (source, Allocator (heap));
-        parser.next ();
-        ASSERT_TRUE (parser.getString ().data () == simple.data () + 1);
-        ASSERT_EQ (parser.getString ().size (), simple.size () - 2);
+        TestReader reader (source, Allocator (heap));
+        reader.next ();
+        ASSERT_TRUE (reader.getString ().data () == simple.data () + 1);
+        ASSERT_EQ (reader.getString ().size (), simple.size () - 2);
         ASSERT_EQ (heap.count, 0u);
     }
 
     // Long tokens and deep nesting use the allocator, and free everything.
     {
         Source source (large.data (), large.size ());
-        TestParser parser (source, Allocator (heap));
-        while (parser.hasNext ())
+        TestReader reader (source, Allocator (heap));
+        while (reader.hasNext ())
         {
-            const Event event = parser.next ();
+            const Event event = reader.next ();
             if (event == Event::VALUE_STRING)
             {
-                ASSERT_EQ (parser.getDepth (), 3000u);
-                ASSERT_EQ (parser.getString ().size (), 100001u);
+                ASSERT_EQ (reader.getDepth (), 3000u);
+                ASSERT_EQ (reader.getString ().size (), 100001u);
                 ASSERT_TRUE (heap.bytes >= 100001 * sizeof (Char));
             }
             else if (event == Event::VALUE_NUMBER)
             {
                 // This also needs a buffer.
                 const std::size_t count = heap.count;
-                ASSERT_EQ (parser.getDouble (), 0.1234567890123456789012345678901234567890);
+                ASSERT_EQ (reader.getDouble (), 0.1234567890123456789012345678901234567890);
                 ASSERT_EQ (heap.count, count);
             }
         }
@@ -1224,17 +1224,17 @@ testMemory (const std::basic_string<Char>& simple, const std::basic_string<Char>
     ASSERT_EQ (heap.count, 0u);
     ASSERT_EQ (heap.bytes, 0u);
 
-    // The parser reports when there is not enough memory.
+    // The reader reports when there is not enough memory.
     {
         heap.limit = 20000;
         Source source (large.data (), large.size ());
-        TestParser parser (source, Allocator (heap));
+        TestReader reader (source, Allocator (heap));
         bool failed = false;
         try
         {
-            while (parser.hasNext ())
+            while (reader.hasNext ())
             {
-                parser.next ();
+                reader.next ();
             }
         }
         catch (const std::bad_alloc&)
@@ -1242,7 +1242,7 @@ testMemory (const std::basic_string<Char>& simple, const std::basic_string<Char>
             failed = true;
         }
         ASSERT_TRUE (failed);
-        ASSERT_TRUE (!parser.hasNext ());
+        ASSERT_TRUE (!reader.hasNext ());
     }
     ASSERT_EQ (heap.count, 0u);
 }
@@ -1272,12 +1272,12 @@ static void
 testLocation ()
 {
     MemorySource source ("[1,\n  x]");
-    JsonParser<MemorySource> parser (source);
-    parser.next ();
-    parser.next ();
+    JsonReader<MemorySource> reader (source);
+    reader.next ();
+    reader.next ();
     try
     {
-        parser.next ();
+        reader.next ();
         ASSERT_TRUE (false);
     }
     catch (const JsonException& ex)
@@ -1293,15 +1293,15 @@ template<class Source>
 static void
 testReadError ()
 {
-    const char* path = "test_parser.tmp";
+    const char* path = "test_reader.tmp";
     std::FILE* file = std::fopen (path, "wb");
     ASSERT_TRUE (file != nullptr);
     JsonError error = JsonError::SYNTAX;
     try
     {
         Source source (file);
-        JsonParser<Source> parser (source);
-        parser.next ();
+        JsonReader<Source> reader (source);
+        reader.next ();
     }
     catch (const JsonException& ex)
     {
@@ -1316,7 +1316,7 @@ testReadError ()
 static std::string
 describeUtf16File (const std::string& bytes, std::size_t bufferSize)
 {
-    const char* path = "test_parser.tmp";
+    const char* path = "test_reader.tmp";
     std::FILE* file = std::fopen (path, "wb");
     ASSERT_TRUE (file != nullptr);
     ASSERT_EQ (std::fwrite (bytes.data (), 1, bytes.size (), file), bytes.size ());
@@ -1370,9 +1370,9 @@ testUtf16Bytes ()
         std::istringstream stream (toBytes (json, true));
         cookjson::Utf16StreamSource<TestAllocator<int> > source (stream, 100, TestAllocator<int> (heap));
         ASSERT_EQ (heap.bytes, 100u);
-        JsonParser<cookjson::Utf16StreamSource<TestAllocator<int> > > parser (source);
-        const cookjson::Utf16JsonValue value = cookjson::readValue (parser);
-        parser.finish ();
+        JsonReader<cookjson::Utf16StreamSource<TestAllocator<int> > > reader (source);
+        const cookjson::Utf16JsonValue value = cookjson::readValue (reader);
+        reader.finish ();
         ASSERT_EQ (value[u"caf\u00e9"][1].getInt<int> (), 12);
     }
     ASSERT_EQ (heap.count, 0u);

@@ -21,15 +21,15 @@ int
 main ()
 {
     cookjson::MemorySource source ("[ 200, -1, 2.0, 12345678901234567890123 ]");
-    cookjson::JsonParser<cookjson::MemorySource> parser (source);
+    cookjson::JsonReader<cookjson::MemorySource> reader (source);
 
-    parser.next ();     // START_ARRAY
-    while (parser.next () == cookjson::Event::VALUE_NUMBER)
+    reader.next ();     // START_ARRAY
+    while (reader.next () == cookjson::Event::VALUE_NUMBER)
     {
-        std::cout << parser.getString ().size () << " characters, " << parser.getDouble ();
+        std::cout << reader.getString ().size () << " characters, " << reader.getDouble ();
         try
         {
-            const unsigned char value = parser.getInt<unsigned char> ();
+            const unsigned char value = reader.getInt<unsigned char> ();
             std::cout << ", fits: " << static_cast<int> (value) << '\n';
         }
         catch (const cookjson::JsonException& ex)
@@ -37,6 +37,6 @@ main ()
             std::cout << ", " << ex.what () << '\n';
         }
     }
-    parser.finish ();
+    reader.finish ();
     return 0;
 }

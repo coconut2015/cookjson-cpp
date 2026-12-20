@@ -23,13 +23,13 @@ main ()
 {
     const std::u16string json = u"{ \"caf\\u00e9\": 2.5 }";
     cookjson::Utf16MemorySource source (json.data (), json.size ());
-    cookjson::JsonParser<cookjson::Utf16MemorySource> parser (source);
+    cookjson::JsonReader<cookjson::Utf16MemorySource> reader (source);
 
-    parser.next ();     // START_OBJECT
-    parser.next ();     // KEY_NAME
+    reader.next ();     // START_OBJECT
+    reader.next ();     // KEY_NAME
     std::u16string key;
-    parser.getString (key);
-    parser.next ();     // VALUE_NUMBER
-    std::cout << key.size () << " code units, " << parser.getDouble () << '\n';
+    reader.getString (key);
+    reader.next ();     // VALUE_NUMBER
+    std::cout << key.size () << " code units, " << reader.getDouble () << '\n';
     return 0;
 }

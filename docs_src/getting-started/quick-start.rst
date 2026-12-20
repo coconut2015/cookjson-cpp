@@ -1,7 +1,7 @@
 Quick Start
 ===========
 
-The same document is read in both ways here: into memory, and with the events of the parser. It
+The same document is read in both ways here: into memory, and with the events of the reader. It
 is an array of items, each with a name and a price.
 
 Into memory
@@ -32,9 +32,9 @@ With events
 -----------
 
 This does not keep the document, and puts each item in a class of its own. It is
-:source:`examples/example_parser.cpp <examples/example_parser.cpp>`:
+:source:`examples/example_reader.cpp <examples/example_reader.cpp>`:
 
-.. literalinclude:: ../../examples/example_parser.cpp
+.. literalinclude:: ../../examples/example_reader.cpp
    :language: cpp
    :start-at: #include <iostream>
 
@@ -42,7 +42,7 @@ It prints the same. What the parts do:
 
 - ``MemorySource`` is the input. It does not copy the text, which has to stay valid
   while it is parsed. :doc:`../guide/sources` has the others, for files and streams.
-- ``JsonParser`` takes the type of the source as its template parameter.
+- ``JsonReader`` takes the type of the source as its template parameter.
 - ``next ()`` moves to the next event and returns it. ``hasNext ()`` is false after
   the end of the document.
 - ``readItem ()`` reads one object, and returns at its end. The loop ends there,

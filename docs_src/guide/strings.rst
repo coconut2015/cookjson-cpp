@@ -1,7 +1,7 @@
 Strings
 =======
 
-``getString ()`` of the parser returns the text of a ``KEY_NAME``, ``VALUE_STRING`` or
+``getString ()`` of the reader returns the text of a ``KEY_NAME``, ``VALUE_STRING`` or
 ``VALUE_NUMBER``. Escapes such as ``\n`` and ``\u00e9`` are already replaced.
 
 .. warning::
@@ -17,7 +17,7 @@ To keep the text, copy it into a string of your own:
 .. code-block:: cpp
 
    std::string name;
-   parser.getString (name);
+   reader.getString (name);
 
 This works with any string type that has ``assign (const char*, std::size_t)``. An
 existing string is reused, so reading many keys into one string rarely allocates
@@ -27,12 +27,12 @@ Without a copy
 --------------
 
 ``getString ()`` without an argument returns a ``StringRef``, which points to the memory
-of the source or the parser. It can be compared directly:
+of the source or the reader. It can be compared directly:
 
 .. code-block:: cpp
 
-   const bool isName = parser.getString () == "name";
-   parser.next ();
+   const bool isName = reader.getString () == "name";
+   reader.next ();
    if (isName)
    {
        // ...
@@ -42,8 +42,8 @@ Compare before calling ``next ()``, as above. This is wrong:
 
 .. code-block:: cpp
 
-   cookjson::StringRef key = parser.getString ();
-   parser.next ();
+   cookjson::StringRef key = reader.getString ();
+   reader.next ();
    if (key == "name")      // key is no longer valid
 
 With C++17 or later, a ``StringRef`` converts to ``std::string_view``.
@@ -57,13 +57,13 @@ value is changed, moved or destroyed. It is only for strings: the text of a numb
 Characters that are not valid
 -----------------------------
 
-The parser does not check that strings are valid UTF-8 or UTF-16, and passes them on as they
+The reader does not check that strings are valid UTF-8 or UTF-16, and passes them on as they
 are. To check them, call ``setValidateEncoding (true)`` before parsing:
 
 .. code-block:: cpp
 
-   cookjson::JsonParser<cookjson::MemorySource> parser (source);
-   parser.setValidateEncoding (true);
+   cookjson::JsonReader<cookjson::MemorySource> reader (source);
+   reader.setValidateEncoding (true);
 
 A key or string that is not valid is then a ``JsonError::SYNTAX`` at the position where it starts.
 This is useful if the input is not trusted, and other code relies on valid text.

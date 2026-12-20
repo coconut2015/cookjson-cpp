@@ -21,14 +21,14 @@ void
 check (const char* json)
 {
     cookjson::MemorySource source (json);
-    cookjson::JsonParser<cookjson::MemorySource> parser (source);
+    cookjson::JsonReader<cookjson::MemorySource> reader (source);
     try
     {
-        while (parser.hasNext ())
+        while (reader.hasNext ())
         {
-            parser.next ();
+            reader.next ();
         }
-        parser.finish ();
+        reader.finish ();
         std::cout << "valid\n";
     }
     catch (const cookjson::JsonException& ex)

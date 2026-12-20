@@ -20,20 +20,21 @@ cookjson::JsonValue root = cookjson::parseJson ("{ \"items\": [ { \"id\": 12 } ]
 int id = root["items"][0]["id"].getInt<int> ();
 ```
 
-**The pull parser** gives your code one event after the other, and does not keep the document:
+**The pull parser**, `JsonReader`, gives your code one event after the other, and does not keep
+the document:
 
 ```cpp
 cookjson::MemorySource source ("{ \"id\": 12 }");
-cookjson::JsonParser<cookjson::MemorySource> parser (source);
+cookjson::JsonReader<cookjson::MemorySource> reader (source);
 
-while (parser.hasNext ())
+while (reader.hasNext ())
 {
-    if (parser.next () == cookjson::Event::VALUE_NUMBER)
+    if (reader.next () == cookjson::Event::VALUE_NUMBER)
     {
-        int id = parser.getInt<int> ();
+        int id = reader.getInt<int> ();
     }
 }
-parser.finish ();   // optional: check that nothing follows the root value
+reader.finish ();   // optional: check that nothing follows the root value
 ```
 
 | | DOM | Pull parser |
@@ -42,10 +43,10 @@ parser.finish ();   // optional: check that nothing follows the root value
 | Memory | the whole document | usually none, or a small buffer |
 | Speed | fast | fastest |
 
-You can use both together: the parser goes through a large file, and `readValue (parser)` reads
+You can use both together: the reader goes through a large file, and `readValue (reader)` reads
 the parts that you want into memory.
 
-[example_dom.cpp](examples/example_dom.cpp) and [example_parser.cpp](examples/example_parser.cpp)
+[example_dom.cpp](examples/example_dom.cpp) and [example_reader.cpp](examples/example_reader.cpp)
 read the same document in each way.
 
 **Writing** works in both ways too:
@@ -87,11 +88,11 @@ Its main pages are
 
 * [values in memory](https://coconut2015.github.io/cookjson-cpp/guide/dom.html), the DOM
 * [events](https://coconut2015.github.io/cookjson-cpp/guide/events.html) and
-  [nested objects](https://coconut2015.github.io/cookjson-cpp/guide/nested.html) with the parser
+  [nested objects](https://coconut2015.github.io/cookjson-cpp/guide/nested.html) with the reader
 * [writing JSON](https://coconut2015.github.io/cookjson-cpp/guide/writing.html)
 * [files and other sources](https://coconut2015.github.io/cookjson-cpp/guide/sources.html)
 * all functions of the [values](https://coconut2015.github.io/cookjson-cpp/reference/value.html),
-  the [parser](https://coconut2015.github.io/cookjson-cpp/reference/parser.html) and the
+  the [reader](https://coconut2015.github.io/cookjson-cpp/reference/reader.html) and the
   [writer](https://coconut2015.github.io/cookjson-cpp/reference/writer.html)
 
 AI tools can read it as text: [llms.txt](https://coconut2015.github.io/cookjson-cpp/llms.txt)
@@ -122,9 +123,9 @@ For example, this reads the `name` and `price` of each item in an array, with bo
 <tr><td valign="top">
 
 ```cpp
-template<class Parser>
+template<class Reader>
 Item
-readItem (Parser& json)
+readItem (Reader& json)
 {
     Item item;
     while (json.next () == Event::KEY_NAME)
@@ -268,8 +269,8 @@ RapidJSON with SIMD is faster with long strings, and RapidJSON is faster with br
 
 ## Using the DOM
 
-`parseJson (text)` reads a document in memory, and `readValue (parser)` reads the value at the
-current event of a parser, so it works with files and streams too.
+`parseJson (text)` reads a document in memory, and `readValue (reader)` reads the value at the
+current event of a reader, so it works with files and streams too.
 
 ```cpp
 JsonValue root = parseJson ("{ \"name\": \"lamp\", \"price\": 12.5 }");
@@ -297,14 +298,14 @@ root["tags"].getArray ().push_back ("blue");
 * A `JsonArray` is a `std::vector`.  A `JsonObject` keeps the order of its keys, and compares
   them one by one to find one.
 * Integers that fit in 64 bits are exact, signed or not.  Other numbers are the closest `double`.
-* At most 1000 arrays and objects can be inside of each other.  `readValue (parser, maxDepth)`
+* At most 1000 arrays and objects can be inside of each other.  `readValue (reader, maxDepth)`
   changes this.
 
 The [guide](https://coconut2015.github.io/cookjson-cpp/guide/dom.html) has more examples.
 
 ## Using the pull parser
 
-`JsonParser<Source, Allocator>` has two template parameters:
+`JsonReader<Source, Allocator>` has two template parameters:
 
 * **Source** provides the input in chunks: `MemorySource` (not copied),
   `FileSource`, `StreamSource`, those for UTF-16, or any class with
@@ -313,10 +314,10 @@ The [guide](https://coconut2015.github.io/cookjson-cpp/guide/dom.html) has more 
 * **Allocator** is any standard allocator, `std::allocator` by default.  Pass an
   allocator with state as the last constructor argument.  The sources for files and
   streams have the same parameter for their read buffer, so they are written
-  `FileSource<>` with the default one.  `readValue ()` uses the allocator of the parser for the
+  `FileSource<>` with the default one.  `readValue ()` uses the allocator of the reader for the
   values.
 
-`getString ()` of the parser returns a `StringRef` that is **only valid until the next call to
+`getString ()` of the reader returns a `StringRef` that is **only valid until the next call to
 `next ()` or `finish ()`**.  To keep the text, copy it with `getString (str)`, where `str` is any
 string type with `assign (const char*, size)`, such as `std::string`.  The text of a
 `JsonValue` is valid for as long as the value is there and does not change.
@@ -324,13 +325,13 @@ string type with `assign (const char*, size)`, such as `std::string`.  The text 
 ## UTF-16
 
 If the input is already UTF-16 in memory, pass it to `parseJson ()`, or use `Utf16MemorySource`
-for the parser:
+for the reader:
 
 ```cpp
 cookjson::Utf16JsonValue root = cookjson::parseJson (u"{ \"id\": 12 }");
 
 cookjson::Utf16MemorySource source (u"{ \"id\": 12 }");
-cookjson::JsonParser<cookjson::Utf16MemorySource> parser (source);
+cookjson::JsonReader<cookjson::Utf16MemorySource> reader (source);
 ```
 
 Nothing is converted to UTF-8: `getString ()` returns a `Utf16StringRef`, and
@@ -354,19 +355,19 @@ order of the machine.
 
 * Any value can be the root, not only objects and arrays.
 * Trailing commas are errors.  Comments are too, unless you call `setAllowComments (true)` on
-  the parser.
+  the reader.
 * `getInt<T> ()` throws if the number does not fit or is not an integer.  It
   does not truncate.
 * The writer throws if a call would make the document invalid, or for infinity and NaN.
-* If an object has the same key twice, the parser returns both.  The DOM also keeps both, and
+* If an object has the same key twice, the reader returns both.  The DOM also keeps both, and
   finds the last one.
 * Every error is a `JsonException`.  Errors in the document have the line and column.
 * `\u` escapes are converted to the encoding of the input, and unpaired surrogates
   in them are errors.
 * Strings are only checked for valid UTF-8 or UTF-16 after `setValidateEncoding (true)` on the
-  parser or the writer.
+  reader or the writer.
 
-A parser or writer must be used from one thread at a time.  Several threads can read the same
+A reader or writer must be used from one thread at a time.  Several threads can read the same
 `JsonValue` if none changes it.
 
 ## Build and test

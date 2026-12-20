@@ -74,8 +74,8 @@ Comparing
 Files, and parts of a document
 ------------------------------
 
-``readValue ()`` reads a value from a parser, so it works with any source. It reads the value
-at the current event, and the parser is at the end of it afterwards. Before the first event it
+``readValue ()`` reads a value from a reader, so it works with any source. It reads the value
+at the current event, and the reader is at the end of it afterwards. Before the first event it
 reads the whole document, and at a key it reads the value of the key.
 
 This reads a whole file:
@@ -84,9 +84,9 @@ This reads a whole file:
 
    std::ifstream stream ("data.json", std::ios::binary);
    cookjson::StreamSource<> source (stream);
-   cookjson::JsonParser<cookjson::StreamSource<> > parser (source);
-   cookjson::JsonValue root = cookjson::readValue (parser);
-   parser.finish ();
+   cookjson::JsonReader<cookjson::StreamSource<> > reader (source);
+   cookjson::JsonValue root = cookjson::readValue (reader);
+   reader.finish ();
 
 This reads one element after the other, so that a large array is never in memory as a whole:
 
@@ -133,11 +133,11 @@ What to know
 
 **Depth.**
    At most 1000 arrays and objects can be inside of each other, so that a document cannot
-   overflow the stack. ``readValue (parser, maxDepth)`` changes this. The parser has no
+   overflow the stack. ``readValue (reader, maxDepth)`` changes this. The reader has no
    limit, and neither do values that you put together yourself.
 
 **UTF-16.**
    ``parseJson ()`` with UTF-16 text returns a ``Utf16JsonValue``.
 
 **Allocators.**
-   The values use the allocator of the parser, see :ref:`allocators-values`.
+   The values use the allocator of the reader, see :ref:`allocators-values`.

@@ -30,10 +30,10 @@ Value*
 parse (Memory& memory, const std::string& json)
 {
     cookjson::MemorySource source (json);
-    cookjson::JsonParser<cookjson::MemorySource, Allocator> parser (source, Allocator (memory));
+    cookjson::JsonReader<cookjson::MemorySource, Allocator> reader (source, Allocator (memory));
 
-    Value* root = memory.create<Value> (cookjson::readValue (parser));
-    parser.finish ();
+    Value* root = memory.create<Value> (cookjson::readValue (reader));
+    reader.finish ();
     return root;
 }
 
@@ -83,11 +83,11 @@ useBuffer ()
     FixedMemory memory (arena, logger);
 
     cookjson::MemorySource source ("[ \"a string with an escape \\n is copied\" ]");
-    cookjson::JsonParser<cookjson::MemorySource, FixedAllocator> parser (source, FixedAllocator (memory));
+    cookjson::JsonReader<cookjson::MemorySource, FixedAllocator> reader (source, FixedAllocator (memory));
 
-    parser.next ();     // START_ARRAY
-    parser.next ();     // VALUE_STRING
-    std::cout << parser.getString ().size () << " characters\n";
+    reader.next ();     // START_ARRAY
+    reader.next ();     // VALUE_STRING
+    std::cout << reader.getString ().size () << " characters\n";
 }
 // [buffer end]
 

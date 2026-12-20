@@ -112,9 +112,9 @@ cookjson::BasicJsonValue<char, Allocator>
 cookjsonParse (const std::string& json)
 {
     cookjson::MemorySource source (json);
-    cookjson::JsonParser<cookjson::MemorySource, Allocator> parser (source);
-    cookjson::BasicJsonValue<char, Allocator> value = cookjson::readValue (parser);
-    parser.finish ();
+    cookjson::JsonReader<cookjson::MemorySource, Allocator> reader (source);
+    cookjson::BasicJsonValue<char, Allocator> value = cookjson::readValue (reader);
+    reader.finish ();
     return value;
 }
 

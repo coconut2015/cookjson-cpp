@@ -70,7 +70,7 @@ testTexts ()
     ASSERT_TRUE (toUtf8 (Utf16StringRef ()).empty ());
 }
 
-// Every code point, compared with the escapes that the parser reads
+// Every code point, compared with the escapes that the reader reads
 static void
 testCodePoints ()
 {
@@ -103,10 +103,10 @@ testCodePoints ()
         json += '"';
 
         cookjson::MemorySource source (json);
-        cookjson::JsonParser<cookjson::MemorySource> parser (source);
-        parser.next ();
+        cookjson::JsonReader<cookjson::MemorySource> reader (source);
+        reader.next ();
         std::string expected;
-        parser.getString (expected);
+        reader.getString (expected);
         check (expected, units);
     }
 }

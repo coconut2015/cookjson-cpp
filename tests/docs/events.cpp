@@ -21,13 +21,13 @@ int
 main ()
 {
     cookjson::MemorySource source ("{ \"id\": 12, \"tags\": [ \"a\", null ] }");
-    cookjson::JsonParser<cookjson::MemorySource> parser (source);
+    cookjson::JsonReader<cookjson::MemorySource> reader (source);
 
-    while (parser.hasNext ())
+    while (reader.hasNext ())
     {
-        const cookjson::Event event = parser.next ();
-        std::cout << parser.getDepth () << ' ' << cookjson::getEventName (event) << '\n';
+        const cookjson::Event event = reader.next ();
+        std::cout << reader.getDepth () << ' ' << cookjson::getEventName (event) << '\n';
     }
-    parser.finish ();
+    reader.finish ();
     return 0;
 }

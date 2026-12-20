@@ -14,4 +14,8 @@ write your own.
 
 .. doxygenclass:: cookjson::StreamSource
 
+.. doxygenclass:: cookjson::Utf16FileSource
+
+.. doxygenclass:: cookjson::Utf16StreamSource
+
 .. doxygenvariable:: cookjson::DEFAULT_READ_SIZE

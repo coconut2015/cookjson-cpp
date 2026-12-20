@@ -117,5 +117,6 @@ ai_text_notes = '''
 - All errors are a `cookjson::JsonException`.
 - A `JsonValue` is a normal value: `=` copies it. `getArray ()` is a `std::vector`, and
   `getObject ().set ("key", value)` adds or replaces a key.
-- The source must outlive the parser. `FileSource<>` and `StreamSource<>` are templates.
+- The source must outlive the parser. `FileSource<>` and `StreamSource<>` are templates,
+  and so are `Utf16FileSource<>` and `Utf16StreamSource<>` for UTF-16.
 '''

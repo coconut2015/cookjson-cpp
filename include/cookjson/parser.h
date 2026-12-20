@@ -70,7 +70,7 @@ public:
  * comes from the allocator and is reused.
  *
  * The source decides the encoding.  With a source of char16_t, such as
- * Utf16MemorySource, both the input and the strings are UTF-16.  Nothing is
+ * Utf16MemorySource or Utf16FileSource, both the input and the strings are UTF-16.  Nothing is
  * converted between the encodings.
  *
  * The parser checks the JSON syntax, but not whether the characters in

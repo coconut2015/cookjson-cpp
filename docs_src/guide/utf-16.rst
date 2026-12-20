@@ -17,7 +17,7 @@ The source decides the encoding. Nothing is converted to UTF-8:
   ``assign (const char16_t*, std::size_t)``.
 - Columns and offsets count 16-bit code units instead of bytes.
 
-The code units have to be in the byte order of the machine.
+In memory, the code units have to be in the byte order of the machine.
 
 Values in memory
 ----------------
@@ -30,11 +30,13 @@ parser for UTF-16. Keys and strings are then UTF-16 too:
    cookjson::Utf16JsonValue root = cookjson::parseJson (u"{ \"id\": 12 }");
    int id = root[u"id"].getInt<int> ();
 
-Other sources
--------------
+Files and streams
+-----------------
 
-``FileSource`` and ``StreamSource`` only read UTF-8. For UTF-16 from somewhere else, write
-:doc:`a source <sources>` that has ``char16_t`` in ``read ()`` and declares it:
+``Utf16FileSource<>`` and ``Utf16StreamSource<>`` read UTF-16 from a ``FILE*`` or a
+``std::istream``, in either byte order. See :doc:`sources`.
+
+For UTF-16 from somewhere else, write :doc:`a source <sources>` that has ``char16_t`` in ``read ()`` and declares it:
 
 .. code-block:: cpp
 

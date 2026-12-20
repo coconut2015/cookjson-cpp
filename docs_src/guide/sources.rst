@@ -18,6 +18,10 @@ its calls can be inlined.
      - UTF-8 from a ``FILE*``
    * - ``StreamSource<>``
      - UTF-8 from a ``std::istream``
+   * - ``Utf16FileSource<>``
+     - UTF-16 from a ``FILE*``
+   * - ``Utf16StreamSource<>``
+     - UTF-16 from a ``std::istream``
 
 The source has to exist for as long as the parser, and can only be read once.
 
@@ -61,10 +65,26 @@ Streams
 If the file could not be opened, the first ``next ()`` throws an exception with
 ``JsonError::IO``.
 
+UTF-16 files
+------------
+
+``Utf16FileSource`` and ``Utf16StreamSource`` are used in the same way:
+
+.. code-block:: cpp
+
+   cookjson::Utf16FileSource<> source (file);
+   cookjson::JsonParser<cookjson::Utf16FileSource<> > parser (source);
+
+They recognize little endian and big endian by themselves, with or without a byte order mark. The
+file has to be opened in binary mode. If it ends in the middle of a character of 16 bits, they
+throw an exception with ``JsonError::UNEXPECTED_EOF``.
+
+The encoding is part of the type, so your program has to know if a file is UTF-8 or UTF-16.
+
 The buffer
 ----------
 
-``FileSource`` and ``StreamSource`` have a buffer of 8192 bytes. The second argument of the
+The sources for files and streams have a buffer of 8192 bytes. The second argument of the
 constructor changes its size, for example ``source (file, 65536)``. The third is the
 allocator for it, see :doc:`allocators`.
 

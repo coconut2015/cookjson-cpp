@@ -1,5 +1,7 @@
 # cookjson-cpp
 
+[![CI](https://github.com/coconut2015/cookjson-cpp/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/coconut2015/cookjson-cpp/actions/workflows/ci.yml)
+[![codecov](https://codecov.io/gh/coconut2015/cookjson-cpp/branch/master/graph/badge.svg)](https://codecov.io/gh/coconut2015/cookjson-cpp)
 [![C++11](https://img.shields.io/badge/C%2B%2B-11-blue)](CMakeLists.txt)
 [![Header-only](https://img.shields.io/badge/header--only-yes-brightgreen)](include)
 [![No dependencies](https://img.shields.io/badge/dependencies-none-brightgreen)](CMakeLists.txt)

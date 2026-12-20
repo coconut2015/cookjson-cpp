@@ -78,6 +78,33 @@ changeValues ()
 }
 // [change end]
 
+// [pointer]
+void
+findByPointer (const JsonValue& root, const std::string& pointer)
+{
+    if (const JsonValue* value = root.findPointer (pointer))
+    {
+        std::cout << pointer << ": " << cookjson::toJson (*value) << '\n';
+    }
+    else
+    {
+        std::cout << pointer << " is not there\n";
+    }
+}
+// [pointer end]
+
+// [compare]
+void
+compareValues ()
+{
+    const JsonValue a = cookjson::parseJson ("{ \"id\": 2, \"tags\": [ \"blue\" ] }");
+    const JsonValue b = cookjson::parseJson ("{ \"tags\": [ \"blue\" ], \"id\": 2.0 }");
+
+    std::cout << (a == b ? "equal" : "different") << '\n';
+    std::cout << (a["tags"][0] == "blue" ? "blue" : "not blue") << '\n';
+}
+// [compare end]
+
 // [parts]
 void
 readParts ()
@@ -101,5 +128,11 @@ main ()
     readValues ();
     changeValues ();
     readParts ();
+
+    const JsonValue root = cookjson::parseJson ("{ \"items\": [ { \"id\": 12, \"a/b\": true } ] }");
+    findByPointer (root, "/items/0/id");
+    findByPointer (root, "/items/0/a~1b");
+    findByPointer (root, "/items/1/id");
+    compareValues ();
     return 0;
 }

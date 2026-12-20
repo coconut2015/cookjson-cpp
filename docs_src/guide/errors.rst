@@ -27,7 +27,7 @@ What an exception has
    * - ``JsonError``
      - Meaning
    * - ``SYNTAX``
-     - The input is not valid JSON.
+     - The input is not valid JSON, or the text for ``findPointer ()`` is not a JSON Pointer.
    * - ``UNEXPECTED_EOF``
      - The input ended in the middle of the document.
    * - ``STATE``

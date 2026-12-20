@@ -16,6 +16,7 @@
 #ifndef COOKJSON_VALUE_H
 #define COOKJSON_VALUE_H
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -828,6 +829,87 @@ public:
     const BasicJsonValue* find (const BasicStringRef<Char>& key) const { return getObject ().find (key); }
 
     /**
+     * Find a value in this one with a JSON Pointer (RFC 6901), such as
+     * "/items/0/id".
+     *
+     * Each part follows a /, and is a key of an object or an index of an array.
+     * In a key, ~1 stands for / and ~0 for ~.  The empty pointer is this value.
+     *
+     * @param   pointer
+     *          the pointer.
+     * @return  the value, or nullptr if it is not there.  If a key is there
+     *          more than once, this is the last one.
+     * @throws  JsonException
+     *          with JsonError::SYNTAX if the pointer is not valid, since it
+     *          does not start with a /, or has a ~ without 0 or 1 after it.
+     * @since   1.0
+     */
+    BasicJsonValue*
+    findPointer (const BasicStringRef<Char>& pointer)
+    {
+        checkPointer (pointer);
+        BasicJsonValue* value = this;
+        const Char* pos = pointer.begin ();
+        while (value != nullptr && pos != pointer.end ())
+        {
+            const Char* const begin = pos + 1;      // after the /
+            pos = std::find (begin, pointer.end (), static_cast<Char> ('/'));
+            value = value->findPart (begin, pos);
+        }
+        return value;
+    }
+
+    /**
+     * Find a value in this one with a JSON Pointer (RFC 6901), such as
+     * "/items/0/id".
+     *
+     * Each part follows a /, and is a key of an object or an index of an array.
+     * In a key, ~1 stands for / and ~0 for ~.  The empty pointer is this value.
+     *
+     * @param   pointer
+     *          the pointer.
+     * @return  the value, or nullptr if it is not there.  If a key is there
+     *          more than once, this is the last one.
+     * @throws  JsonException
+     *          with JsonError::SYNTAX if the pointer is not valid, since it
+     *          does not start with a /, or has a ~ without 0 or 1 after it.
+     * @since   1.0
+     */
+    const BasicJsonValue*
+    findPointer (const BasicStringRef<Char>& pointer) const
+    {
+        return const_cast<BasicJsonValue*> (this)->findPointer (pointer);
+    }
+
+    /**
+     * Compare two values with everything in them.
+     *
+     * Numbers are equal if they have the same value, so 2 and 2.0 are.  The
+     * order of the members of an object does not matter, except for those with
+     * the same key.
+     *
+     * @param   a
+     *          a value.
+     * @param   b
+     *          the other value.
+     * @return  whether they are equal.
+     * @since   1.0
+     */
+    friend bool operator== (const BasicJsonValue& a, const BasicJsonValue& b) { return a.equals (b); }
+
+    /**
+     * Compare two values with everything in them.
+     *
+     * @param   a
+     *          a value.
+     * @param   b
+     *          the other value.
+     * @return  whether they are not equal.
+     * @since   1.0
+     */
+    friend bool operator!= (const BasicJsonValue& a, const BasicJsonValue& b) { return !a.equals (b); }
+
+    /**
      * Create an integer that is too large for 64 bits, or -0.
      *
      * @param   value
@@ -926,6 +1008,140 @@ private:
         char msg[96];
         std::snprintf (msg, sizeof (msg), "%s cannot be called on %s", function, getTypeName (getType ()));
         throw JsonException (JsonError::STATE, msg);
+    }
+
+    static void
+    checkPointer (const BasicStringRef<Char>& pointer)
+    {
+        const Char* const end = pointer.end ();
+        bool valid = pointer.empty () || *pointer.begin () == '/';
+        for (const Char* pos = pointer.begin (); pos != end; ++pos)
+        {
+            valid &= *pos != '~' || (pos + 1 != end && (pos[1] == '0' || pos[1] == '1'));
+        }
+        if (!valid)
+        {
+            throw JsonException (JsonError::SYNTAX, "the JSON Pointer is not valid");
+        }
+    }
+
+    /** Find the value for a part of a JSON Pointer that is valid. */
+    BasicJsonValue*
+    findPart (const Char* pos, const Char* end)
+    {
+        if (isObject ())
+        {
+            Object& object = getObject ();
+            if (std::find (pos, end, static_cast<Char> ('~')) == end)
+            {
+                return object.find (BasicStringRef<Char> (pos, static_cast<std::size_t> (end - pos)));
+            }
+            BasicJsonValue* value = nullptr;
+            for (auto& member : object)
+            {
+                if (isPart (member.getKey (), pos, end))
+                {
+                    value = &member.getValue ();
+                }
+            }
+            return value;
+        }
+        if (!isArray () || pos == end || (*pos == '0' && end - pos != 1))
+        {
+            return nullptr;
+        }
+        Array& array = getArray ();
+        std::size_t index = 0;
+        for (; pos != end; ++pos)
+        {
+            // The index stays below the size, so it cannot overflow.
+            if (*pos < '0' || *pos > '9' || index > array.size () / 10)
+            {
+                return nullptr;
+            }
+            index = index * 10 + static_cast<std::size_t> (*pos - '0');
+        }
+        return index < array.size () ? &array[index] : nullptr;
+    }
+
+    /** Check if a key is the one of a part of a JSON Pointer that has a ~. */
+    static bool
+    isPart (const BasicStringRef<Char>& key, const Char* pos, const Char* end)
+    {
+        for (Char ch : key)
+        {
+            if (pos == end)
+            {
+                return false;
+            }
+            Char expected = *pos++;
+            if (expected == '~')
+            {
+                expected = *pos++ == '0' ? '~' : '/';
+            }
+            if (ch != expected)
+            {
+                return false;
+            }
+        }
+        return pos == end;
+    }
+
+    bool
+    equals (const BasicJsonValue& other) const
+    {
+        const JsonType type = getType ();
+        if (type != other.getType ())
+        {
+            return false;
+        }
+        switch (type)
+        {
+            case JsonType::NUMBER:
+                return equalsNumber (other);
+            case JsonType::STRING:
+                return getText () == other.getText ();
+            case JsonType::ARRAY:
+                return getArray () == other.getArray ();
+            case JsonType::OBJECT:
+                return getObject () == other.getObject ();
+            default:
+                return m_data.large.kind == other.m_data.large.kind;
+        }
+    }
+
+    bool isDouble () const { return m_data.large.kind == KIND_DOUBLE || m_data.large.kind == KIND_INTEGRAL_DOUBLE; }
+
+    bool
+    equalsNumber (const BasicJsonValue& other) const
+    {
+        if (isDouble ())
+        {
+            return other.isDouble () ? m_data.large.doubleValue == other.m_data.large.doubleValue
+                                     : other.equalsDouble (m_data.large.doubleValue);
+        }
+        if (other.isDouble ())
+        {
+            return equalsDouble (other.m_data.large.doubleValue);
+        }
+        // Each integer has only one kind.
+        return m_data.large.kind == other.m_data.large.kind && m_data.large.uintValue == other.m_data.large.uintValue;
+    }
+
+    /**
+     * Compare an integer with a double.  Converting the integer would make
+     * some equal that are not.
+     */
+    bool
+    equalsDouble (double value) const
+    {
+        const double limit = 9223372036854775808.0;     // 2^63
+        if (m_data.large.kind == KIND_UINT)
+        {
+            return value >= limit && value < 2 * limit && static_cast<std::uint64_t> (value) == m_data.large.uintValue;
+        }
+        return value >= -limit && value < limit && static_cast<std::int64_t> (value) == m_data.large.intValue &&
+               value == std::trunc (value);
     }
 
     template<class AnyAllocator>
@@ -1387,7 +1603,95 @@ public:
      */
     void clear () { m_members.clear (); }
 
+    /**
+     * Compare two objects with everything in them.
+     *
+     * The order of the members does not matter, except for those with the same
+     * key.  Comparing is faster if the order is the same.
+     *
+     * @param   a
+     *          an object.
+     * @param   b
+     *          the other object.
+     * @return  whether they are equal.
+     * @since   1.0
+     */
+    friend bool operator== (const BasicJsonObject& a, const BasicJsonObject& b) { return a.equals (b); }
+
+    /**
+     * Compare two objects with everything in them.
+     *
+     * @param   a
+     *          an object.
+     * @param   b
+     *          the other object.
+     * @return  whether they are not equal.
+     * @since   1.0
+     */
+    friend bool operator!= (const BasicJsonObject& a, const BasicJsonObject& b) { return !a.equals (b); }
+
 private:
+    typedef std::vector<const Member*>  SortedMembers;
+
+    bool
+    equals (const BasicJsonObject& other) const
+    {
+        const std::size_t size = m_members.size ();
+        if (size != other.m_members.size ())
+        {
+            return false;
+        }
+        std::size_t start = 0;
+        for (; start < size && m_members[start].getKey () == other.m_members[start].getKey (); ++start)
+        {
+            if (m_members[start].getValue () != other.m_members[start].getValue ())
+            {
+                return false;
+            }
+        }
+        if (start == size)
+        {
+            return true;
+        }
+
+        // The rest has another order.
+        const SortedMembers sorted = sort (start);
+        const SortedMembers otherSorted = other.sort (start);
+        for (std::size_t i = 0; i < sorted.size (); ++i)
+        {
+            if (sorted[i]->getKey () != otherSorted[i]->getKey () ||
+                sorted[i]->getValue () != otherSorted[i]->getValue ())
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** Sort the members by key, and those with the same key by position. */
+    SortedMembers
+    sort (std::size_t start) const
+    {
+        SortedMembers sorted;
+        sorted.reserve (m_members.size () - start);
+        for (std::size_t i = start; i < m_members.size (); ++i)
+        {
+            sorted.push_back (&m_members[i]);
+        }
+        std::sort (sorted.begin (), sorted.end (), [] (const Member* a, const Member* b)
+        {
+            const BasicStringRef<Char> keyA = a->getKey ();
+            const BasicStringRef<Char> keyB = b->getKey ();
+            if (keyA.size () != keyB.size ())
+            {
+                return keyA.size () < keyB.size ();
+            }
+            const int order = std::char_traits<Char>::compare (keyA.data (), keyB.data (), keyA.size ());
+            return order != 0 ? order < 0 : a < b;
+        });
+        return sorted;
+    }
+
     [[noreturn]] static void
     throwNotFound (const BasicStringRef<Char>& key)
     {

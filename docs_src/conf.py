@@ -113,6 +113,8 @@ ai_text_notes = '''
   `readValue (parser)` the value at the current event. `value["key"]` throws if the key is
   missing and never adds it, `value.find ("key")` returns `nullptr`.
   `value.isInt<T> ()` tells if `getInt<T> ()` works.
+- `value.findPointer ("/items/0/id")` finds a value with a JSON Pointer, or returns `nullptr`.
+  `==` compares two values with everything in them.
 - All errors are a `cookjson::JsonException`.
 - A `JsonValue` is a normal value: `=` copies it. `getArray ()` is a `std::vector`, and
   `getObject ().set ("key", value)` adds or replaces a key.

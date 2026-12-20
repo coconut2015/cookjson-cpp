@@ -43,7 +43,7 @@ struct Location
  */
 enum class JsonError
 {
-    SYNTAX,         ///< the input is not valid JSON
+    SYNTAX,         ///< the input is not valid JSON, or the text is not a JSON Pointer
     UNEXPECTED_EOF, ///< the input ended inside of a JSON value
     STATE,          ///< a function was called at the wrong place in the document, or on the wrong type of value
     RANGE,          ///< the number does not fit in the requested type, or in JSON

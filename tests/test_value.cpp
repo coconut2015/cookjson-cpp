@@ -603,6 +603,146 @@ testRejected ()
     ASSERT_EQ (parseJson ("[5]")[0].getInt<int> (), 5);
 }
 
+static bool
+isEqual (const JsonValue& a, const JsonValue& b)
+{
+    const bool equal = a == b;
+    ASSERT_EQ (b == a, equal);
+    ASSERT_EQ (a != b, !equal);
+    ASSERT_EQ (b != a, !equal);
+    return equal;
+}
+
+static bool
+isEqual (const char* a, const char* b)
+{
+    return isEqual (parseJson (a), parseJson (b));
+}
+
+static void
+testCompare ()
+{
+    // Each is only equal to itself.
+    const char* different[] =
+    {
+        "null", "false", "true", "0", "1", "-1", "0.5", "9223372036854775807", "9223372036854775808",
+        "-9223372036854775808", "18446744073709551615", "18446744073709551616", "1e300", "\"\"", "\"0\"", "\"null\"",
+        "\"a long text that needs memory\"", "\"a long text that needs memorY\"", "[]", "[0]", "[0, 0]", "[[]]",
+        "{}", "{\"a\": 0}", "{\"b\": 0}", "{\"a\": 1}", "{\"a\": 0, \"b\": 0}", "{\"a\": 0, \"a\": 0}",
+        "{\"a\": 0, \"a\": 1}", "{\"a\": 1, \"a\": 0}", "{\"a\": 0, \"a\": 0, \"b\": 0}", "{\"a\": 0, \"b\": 0, \"b\": 0}"
+    };
+    for (const char* a : different)
+    {
+        for (const char* b : different)
+        {
+            ASSERT_EQ (isEqual (a, b), a == b);
+        }
+    }
+
+    // Numbers have the same value, however they are written.
+    ASSERT_TRUE (isEqual ("2", "2.0"));
+    ASSERT_TRUE (isEqual ("2.0", "20e-1"));
+    ASSERT_TRUE (isEqual ("0", "-0"));
+    ASSERT_TRUE (isEqual ("-0", "-0.0"));
+    ASSERT_TRUE (isEqual ("1e20", "100000000000000000000"));
+    ASSERT_TRUE (isEqual ("9223372036854775808", "9223372036854775808.0"));
+    ASSERT_TRUE (isEqual ("-9223372036854775808", "-9223372036854775808.0"));
+    ASSERT_TRUE (isEqual (JsonValue (5u), JsonValue (static_cast<signed char> (5))));
+    // These are the same after converting them to double.
+    ASSERT_TRUE (!isEqual ("9007199254740993", "9007199254740992.0"));
+    ASSERT_TRUE (!isEqual ("9223372036854775807", "9223372036854775808.0"));
+    ASSERT_TRUE (!isEqual ("18446744073709551615", "18446744073709551616.0"));
+    ASSERT_TRUE (!isEqual ("2", "2.5"));
+    ASSERT_TRUE (!isEqual ("-2", "-2.5"));
+    const double infinity = std::numeric_limits<double>::infinity ();
+    const double nan = std::numeric_limits<double>::quiet_NaN ();
+    ASSERT_TRUE (isEqual (infinity, infinity));
+    ASSERT_TRUE (!isEqual (infinity, -infinity));
+    ASSERT_TRUE (!isEqual (infinity, 1));
+    ASSERT_TRUE (!isEqual (nan, nan));
+    ASSERT_TRUE (!isEqual (nan, 0));
+    ASSERT_TRUE (!isEqual (nan, UINT64_MAX));
+
+    // The order of the keys does not matter, but that of the same key does.
+    ASSERT_TRUE (isEqual ("{\"a\": 1, \"bb\": 2, \"c\": [3]}", "{\"c\": [3], \"a\": 1, \"bb\": 2}"));
+    ASSERT_TRUE (isEqual ("{\"x\": 0, \"a\": 1, \"b\": 2, \"a\": 3}", "{\"x\": 0, \"b\": 2, \"a\": 1, \"a\": 3}"));
+    ASSERT_TRUE (!isEqual ("{\"a\": 1, \"b\": 2, \"a\": 3}", "{\"b\": 2, \"a\": 3, \"a\": 1}"));
+    ASSERT_TRUE (!isEqual ("{\"a\": 1, \"b\": 2}", "{\"b\": 1, \"a\": 2}"));
+    ASSERT_TRUE (!isEqual ("[1, 2]", "[2, 1]"));
+    JsonValue forward = JsonValue::createObject ();
+    JsonValue backward = JsonValue::createObject ();
+    for (int i = 0; i < 20000; ++i)
+    {
+        forward.getObject ().add (std::to_string (i), i);
+        backward.getObject ().add (std::to_string (19999 - i), 19999 - i);
+    }
+    ASSERT_TRUE (isEqual (forward, backward));
+    backward["77"] = 0;
+    ASSERT_TRUE (!isEqual (forward, backward));
+
+    // with anything that converts to a value
+    const JsonValue root = parseJson ("{\"a\": 0, \"b\": \"text\", \"c\": [null, true]}");
+    ASSERT_TRUE (root["a"] == 0 && 0 == root["a"] && root["a"] != 1 && root["a"] != false);
+    ASSERT_TRUE (root["b"] == "text" && root["b"] == std::string ("text") && root["b"] == StringRef ("text"));
+    ASSERT_TRUE (root["c"][0] == nullptr && root["c"][1] == true && root["c"][1] != nullptr);
+    ASSERT_TRUE (root.getObject () == parseJson ("{\"c\": [null, true], \"b\": \"text\", \"a\": 0}").getObject ());
+    ASSERT_TRUE (root.getObject () != JsonObject ());
+    ASSERT_TRUE (root["c"].getArray () != JsonArray ());
+    ASSERT_TRUE (parseJson (u"{\"a\": 1, \"b\": \"x\"}") == parseJson (u"{\"b\": \"x\", \"a\": 1}"));
+}
+
+static void
+testPointer ()
+{
+    // the document of RFC 6901
+    JsonValue root = parseJson ("{ \"foo\": [\"bar\", \"baz\"], \"\": 0, \"a/b\": 1, \"c%d\": 2, \"e^f\": 3, \"g|h\": 4,"
+                                " \"i\\\\j\": 5, \"k\\\"l\": 6, \" \": 7, \"m~n\": 8 }");
+    ASSERT_TRUE (root.findPointer ("") == &root);
+    ASSERT_TRUE (root.findPointer ("/foo") == &root["foo"]);
+    ASSERT_TRUE (root.findPointer ("/foo/0") == &root["foo"][0]);
+    ASSERT_TRUE (root.findPointer ("/foo/1") == &root["foo"][1]);
+    const char* pointers[] = { "/", "/a~1b", "/c%d", "/e^f", "/g|h", "/i\\j", "/k\"l", "/ ", "/m~0n" };
+    for (int i = 0; i < 9; ++i)
+    {
+        ASSERT_EQ (root.findPointer (pointers[i])->getInt<int> (), i);
+    }
+
+    // not there
+    for (const char* pointer : { "/foo/2", "/foo/10", "/foo/00", "/foo/01", "/foo/-", "/foo/-1", "/foo/+1", "/foo/", "/foo/x",
+                                 "/foo/1x", "/foo/18446744073709551616", "/foo/18446744073709551617", "/foo/0/0", "/x",
+                                 "/x/y", "//", "/a~0b", "/a~1", "/a~1bc", "/m~1n", "/foo/~00" })
+    {
+        ASSERT_TRUE (root.findPointer (pointer) == nullptr);
+    }
+    // not valid, even where nothing is looked up
+    for (const char* pointer : { "foo", "foo/0", " /foo", "#/foo", "/m~n", "/m~", "/m~2", "/x/y/~" })
+    {
+        ASSERT_TRUE (getError ([&] { root.findPointer (pointer); }) == JsonError::SYNTAX);
+    }
+
+    // large arrays, the last of several keys, and ~01 for ~1
+    JsonValue other = parseJson ("{ \"a\": { \"x\": 1 }, \"a\": { \"x\": 2 }, \"~1\": 3, \"~/\": 4, \"~/\": 5 }");
+    ASSERT_TRUE (*other.findPointer ("/a/x") == 2);
+    ASSERT_TRUE (*other.findPointer ("/~01") == 3);
+    ASSERT_TRUE (*other.findPointer ("/~0~1") == 5);
+    *other.findPointer ("/a/x") = JsonValue::createArray ();
+    for (int i = 0; i < 1234; ++i)
+    {
+        other["a"]["x"].getArray ().push_back (i);
+    }
+    const JsonValue& constant = other;
+    ASSERT_TRUE (*constant.findPointer ("/a/x/1233") == 1233);
+    ASSERT_TRUE (*constant.findPointer ("/a/x/999") == 999);
+    ASSERT_TRUE (constant.findPointer ("/a/x/1234") == nullptr);
+    ASSERT_TRUE (constant.findPointer ("/a/x/1239") == nullptr);
+    ASSERT_TRUE (constant.findPointer ("/a/x/12330") == nullptr);
+    // only a part of a text, which is not NUL terminated
+    ASSERT_TRUE (constant.findPointer (StringRef ("/a/x/12", 4))->isArray ());
+
+    const Utf16JsonValue wide = parseJson (u"{ \"a/\u00e9\": [ 7 ] }");
+    ASSERT_TRUE (*wide.findPointer (u"/a~1\u00e9/0") == 7);
+}
+
 // The files of the cookjson repository give the same as the events.
 static void
 testFiles (const std::string& dir)
@@ -629,6 +769,7 @@ testFiles (const std::string& dir)
         std::string copied;
         describe (JsonValue (value), copied);
         ASSERT_TRUE (copied == expected);
+        ASSERT_TRUE (JsonValue (value) == value);
     }
 }
 
@@ -649,6 +790,8 @@ main (int argc, const char* argv[])
     testMemory ();
     testMovedMembers ();
     testRejected ();
+    testCompare ();
+    testPointer ();
     testFiles (argv[1]);
     std::cout << "All tests passed." << std::endl;
     return 0;

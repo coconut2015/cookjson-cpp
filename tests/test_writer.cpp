@@ -455,6 +455,9 @@ testAllocator ()
             thrown = true;
         }
         ASSERT_TRUE (thrown);
+        // It must not finish as if the value was there.
+        ASSERT_TRUE (getError ([&] { failed.write (1); }) == JsonError::STATE);
+        ASSERT_TRUE (getError ([&] { failed.finish (); }) == JsonError::STATE);
     }
     ASSERT_EQ (heap.count, 0u);
 }

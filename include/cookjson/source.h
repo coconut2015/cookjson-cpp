@@ -217,11 +217,24 @@ private:
 };
 
 /**
+ * Check if UTF-16 is in the other byte order than that of the machine.
+ *
+ * This works with or without a byte order mark.  JSON starts with an ASCII
+ * character, so one byte of the first code unit is 0.
+ *
+ * @param   first
+ *          the first code unit, read in the order of the machine.
+ * @return  whether the bytes of the code units have to be swapped.
+ */
+inline bool
+isUtf16Swapped (char16_t first)
+{
+    return first == 0xfffe || (first & 0xff) == 0;
+}
+
+/**
  * The read buffer of the sources that read UTF-16 as bytes.  It puts the bytes
  * of the code units into the order of the machine.
- *
- * Both orders are recognized, with or without a byte order mark.  JSON starts
- * with an ASCII character, so one byte of the first code unit is 0.
  */
 template<class Allocator>
 class Utf16ReadBuffer
@@ -229,10 +242,10 @@ class Utf16ReadBuffer
 public:
     /** Constructor.  The size is in bytes. */
     Utf16ReadBuffer (std::size_t size, const Allocator& allocator)
-    : m_units (size < 2 ? 1 : size / 2, u'\0', UnitAllocator (allocator)),
+    : m_units (size / 2 + (size < 2), u'\0', UnitAllocator (allocator)),
       m_started (false),
       m_swap (false),
-      m_hasRest (false),
+      m_restSize (0),
       m_rest ('\0')
     {
     }
@@ -243,11 +256,11 @@ public:
     {
         char* const bytes = reinterpret_cast<char*> (m_units.data ());
         bytes[0] = m_rest;      // only used if there is a rest
-        return bytes + (m_hasRest ? 1 : 0);
+        return bytes + m_restSize;
     }
 
     /** @return  how many bytes can be written, which is at least 1. */
-    std::size_t getSpaceSize () const { return m_units.size () * 2 - (m_hasRest ? 1 : 0); }
+    std::size_t getSpaceSize () const { return m_units.size () * 2 - m_restSize; }
 
     /**
      * Get the chunk with the bytes that were written.
@@ -265,26 +278,23 @@ public:
     {
         if (size == 0)
         {
-            if (m_hasRest)
+            if (m_restSize != 0)
             {
                 throw JsonException (JsonError::UNEXPECTED_EOF, "the input ends inside of a UTF-16 code unit");
             }
             return false;
         }
 
-        size += m_hasRest ? 1 : 0;
-        m_hasRest = size % 2 != 0;
-        if (m_hasRest)
-        {
-            m_rest = reinterpret_cast<const char*> (m_units.data ())[size - 1];
-        }
+        size += m_restSize;
+        m_restSize = size % 2;
+        m_rest = reinterpret_cast<const char*> (m_units.data ())[size - 1];
 
         char16_t* const units = m_units.data ();
         const std::size_t count = size / 2;
         if (!m_started && count != 0)
         {
             m_started = true;
-            m_swap = units[0] == 0xfffe || (units[0] != 0 && (units[0] & 0xff) == 0);
+            m_swap = isUtf16Swapped (units[0]);
         }
         if (m_swap)
         {
@@ -304,8 +314,8 @@ private:
     std::vector<char16_t, UnitAllocator>    m_units;
     bool                                    m_started;
     bool                                    m_swap;
-    bool                                    m_hasRest;  // whether a code unit is not complete
-    char                                    m_rest;     // its first byte
+    std::size_t                             m_restSize; // 1 if the last code unit is not complete
+    char                                    m_rest;     // its first byte then
 };
 
 /**

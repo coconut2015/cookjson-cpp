@@ -105,9 +105,7 @@ jobs:
           gcovr --root . --filter 'include/' --exclude-throw-branches --merge-lines \
             --xml coverage.xml --print-summary build
 
-      # TODO: turn this on when CODECOV_TOKEN is the token of cookjson-cpp, not of cookcc-cpp
       - name: Upload coverage to Codecov
-        if: false
         uses: codecov/codecov-action@v7
         with:
           token: ${{ secrets.CODECOV_TOKEN }}

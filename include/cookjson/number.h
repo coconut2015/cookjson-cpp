@@ -16,9 +16,9 @@
 #ifndef COOKJSON_NUMBER_H
 #define COOKJSON_NUMBER_H
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
-#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <limits>
@@ -34,7 +34,8 @@ namespace cookjson
  * Converts decimal numbers to the closest double, with the algorithm in
  * "Number Parsing at a Gigabyte per Second" by Daniel Lemire (2021).
  *
- * It only handles common numbers, and leaves the others to strtod ().
+ * That is convert (), which only handles common numbers.  convertSlowly ()
+ * handles all of them.
  */
 class DoubleConverter
 {
@@ -117,7 +118,105 @@ public:
         return convert (digits, exponent, negative, value);
     }
 
+    /**
+     * Convert any JSON number with std::strtod ().
+     *
+     * The decimal point of strtod () depends on the locale of the program, so
+     * this gives it a number without one: 1.5e100 is 15e99.
+     *
+     * @param   p
+     *          the start of the number, which must be valid.
+     * @param   end
+     *          the end of the number.
+     * @return  the closest double.  Numbers that are too large give infinity.
+     */
+    template<class Char>
+    static double
+    convertSlowly (const Char* p, const Char* end)
+    {
+        char number[MAX_DIGITS + 32];
+        char* out = number;
+        const bool negative = *p == '-';
+        if (negative)
+        {
+            *out++ = '-';
+            ++p;
+        }
+
+        const char* const first = out;
+        std::int64_t exponent = 0;
+        bool fraction = false;
+        bool more = false;
+        for (; p != end && *p != 'e' && *p != 'E'; ++p)
+        {
+            if (*p == '.')
+            {
+                fraction = true;
+                continue;
+            }
+            exponent -= fraction;
+            if (out - first == MAX_DIGITS)
+            {
+                ++exponent;
+                more |= *p != '0';
+            }
+            else if (out != first || *p != '0')
+            {
+                *out++ = static_cast<char> (*p);
+            }
+        }
+        if (out == first)
+        {
+            return negative ? -0.0 : 0.0;
+        }
+        if (more && (out[-1] == '0' || out[-1] == '5'))
+        {
+            // This can be the middle between two doubles, and the number is
+            // above it.  There is no middle that ends in 1 or 6.  An additional
+            // digit does not work, since the strtod () of MSVC ignores it.
+            ++out[-1];
+        }
+
+        if (p != end)
+        {
+            ++p;
+            const bool negativeExponent = *p == '-';
+            if (*p == '-' || *p == '+')
+            {
+                ++p;
+            }
+            std::int64_t written = 0;
+            for (; p != end; ++p)
+            {
+                // Larger ones make no difference.
+                if (written < INT64_MAX / 100)
+                {
+                    written = written * 10 + (*p - '0');
+                }
+            }
+            exponent += negativeExponent ? -written : written;
+        }
+        // These are infinity and 0 with any digits.
+        int limited = static_cast<int> (std::max<std::int64_t> (-2000, std::min<std::int64_t> (2000, exponent)));
+        *out++ = 'e';
+        *out++ = limited < 0 ? '-' : '+';
+        limited = std::abs (limited);
+        for (int unit = 1000; unit != 0; unit /= 10)
+        {
+            *out++ = static_cast<char> ('0' + limited / unit % 10);
+        }
+        *out = '\0';
+        return std::strtod (number, nullptr);
+    }
+
 private:
+    /**
+     * The exact middle between two doubles has at most 768 digits.  After more
+     * digits than that, only whether the others are all 0 is important.  With
+     * all 768 digits, the last one of a middle is 5, or 0 if it has fewer.
+     */
+    static const int MAX_DIGITS = 768;
+
     static const int MIN_EXPONENT = -64;
     static const int MAX_EXPONENT = 64;
 
@@ -382,38 +481,6 @@ private:
         return powers[exponent - MIN_EXPONENT];
     }
 };
-
-/** The space that convertWithStrtod () needs after a number. */
-const std::size_t MAX_DECIMAL_POINT = 32;
-
-/**
- * Convert any number with std::strtod (), which is slow.
- *
- * @param   number
- *          the number, followed by MAX_DECIMAL_POINT NUL characters.  This
- *          changes it.
- * @param   size
- *          the number of characters, without the NUL characters.
- * @return  the closest double.
- */
-inline double
-convertWithStrtod (char* number, std::size_t size)
-{
-    char* end;
-    const double value = std::strtod (number, &end);
-    if (*end != '.')
-    {
-        return value;
-    }
-
-    // The current locale has another decimal point, which is between the digits
-    // of 1.0.  std::localeconv () is not safe with more than one thread.
-    char one[MAX_DECIMAL_POINT];
-    const std::size_t pointSize = static_cast<std::size_t> (std::snprintf (one, sizeof (one), "%.1f", 1.0)) - 2;
-    std::memmove (end + pointSize, end + 1, static_cast<std::size_t> (number + size - end));
-    std::memcpy (end, one + 1, pointSize);
-    return std::strtod (number, nullptr);
-}
 
 }   // namespace cookjson
 

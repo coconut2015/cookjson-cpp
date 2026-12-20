@@ -19,12 +19,14 @@ Reading
 
 .. literalinclude:: ../../tests/docs/dom.txt
    :language: text
-   :lines: 1-8
+   :lines: 1-9
 
 - ``value["key"]`` and ``value[0]`` throw an exception if there is no such value. They never
   add one. ``find ()`` returns ``nullptr`` instead.
 - ``getString ()``, ``getInt ()`` and the others throw an exception if the value has another
   type. ``getType ()``, ``isObject ()`` and such tell what it is.
+- ``isInt<T> ()`` is true if ``getInt<T> ()`` works: the value is a number without a fraction
+  or exponent, and fits in the type.
 - The text of ``getString ()`` is valid until the value is changed, moved or destroyed. The
   document is not needed after parsing.
 

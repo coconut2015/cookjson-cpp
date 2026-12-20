@@ -110,6 +110,7 @@ ai_text_notes = '''
 - `JsonValue value = parseJson (text);` reads a whole document into memory, and
   `readValue (parser)` the value at the current event. `value["key"]` throws if the key is
   missing and never adds it, `value.find ("key")` returns `nullptr`.
+  `value.isInt<T> ()` tells if `getInt<T> ()` works.
 - All errors are a `cookjson::JsonException`.
 - The source must outlive the parser. `FileSource<>` and `StreamSource<>` are templates.
 '''

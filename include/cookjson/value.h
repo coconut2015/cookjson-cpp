@@ -372,6 +372,41 @@ public:
     }
 
     /**
+     * Check if getInt () works for a type.
+     *
+     * @tparam  Int
+     *          the integer type.
+     * @return  whether this is a number that fits in the type, and for which
+     *          isIntegralNumber () is true.  This is false for other values,
+     *          such as strings.
+     */
+    template<class Int = std::int64_t>
+    bool
+    isInt () const noexcept
+    {
+        static_assert (std::is_integral<Int>::value && !std::is_same<Int, bool>::value,
+                       "isInt () requires an integer type");
+
+        switch (m_data.large.kind)
+        {
+            case KIND_INT:
+                if (m_data.large.intValue < 0)
+                {
+                    return std::is_signed<Int>::value &&
+                           m_data.large.intValue >= static_cast<std::int64_t> ((std::numeric_limits<Int>::min) ());
+                }
+                return static_cast<std::uint64_t> (m_data.large.intValue) <= getMax<Int> ();
+            case KIND_UINT:
+                return m_data.large.uintValue <= getMax<Int> ();
+            case KIND_INTEGRAL_DOUBLE:
+                // It is -0 or too large.
+                return std::fpclassify (m_data.large.doubleValue) == FP_ZERO;
+            default:
+                return false;
+        }
+    }
+
+    /**
      * Get a number as an integer.
      *
      * This does not truncate.
@@ -380,46 +415,30 @@ public:
      *          the integer type.
      * @return  the number.
      * @throws  JsonException
-     *          if the number does not fit in the type, or if
-     *          isIntegralNumber () is false.
+     *          if isInt () is false for the type.
      */
     template<class Int = std::int64_t>
     Int
     getInt () const
     {
-        static_assert (std::is_integral<Int>::value && !std::is_same<Int, bool>::value,
-                       "getInt () requires an integer type");
-
-        if (!isNumber ())
+        if (!isInt<Int> ())
         {
-            throwTypeError ("getInt ()");
-        }
-        if (m_data.large.kind == KIND_INT)
-        {
-            const std::int64_t value = m_data.large.intValue;
-            if (value >= 0 ? static_cast<std::uint64_t> (value) <= getMax<Int> ()
-                           : std::is_signed<Int>::value &&
-                             value >= static_cast<std::int64_t> ((std::numeric_limits<Int>::min) ()))
+            if (!isNumber ())
             {
-                return static_cast<Int> (value);
+                throwTypeError ("getInt ()");
             }
+            throw JsonException (JsonError::RANGE, isIntegralNumber () ? "the number is out of range"
+                                                                       : "the number is not an integer");
         }
-        else if (m_data.large.kind == KIND_UINT)
+        switch (m_data.large.kind)
         {
-            if (m_data.large.uintValue <= getMax<Int> ())
-            {
+            case KIND_INT:
+                return static_cast<Int> (m_data.large.intValue);
+            case KIND_UINT:
                 return static_cast<Int> (m_data.large.uintValue);
-            }
+            default:
+                return 0;       // -0
         }
-        else if (m_data.large.kind == KIND_DOUBLE)
-        {
-            throw JsonException (JsonError::RANGE, "the number is not an integer");
-        }
-        else if (!(m_data.large.doubleValue < 0) && !(m_data.large.doubleValue > 0))
-        {
-            return 0;       // -0
-        }
-        throw JsonException (JsonError::RANGE, "the number is out of range");
     }
 
     /** @return  the number as the closest double. */

@@ -5,6 +5,7 @@ name is a string
 price is a number
 cm is an array
 maker is an object
+price is not an int
 no color
 2 and 1 members
 id 1

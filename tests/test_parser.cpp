@@ -655,8 +655,17 @@ testLongDoubles ()
     ASSERT_EQ (toDouble (("0." + zeros + "1").c_str ()), 0.0);
     ASSERT_EQ (toDouble ("1.7976931348623157e308"), (std::numeric_limits<double>::max) ());
     ASSERT_TRUE (std::isinf (toDouble ("-1e99999999999999999999999999")));
-    ASSERT_EQ (toDouble ("-0.0e1001"), 0.0);
-    ASSERT_TRUE (std::signbit (toDouble ("-0.0e1001")));
+    ASSERT_EQ (toDouble ("-0.0e10010"), 0.0);
+    ASSERT_TRUE (std::signbit (toDouble ("-0.0e10010")));
+    ASSERT_EQ (toDouble ("1.5E+100"), 1.5e100);
+    ASSERT_EQ (toDouble ("1.5E-100"), 1.5e-100);
+
+    // The last digit that is kept can be any one.
+    for (char last = '0'; last <= '9'; ++last)
+    {
+        const std::string text = "1" + std::string (766, '0') + last + "1";
+        ASSERT_EQ (toDouble ((text + "e-768").c_str ()), 1.0);
+    }
 }
 
 // Put tokens at every position relative to the blocks that are read at once.

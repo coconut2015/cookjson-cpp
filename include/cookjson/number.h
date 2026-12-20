@@ -169,11 +169,12 @@ public:
         {
             return negative ? -0.0 : 0.0;
         }
-        if (more)
+        if (more && (out[-1] == '0' || out[-1] == '5'))
         {
-            // It is only important that there is something after the digits.
-            *out++ = '1';
-            --exponent;
+            // This can be the middle between two doubles, and the number is
+            // above it.  There is no middle that ends in 1 or 6.  An additional
+            // digit does not work, since the strtod () of MSVC ignores it.
+            ++out[-1];
         }
 
         if (p != end)
@@ -211,7 +212,8 @@ public:
 private:
     /**
      * The exact middle between two doubles has at most 768 digits.  After more
-     * digits than that, only whether the others are all 0 is important.
+     * digits than that, only whether the others are all 0 is important.  With
+     * all 768 digits, the last one of a middle is 5, or 0 if it has fewer.
      */
     static const int MAX_DIGITS = 768;
 

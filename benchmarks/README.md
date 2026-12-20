@@ -315,3 +315,42 @@ GCC 15.2 on Linux and MSVC 19.52 on Windows, x64, with the release build of CMak
 2026-12-20.  SIMD is SSE4.2.  Each is the median of three runs on shared machines of GitHub,
 all with an AMD EPYC processor.  The runs differ, often by 10 to 30%, so small differences
 do not mean much.
+
+### GCC and MSVC, write the values
+
+The same for the writer.
+
+![Writer, GCC, UTF-8](write-utf8-gcc.svg)
+
+![Writer, MSVC, UTF-8](write-utf8-msvc.svg)
+
+![Writer, GCC, UTF-16](write-utf16-gcc.svg)
+
+![Writer, MSVC, UTF-16](write-utf16-msvc.svg)
+
+| Input | GCC | GCC, SIMD | MSVC | MSVC, SIMD | GCC, UTF-16 | MSVC, UTF-16 | GCC, DOM | MSVC, DOM |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| one small record | 2.03 | 2.01 | 1.32 | 1.29 | 1.21 | 1.51 | 1.76 | 1.07 |
+| records | 1.80 | 1.64 | 1.12 | 0.85 | 0.99 | 1.09 | 1.63 | 0.98 |
+| records, indented | 1.84 | 1.68 | 1.56 | 1.28 | 0.99 | 1.03 | 1.65 | 1.05 |
+| integers | 0.97 | 1.00 | 0.77 | 0.79 | 1.02 | 0.98 | 0.99 | 0.65 |
+| short decimals | 1.27 | 1.22 | 1.11 | 1.10 | 1.25 | 1.17 | 1.27 | 1.05 |
+| 17 digit decimals | 1.43 | 1.42 | 1.28 | 1.28 | 1.33 | 1.28 | 1.39 | 1.22 |
+| short strings | 1.37 | 1.48 | 1.15 | 1.25 | 1.00 | 1.03 | 1.17 | 1.05 |
+| long strings | 3.66 | 0.57 | 2.35 | 0.86 | 1.49 | 1.14 | 3.31 | 2.42 |
+| escaped strings | 1.65 | 1.84 | 1.30 | 1.40 | 0.94 | 1.08 | 1.50 | 1.14 |
+| \u escapes | 3.02 | 1.02 | 1.91 | 0.58 | 0.82 | 0.89 | 1.64 | 1.23 |
+| Chinese strings | 3.12 | 0.89 | 1.47 | 0.98 | 1.09 | 1.46 | 2.61 | 1.68 |
+| nested arrays | 0.87 | 0.86 | 0.67 | 0.68 | 0.75 | 0.74 | 0.20 | 0.29 |
+| literals | 1.08 | 1.11 | 0.82 | 0.83 | 1.00 | 0.82 | 1.08 | 0.86 |
+| large.json | 1.76 | 1.75 | 1.49 | 1.32 | 1.01 | 1.15 | 1.72 | 0.95 |
+| sample.json | 2.34 | 2.12 | 1.68 | 1.83 | 2.56 | 2.94 | 1.84 | 1.42 |
+| alotofkeys.json | 3.98 | 0.93 | 2.24 | 0.88 | 1.36 | 1.70 | 3.00 | 1.83 |
+| mixed.json | 2.54 | 1.70 | 1.72 | 1.28 | 1.04 | 1.43 | 1.83 | 1.04 |
+| paragraphs.json | 3.39 | 0.77 | 2.89 | 0.96 | 1.39 | 2.22 | 3.12 | 2.74 |
+
+The compilers are the same as above, with `-b writeValues -t 20`, 2026-12-20.  These runs were on
+machines with AMD EPYC and Intel Xeon processors, so they differ more.
+
+The DOM of nested arrays is slow since each small array has its own memory, so going through
+it has to wait for the memory.  RapidJSON has them next to each other.

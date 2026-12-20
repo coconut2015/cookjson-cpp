@@ -1,0 +1,45 @@
+Numbers
+=======
+
+Every number is a ``VALUE_NUMBER``. You choose the type when you read it:
+
+.. code-block:: cpp
+
+   int count = parser.getInt<int> ();
+   std::int64_t id = parser.getInt ();      // std::int64_t is the default
+   double price = parser.getDouble ();
+
+Integers
+--------
+
+``getInt<T> ()`` works with any integer type except ``bool``. It throws an exception
+with ``JsonError::RANGE`` if the number does not fit, or if it has a fraction or an
+exponent. ``2.0`` and ``1e3`` are therefore not integers.
+
+``isIntegralNumber ()`` tells how a number is written, without reading it. It is also true
+for integers that are too large for any type.
+
+Doubles
+-------
+
+``getDouble ()`` gives the closest ``double``, for every number. Numbers that are too large
+give infinity. The locale of the program does not matter.
+
+Other types
+-----------
+
+``getString ()`` returns a number as it is in the document. Use it for types such as
+decimals or big integers.
+
+An example
+----------
+
+.. literalinclude:: ../../tests/docs/numbers.cpp
+   :language: cpp
+   :start-at: #include <iostream>
+
+.. literalinclude:: ../../tests/docs/numbers.txt
+   :language: text
+
+An exception from ``getInt ()`` does not stop the parser. As here, you can read the same
+number in another way, or go on with ``next ()``.

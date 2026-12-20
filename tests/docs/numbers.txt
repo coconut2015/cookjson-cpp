@@ -1,0 +1,4 @@
+3 characters, 200, fits: 200
+2 characters, -1, line 1, column 8, offset 7: the number is out of range
+3 characters, 2, line 1, column 12, offset 11: the number is not an integer
+23 characters, 1.23457e+22, line 1, column 17, offset 16: the number is out of range

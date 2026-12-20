@@ -1,0 +1,36 @@
+UTF-16
+======
+
+If the text is already UTF-16, parse it as it is, with ``Utf16MemorySource``:
+
+.. literalinclude:: ../../tests/docs/utf16.cpp
+   :language: cpp
+   :start-at: #include <iostream>
+
+.. literalinclude:: ../../tests/docs/utf16.txt
+   :language: text
+
+The source decides the encoding. Nothing is converted to UTF-8:
+
+- ``getString ()`` returns a ``Utf16StringRef``.
+- ``getString (str)`` copies to a ``std::u16string``, or any string type that has
+  ``assign (const char16_t*, std::size_t)``.
+- Columns and offsets count 16-bit code units instead of bytes.
+
+The code units have to be in the byte order of the machine.
+
+Other sources
+-------------
+
+``FileSource`` and ``StreamSource`` only read UTF-8. For UTF-16 from somewhere else, write
+:doc:`a source <sources>` that has ``char16_t`` in ``read ()`` and declares it:
+
+.. code-block:: cpp
+
+   class MySource
+   {
+   public:
+       typedef char16_t char_type;
+
+       bool read (const char16_t*& begin, const char16_t*& end);
+   };

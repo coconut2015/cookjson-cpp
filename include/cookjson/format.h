@@ -180,12 +180,15 @@ private:
     static int
     countDigits (std::uint64_t value)
     {
-        int count = 1;
-        for (; value >= 10000; value /= 10000)
+        static const std::uint64_t powers[] =
         {
-            count += 4;
-        }
-        return count + (value >= 10 ? 1 : 0) + (value >= 100 ? 1 : 0) + (value >= 1000 ? 1 : 0);
+            0, 10, 100, 1000, 10000, 100000, 1000000, 10000000, 100000000, 1000000000, 10000000000,
+            100000000000, 1000000000000, 10000000000000, 100000000000000, 1000000000000000,
+            10000000000000000, 100000000000000000, 1000000000000000000, 10000000000000000000ull
+        };
+        // 1233 / 4096 is about log10 (2), so this is the count, or one less.
+        const int count = ((64 - DoubleConverter::countLeadingZeros (value | 1)) * 1233) >> 12;
+        return count + (value >= powers[count] ? 1 : 0);
     }
 
     template<class Char>
@@ -236,14 +239,29 @@ private:
         bits &= ~(static_cast<std::uint64_t> (1) << 63);
         int exponent = 0;
         std::uint64_t decimal = bits == 0 ? 0 : toDecimal (bits, exponent);
-        while (decimal != 0 && decimal % 10 == 0)
+        if (decimal != 0)
         {
-            decimal /= 10;
-            ++exponent;
+            // Short numbers such as 0.5 have many zeros here.
+            removeZeros (decimal, exponent, 100000000, 8);
+            removeZeros (decimal, exponent, 10000, 4);
+            removeZeros (decimal, exponent, 100, 2);
+            removeZeros (decimal, exponent, 10, 1);
         }
         const int count = static_cast<int> (format (decimal, digits) - digits);
         point = count + exponent;
         return count;
+    }
+
+    /** Remove zeros at the end, if there are as many as the power has. */
+    static void
+    removeZeros (std::uint64_t& decimal, int& exponent, std::uint64_t power, int count)
+    {
+        const std::uint64_t rest = decimal / power;
+        if (rest * power == decimal)
+        {
+            decimal = rest;
+            exponent += count;
+        }
     }
 
     /** Get the shortest decimal * 10^exponent for the bits of a positive double. */

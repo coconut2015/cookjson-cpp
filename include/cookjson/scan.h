@@ -16,6 +16,7 @@
 #ifndef COOKJSON_SCAN_H
 #define COOKJSON_SCAN_H
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -128,6 +129,81 @@ findStringEnd (const Char* pos, const Char* end)
         ++pos;
     }
     return pos;
+}
+
+#if COOKJSON_FIND_LOW_BIT
+/** Load 1 to 7 characters of UTF-8.  The others are 0. */
+inline std::uint64_t
+loadPart (const char* pos, std::size_t size)
+{
+    if (size >= 4)
+    {
+        // These overlap, with the same bits.
+        std::uint32_t first;
+        std::uint32_t last;
+        std::memcpy (&first, pos, sizeof (first));
+        std::memcpy (&last, pos + size - 4, sizeof (last));
+        return first | (static_cast<std::uint64_t> (last) << (8 * (size - 4)));
+    }
+    return static_cast<std::uint64_t> (static_cast<unsigned char> (pos[0])) |
+           (static_cast<std::uint64_t> (static_cast<unsigned char> (pos[size / 2])) << (8 * (size / 2))) |
+           (static_cast<std::uint64_t> (static_cast<unsigned char> (pos[size - 1])) << (8 * (size - 1)));
+}
+
+/** Load 1 to 3 code units of UTF-16.  The others are 0. */
+inline std::uint64_t
+loadPart (const char16_t* pos, std::size_t size)
+{
+    return static_cast<std::uint64_t> (pos[0]) |
+           (static_cast<std::uint64_t> (pos[size / 2]) << (16 * (size / 2))) |
+           (static_cast<std::uint64_t> (pos[size - 1]) << (16 * (size - 1)));
+}
+#endif
+
+/**
+ * Copy the characters before the first one that findStringEnd () finds.
+ *
+ * @param   pos
+ *          the first character.
+ * @param   end
+ *          the end of the characters.
+ * @param   out
+ *          where to copy to.  It needs space for CharBlock::SIZE characters
+ *          more than there are.  This is moved behind the copy.
+ * @return  the position of the character, or end.
+ */
+template<class Char>
+inline const Char*
+copyStringPart (const Char* pos, const Char* end, Char*& out)
+{
+#if COOKJSON_FIND_LOW_BIT
+    typedef CharBlock<Char> Block;
+
+    while (pos != end)
+    {
+        const std::size_t size = static_cast<std::size_t> (end - pos);
+        const bool full = size >= Block::SIZE;
+        const std::uint64_t block = full ? Block::load (pos) : loadPart (pos, size);
+        std::memcpy (out, &block, sizeof (block));
+        // The zeros after a part are found too.
+        const std::uint64_t found = Block::findBelow (block, 0x20) |
+                                    Block::findBelow (block ^ (Block::ONES * '"'), 1) |
+                                    Block::findBelow (block ^ (Block::ONES * '\\'), 1);
+        if (found != 0)
+        {
+            const std::size_t count = countTrailingZeros (found) / (8 * sizeof (Char));
+            out += count;
+            return pos + count;
+        }
+        pos += Block::SIZE;
+        out += Block::SIZE;
+    }
+    return end;
+#else
+    const Char* const next = findStringEnd (pos, end);
+    out = std::copy (pos, next, out);
+    return next;
+#endif
 }
 
 /**

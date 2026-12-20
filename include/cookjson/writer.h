@@ -74,15 +74,14 @@ public:
     explicit JsonWriter (Output& output, unsigned int indent = 0, bool writeBOM = false,
                          const Allocator& allocator = Allocator ())
     : m_output (output),
-      m_buffer (BUFFER_SIZE, char_type (), RebindAllocator<char_type> (allocator)),
       m_levels (RebindAllocator<State> (allocator)),
-      m_size (0),
+      m_pos (m_buffer),
       m_indent (indent),
       m_state (State::ROOT)
     {
         if (writeBOM)
         {
-            setEnd (addBOM (getEnd ()));
+            m_pos = addBOM (m_pos);
         }
     }
 
@@ -201,14 +200,13 @@ public:
         {
             throwStateError ("writeKey ()");
         }
-        startItem (m_state == State::FIRST_KEY);
-        writeString (key);
-        reserve (2);
-        add (':');
+        char_type* out = writeString (startItem (m_state == State::FIRST_KEY, 1), key);
+        *out++ = ':';
         if (m_indent != 0)
         {
-            add (' ');
+            *out++ = ' ';
         }
+        m_pos = out;
         m_state = State::AFTER_KEY;
     }
 
@@ -237,7 +235,6 @@ public:
     void
     write (std::nullptr_t)
     {
-        startValue ();
         writeLiteral ("null", 4);
     }
 
@@ -253,7 +250,6 @@ public:
     void
     write (T value)
     {
-        startValue ();
         if (value)
         {
             writeLiteral ("true", 4);
@@ -279,9 +275,7 @@ public:
         static_assert (sizeof (T) <= sizeof (std::int64_t), "the integer type is too large");
 
         typedef typename std::conditional<std::is_signed<T>::value, std::int64_t, std::uint64_t>::type Wide;
-        startValue ();
-        reserve (NumberFormatter::MAX_SIZE);
-        setEnd (NumberFormatter::format (static_cast<Wide> (value), getEnd ()));
+        m_pos = NumberFormatter::format (static_cast<Wide> (value), startValue (NumberFormatter::MAX_SIZE));
     }
 
     /**
@@ -303,9 +297,7 @@ public:
     {
         const double number = static_cast<double> (value);
         checkFinite (number);
-        startValue ();
-        reserve (NumberFormatter::MAX_SIZE);
-        setEnd (NumberFormatter::format (number, getEnd ()));
+        m_pos = NumberFormatter::format (number, startValue (NumberFormatter::MAX_SIZE));
     }
 
     /**
@@ -326,8 +318,7 @@ public:
     void
     write (const string_ref_type& text)
     {
-        startValue ();
-        writeString (text);
+        m_pos = writeString (startValue (1), text);
     }
 
     /**
@@ -457,7 +448,7 @@ public:
         {
             throw JsonException (JsonError::STATE, "the document is not complete");
         }
-        flush ();
+        flush (m_pos);
     }
 
 private:
@@ -479,33 +470,32 @@ private:
     // It has to be larger than any number.
     static const std::size_t BUFFER_SIZE = 1024;
 
-    /** Make space in the buffer. */
-    void
-    reserve (std::size_t size)
+    // Up to this size, looking for escapes and copying at the same time is faster.
+    static const std::ptrdiff_t SHORT_TEXT = 64;
+
+    /*
+     * The functions below write to a pointer that they get and return, since a
+     * local variable is faster than changing m_pos for each character.
+     */
+
+    /** Make space in the buffer behind a position, and get the new position. */
+    char_type*
+    reserve (char_type* out, std::size_t size)
     {
-        if (BUFFER_SIZE - m_size < size)
-        {
-            flush ();
-        }
+        return static_cast<std::size_t> (m_buffer + BUFFER_SIZE - out) < size ? flush (out) : out;
     }
 
-    void
-    flush ()
+    /** Give the buffer up to a position to the output, and get its start. */
+    char_type*
+    flush (const char_type* end)
     {
-        const std::size_t size = m_size;
-        m_size = 0;
-        if (size != 0)
+        m_pos = m_buffer;
+        if (end != m_buffer)
         {
-            m_output.write (m_buffer.data (), size);
+            m_output.write (m_buffer, static_cast<std::size_t> (end - m_buffer));
         }
+        return m_buffer;
     }
-
-    /** Add a character.  There must be space for it. */
-    void add (char ch) { m_buffer[m_size++] = static_cast<char_type> (ch); }
-
-    char_type* getEnd () { return m_buffer.data () + m_size; }
-
-    void setEnd (const char_type* end) { m_size = static_cast<std::size_t> (end - m_buffer.data ()); }
 
     /** Add a byte order mark in UTF-8. */
     static char*
@@ -525,48 +515,54 @@ private:
         return pos;
     }
 
-    /** Start a key or an element: write the comma, and a new line. */
-    void
-    startItem (bool first)
+    /**
+     * Start a key or an element: write the comma, and a new line.
+     *
+     * @return  the position, with space for a number of characters.
+     */
+    char_type*
+    startItem (bool first, std::size_t size)
     {
-        reserve (1);
+        char_type* out = reserve (m_pos, size + 1);
         if (!first)
         {
-            add (',');
+            *out++ = ',';
         }
-        if (m_indent != 0)
-        {
-            startLine ();
-        }
+        return m_indent == 0 ? out : reserve (startLine (out), size);
     }
 
-    void
-    startLine ()
+    COOKJSON_NOINLINE char_type*
+    startLine (char_type* out)
     {
-        reserve (1);
-        add ('\n');
+        out = reserve (out, 1);
+        *out++ = '\n';
         for (std::size_t spaces = m_levels.size () * m_indent; spaces != 0;)
         {
-            reserve (1);
-            const std::size_t count = (std::min) (spaces, BUFFER_SIZE - m_size);
-            std::fill_n (getEnd (), count, static_cast<char_type> (' '));
-            m_size += count;
+            out = reserve (out, 1);
+            const std::size_t count = (std::min) (spaces, static_cast<std::size_t> (m_buffer + BUFFER_SIZE - out));
+            out = std::fill_n (out, count, static_cast<char_type> (' '));
             spaces -= count;
         }
+        return out;
     }
 
-    /** Write what is before a value, and set the state after it. */
-    void
-    startValue ()
+    /**
+     * Write what is before a value, and set the state after it.
+     *
+     * @return  the position, with space for a number of characters.
+     */
+    char_type*
+    startValue (std::size_t size)
     {
+        if (m_state == State::NEXT_ELEMENT || m_state == State::FIRST_ELEMENT)
+        {
+            char_type* const out = startItem (m_state == State::FIRST_ELEMENT, size);
+            m_state = State::NEXT_ELEMENT;
+            return out;
+        }
         if (m_state == State::AFTER_KEY)
         {
             m_state = State::NEXT_KEY;
-        }
-        else if (m_state == State::NEXT_ELEMENT || m_state == State::FIRST_ELEMENT)
-        {
-            startItem (m_state == State::FIRST_ELEMENT);
-            m_state = State::NEXT_ELEMENT;
         }
         else if (m_state == State::ROOT)
         {
@@ -577,15 +573,16 @@ private:
             throw JsonException (JsonError::STATE, m_state == State::DONE ? "the document is already complete"
                                                                           : "a value in an object needs a key");
         }
+        return reserve (m_pos, size);
     }
 
     void
     startStructure (char ch, State state)
     {
-        startValue ();
+        char_type* const out = startValue (1);
         m_levels.push_back (m_state);
-        reserve (1);
-        add (ch);
+        *out = static_cast<char_type> (ch);
+        m_pos = out + 1;
         m_state = state;
     }
 
@@ -599,22 +596,16 @@ private:
         const bool empty = m_state == first;
         m_state = m_levels.back ();
         m_levels.pop_back ();
-        if (m_indent != 0 && !empty)
-        {
-            startLine ();
-        }
-        reserve (1);
-        add (ch);
+        char_type* const out = reserve (m_indent == 0 || empty ? m_pos : startLine (m_pos), 1);
+        *out = static_cast<char_type> (ch);
+        m_pos = out + 1;
     }
 
+    /** Write a value that is always the same. */
     void
     writeLiteral (const char* text, std::size_t size)
     {
-        reserve (size);
-        for (std::size_t i = 0; i < size; ++i)
-        {
-            add (text[i]);
-        }
+        m_pos = std::copy (text, text + size, startValue (size));
     }
 
     template<class ValueAllocator>
@@ -628,7 +619,6 @@ private:
         }
         else if (number == 0 && std::signbit (number))
         {
-            startValue ();
             writeLiteral ("-0", 2);
         }
         else if (value.template isInt<std::int64_t> ())
@@ -643,78 +633,86 @@ private:
         {
             // It was too large for an integer.
             checkFinite (number);
-            startValue ();
-            reserve (NumberFormatter::MAX_INTEGER_SIZE);
-            setEnd (NumberFormatter::formatInteger (number, getEnd ()));
+            m_pos = NumberFormatter::formatInteger (number, startValue (NumberFormatter::MAX_INTEGER_SIZE));
         }
     }
 
-    void
-    writeString (const string_ref_type& text)
+    /**
+     * Write a string with its quotes.
+     *
+     * @param   out
+     *          the position, with space for a character.
+     * @param   text
+     *          the string.
+     * @return  the new position, with space for 2 characters.
+     */
+    char_type*
+    writeString (char_type* out, const string_ref_type& text)
     {
         const char_type* pos = text.begin ();
         const char_type* const end = text.end ();
-        reserve (1);
-        add ('"');
-        while (true)
+        *out++ = '"';
+        while ((pos = writeText (pos, end, out)) != end)
         {
-            const char_type* const next = findStringEnd (pos, end);
-            writeText (pos, static_cast<std::size_t> (next - pos));
-            if (next == end)
-            {
-                break;
-            }
-            writeEscape (static_cast<unsigned int> (*next));
-            pos = next + 1;
+            out = writeEscape (static_cast<unsigned int> (*pos), reserve (out, 6));
+            ++pos;
         }
-        reserve (1);
-        add ('"');
+        out = reserve (out, 3);
+        *out++ = '"';
+        return out;
     }
 
-    /** Write characters that do not need escapes. */
-    void
-    writeText (const char_type* text, std::size_t size)
+    /**
+     * Write the characters before the first one that needs an escape.
+     *
+     * @return  the position of that character, or end.
+     */
+    const char_type*
+    writeText (const char_type* pos, const char_type* end, char_type*& out)
     {
-        if (BUFFER_SIZE - m_size < size)
+        if (end - pos <= SHORT_TEXT)
         {
-            flush ();
-            if (size >= BUFFER_SIZE)
-            {
-                m_output.write (text, size);
-                return;
-            }
+            out = reserve (out, SHORT_TEXT + CharBlock<char_type>::SIZE);
+            return copyStringPart (pos, end, out);
         }
-        if (size != 0)
+        const char_type* const next = findStringEnd (pos, end);
+        const std::size_t size = static_cast<std::size_t> (next - pos);
+        out = reserve (out, size);
+        if (size > BUFFER_SIZE)
         {
-            std::memcpy (getEnd (), text, size * sizeof (char_type));
-            m_size += size;
+            m_output.write (pos, size);     // without a copy
+            return next;
         }
+        std::memcpy (out, pos, size * sizeof (char_type));
+        out += size;
+        return next;
     }
 
-    void
-    writeEscape (unsigned int ch)
+    /** Write an escape.  There must be space for 6 characters. */
+    static char_type*
+    writeEscape (unsigned int ch, char_type* out)
     {
         static const char shortEscapes[] = "btn\0fr";       // from 8 on
         static const char hexDigits[] = "0123456789abcdef";
 
-        reserve (6);
-        add ('\\');
+        *out++ = '\\';
         if (ch >= 0x20)
         {
-            add (static_cast<char> (ch));
+            *out++ = static_cast<char_type> (ch);
         }
         else if (ch >= 8 && ch <= 13 && ch != 11)
         {
-            add (shortEscapes[ch - 8]);
+            *out++ = static_cast<char_type> (shortEscapes[ch - 8]);
         }
         else
         {
-            add ('u');
-            add ('0');
-            add ('0');
-            add (hexDigits[ch >> 4]);
-            add (hexDigits[ch & 15]);
+            *out++ = 'u';
+            *out++ = '0';
+            *out++ = '0';
+            *out++ = static_cast<char_type> (hexDigits[ch >> 4]);
+            *out++ = static_cast<char_type> (hexDigits[ch & 15]);
         }
+        return out;
     }
 
     static void
@@ -735,12 +733,12 @@ private:
     }
 
     Output&     m_output;
-    std::vector<char_type, RebindAllocator<char_type> > m_buffer;
     // The state after each object and array that is not ended
-    std::vector<State, RebindAllocator<State> >         m_levels;
-    std::size_t     m_size;         // of the used part of the buffer
+    std::vector<State, RebindAllocator<State> > m_levels;
+    char_type*      m_pos;          // the end of the used part of the buffer
     unsigned int    m_indent;
     State           m_state;
+    char_type       m_buffer[BUFFER_SIZE];
 };
 
 /**

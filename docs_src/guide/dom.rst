@@ -30,6 +30,47 @@ Reading
 - The text of ``getString ()`` is valid until the value is changed, moved or destroyed. The
   document is not needed after parsing.
 
+Finding a value by its path
+---------------------------
+
+``findPointer ()`` finds a value with a `JSON Pointer
+<https://www.rfc-editor.org/rfc/rfc6901>`__, such as ``/items/0/id``. It is for paths that come
+from a configuration file or a user:
+
+.. literalinclude:: ../../tests/docs/dom.cpp
+   :language: cpp
+   :start-after: // [pointer]
+   :end-before: // [pointer end]
+
+With ``{ "items": [ { "id": 12, "a/b": true } ] }``, this prints for three pointers:
+
+.. literalinclude:: ../../tests/docs/dom.txt
+   :language: text
+   :lines: 14-16
+
+- Each part after a ``/`` is a key of an object, or an index of an array. The empty pointer is the
+  value itself.
+- In a key, write ``~1`` for ``/`` and ``~0`` for ``~``.
+- If the value is not there, the result is ``nullptr``. If the text is not a pointer, such as
+  ``items/0``, there is an exception with ``JsonError::SYNTAX``.
+
+Comparing
+---------
+
+``==`` compares two values with everything in them:
+
+.. literalinclude:: ../../tests/docs/dom.cpp
+   :language: cpp
+   :start-after: // [compare]
+   :end-before: // [compare end]
+
+.. literalinclude:: ../../tests/docs/dom.txt
+   :language: text
+   :lines: 17-18
+
+- Numbers are equal if they have the same value, so ``2`` and ``2.0`` are.
+- The order of the keys of an object does not matter. If it is the same, comparing is faster.
+
 Files, and parts of a document
 ------------------------------
 

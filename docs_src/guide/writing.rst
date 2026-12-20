@@ -53,6 +53,26 @@ If a call would make the document invalid, such as a value without a key in an o
 an exception with ``JsonError::STATE``. So does ``finish ()`` if an object or array was not
 ended. Only duplicate keys are not found.
 
+Text that is already JSON
+-------------------------
+
+``writeRaw ()`` writes a value that you have as JSON text, such as one from a cache or a database,
+without parsing it:
+
+.. literalinclude:: ../../tests/docs/writing.cpp
+   :language: cpp
+   :start-after: // [raw]
+   :end-before: // [raw end]
+
+With ``[1,2,3]``, this prints:
+
+.. literalinclude:: ../../tests/docs/writing.txt
+   :language: text
+   :lines: 10
+
+The text is written as it is, also in an indented document. It is not checked, so it has to be
+exactly one value. If you are not sure that it is, use ``write (parseJson (text))``.
+
 Files and streams
 -----------------
 
@@ -147,3 +167,7 @@ Strings
 
 Only quotes, backslashes and control characters are escaped. Everything else is written as it
 is, and not checked: your strings have to be valid UTF-8 or UTF-16.
+
+If you are not sure that they are, call ``setValidateEncoding (true)`` of the writer. A key or
+string that is not valid then throws an exception with ``JsonError::SYNTAX``, and is not written.
+This also checks the text for ``writeRaw ()``.

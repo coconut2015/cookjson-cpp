@@ -27,6 +27,7 @@
 #include <vector>
 
 #include "buffer.h"
+#include "encoding.h"
 #include "event.h"
 #include "exception.h"
 #include "number.h"
@@ -76,8 +77,8 @@ public:
  * Utf16MemorySource or Utf16FileSource, both the input and the strings are
  * UTF-16.  Nothing is converted between the encodings.
  *
- * The parser checks the JSON syntax, but not whether the characters in
- * strings are valid UTF-8 or UTF-16.
+ * The parser checks the JSON syntax.  It only checks if the characters in
+ * strings are valid UTF-8 or UTF-16 after setValidateEncoding (true).
  *
  * @tparam  Source
  *          the input, such as MemorySource.  See source.h.
@@ -146,6 +147,7 @@ public:
       m_eof (false),
       m_integral (false),
       m_allowComments (false),
+      m_validateEncoding (false),
       m_state (State::ROOT),
       m_event (Event::NONE),
       m_eventLine (1),
@@ -174,6 +176,27 @@ public:
      * @since   1.0
      */
     void setAllowComments (bool allowComments) { m_allowComments = allowComments; }
+
+    /**
+     * Check if the encoding of strings is validated.
+     *
+     * @return  whether it is validated.
+     * @since   1.0
+     */
+    bool isValidateEncoding () const { return m_validateEncoding; }
+
+    /**
+     * Set whether to check that keys and strings are valid UTF-8 or UTF-16.
+     * The default is false, since it takes time.
+     *
+     * If one is not, next () throws an exception with JsonError::SYNTAX and the
+     * position where the string starts.  Comments are not checked.
+     *
+     * @param   validateEncoding
+     *          whether to check the encoding.
+     * @since   1.0
+     */
+    void setValidateEncoding (bool validateEncoding) { m_validateEncoding = validateEncoding; }
 
     /**
      * Check if there are more events.
@@ -1195,6 +1218,10 @@ private:
             else if (*pos == '"')
             {
                 endToken ();
+                if (m_validateEncoding)
+                {
+                    checkEncoding ();
+                }
                 ++m_pos;
                 return;
             }
@@ -1209,6 +1236,17 @@ private:
             {
                 throwUnexpected (get ());
             }
+        }
+    }
+
+    /** Check the string that was just read. */
+    COOKJSON_NOINLINE void
+    checkEncoding () const
+    {
+        if (!isValidText (m_text.begin (), m_text.end ()))
+        {
+            throwError (JsonError::SYNTAX, sizeof (char_type) == 1 ? "the string is not valid UTF-8"
+                                                                   : "the string is not valid UTF-16", getLocation ());
         }
     }
 
@@ -1484,6 +1522,7 @@ private:
     bool            m_eof;
     bool            m_integral;
     bool            m_allowComments;
+    bool            m_validateEncoding;
 
     State           m_state;
     Event           m_event;

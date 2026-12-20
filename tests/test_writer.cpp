@@ -83,6 +83,9 @@ REJECTS_NULL (nullKey, writeKey (std::declval<T> ()));
 REJECTS_NULL (nullObject, startObject (std::declval<T> ()));
 REJECTS_NULL (nullArray, startArray (std::declval<T> ()));
 REJECTS_NULL (nullMember, write (std::declval<T> (), 1));
+REJECTS_NULL (nullRaw, writeRaw (std::declval<T> ()));
+REJECTS_NULL (nullRawKey, writeRaw (std::declval<T> (), "1"));
+REJECTS_NULL (nullRawValue, writeRaw ("a", std::declval<T> ()));
 
 static std::u16string
 toUtf16 (const std::string& ascii)
@@ -463,6 +466,72 @@ testAllocator ()
 }
 
 static void
+testRaw ()
+{
+    const std::string large = "[" + std::string (5000, ' ') + "]";
+    std::string json;
+    StringOutput output (json);
+    Writer writer (output, 1);
+    writer.startObject ();
+    writer.writeKey ("a");
+    writer.writeRaw ("{\"x\": [1]}");
+    writer.writeRaw ("b", "2");
+    writer.writeRaw (std::string ("c"), cookjson::StringRef ("345", 1));
+    writer.startArray ("d");
+    writer.writeRaw (large);
+    writer.writeRaw ("null");
+    writer.endArray ();
+    ASSERT_TRUE (getError ([&] { writer.writeRaw ("1"); }) == JsonError::STATE);       // needs a key
+    writer.endObject ();
+    ASSERT_TRUE (getError ([&] { writer.writeRaw ("1"); }) == JsonError::STATE);
+    writer.finish ();
+    ASSERT_EQ (json, "{\n \"a\": {\"x\": [1]},\n \"b\": 2,\n \"c\": 3,\n \"d\": [\n  " + large + ",\n  null\n ]\n}");
+    parseJson (json);
+
+    std::u16string wide;
+    Utf16StringOutput wideOutput (wide);
+    JsonWriter<Utf16StringOutput> wideWriter (wideOutput);
+    wideWriter.writeRaw (u"[1, 2]");
+    wideWriter.finish ();
+    ASSERT_TRUE (wide == u"[1, 2]");
+}
+
+static void
+testEncoding ()
+{
+    const std::string invalid = "a\xff";
+    std::string json;
+    StringOutput output (json);
+    Writer writer (output);
+    ASSERT_TRUE (!writer.isValidateEncoding ());
+    writer.startObject ();
+    writer.write ("not checked", invalid);
+    writer.setValidateEncoding (true);
+    ASSERT_TRUE (writer.isValidateEncoding ());
+    // Nothing is written, so it is possible to go on.
+    ASSERT_TRUE (getError ([&] { writer.writeKey (invalid); }) == JsonError::SYNTAX);
+    ASSERT_TRUE (getError ([&] { writer.startArray (invalid); }) == JsonError::SYNTAX);
+    ASSERT_TRUE (getError ([&] { writer.write ("b", invalid); }) == JsonError::SYNTAX);
+    writer.write ("\xc3\xa9");
+    writer.writeKey ("c");
+    ASSERT_TRUE (getError ([&] { writer.writeRaw ("\"\xc3\""); }) == JsonError::SYNTAX);
+    ASSERT_TRUE (getError ([&] { writer.write (JsonValue (invalid)); }) == JsonError::SYNTAX);
+    writer.writeRaw ("\"\xc3\xa9\"");
+    writer.endObject ();
+    writer.finish ();
+    ASSERT_EQ (json, "{\"not checked\":\"a\xff\",\"b\":\"\xc3\xa9\",\"c\":\"\xc3\xa9\"}");
+
+    std::u16string wide;
+    Utf16StringOutput wideOutput (wide);
+    JsonWriter<Utf16StringOutput> wideWriter (wideOutput);
+    wideWriter.setValidateEncoding (true);
+    ASSERT_TRUE (getError ([&] { wideWriter.write (std::u16string (1, 0xd83d)); }) == JsonError::SYNTAX);
+    wideWriter.write (std::u16string { 0xd83d, 0xde00 });
+    wideWriter.finish ();
+    ASSERT_EQ (wide.size (), 4u);
+}
+
+static void
 testBOM ()
 {
     std::string json;
@@ -655,6 +724,8 @@ main (int argc, const char* argv[])
     testPointers ();
     testWrongCalls ();
     testAllocator ();
+    testRaw ();
+    testEncoding ();
     testBOM ();
     testDom ();
     testOutputs ();

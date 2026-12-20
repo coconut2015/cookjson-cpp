@@ -69,10 +69,29 @@ writeItems (const std::vector<Item>& items)
 }
 // [pieces end]
 
+// [raw]
+void
+writeResponse (const std::string& cached)
+{
+    std::string json;
+    cookjson::StringOutput output (json);
+    cookjson::JsonWriter<cookjson::StringOutput> writer (output);
+
+    writer.startObject ();
+    writer.write ("status", 200);
+    writer.writeRaw ("data", cached);
+    writer.endObject ();
+    writer.finish ();
+
+    std::cout << json << '\n';
+}
+// [raw end]
+
 int
 main ()
 {
     changeValue ();
     writeItems ({ { "lamp", 12.5, 3 }, { "a \"big\" table", 100, 1 } });
+    writeResponse ("[1,2,3]");
     return 0;
 }

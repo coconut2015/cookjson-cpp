@@ -290,6 +290,9 @@ root["tags"].getArray ().push_back ("blue");
 
 * A `JsonValue` is a normal C++ value: `=` copies everything in it, and `std::move ()` moves.
 * `value["key"]` and `value[0]` throw if there is no such value, and never add one.
+* `root.findPointer ("/items/0/id")` finds a value with a JSON Pointer (RFC 6901), or returns
+  `nullptr`.
+* `==` compares values with everything in them.  The order of the keys does not matter.
 * Reading a value as the wrong type throws.  `getType ()`, `isString ()` and such tell the type.
 * A `JsonArray` is a `std::vector`.  A `JsonObject` keeps the order of its keys, and compares
   them one by one to find one.
@@ -358,9 +361,11 @@ order of the machine.
 * Every error is a `JsonException`.  Errors in the document have the line and column.
 * `\u` escapes are converted to the encoding of the input, and unpaired surrogates
   in them are errors.
+* Strings are only checked for valid UTF-8 or UTF-16 after `setValidateEncoding (true)` on the
+  parser or the writer.
 
-Strings are not checked for valid UTF-8 or UTF-16.  A parser or writer must be used from
-one thread at a time.  Several threads can read the same `JsonValue` if none changes it.
+A parser or writer must be used from one thread at a time.  Several threads can read the same
+`JsonValue` if none changes it.
 
 ## Build and test
 

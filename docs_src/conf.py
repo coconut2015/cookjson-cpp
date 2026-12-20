@@ -113,12 +113,17 @@ ai_text_notes = '''
   `readValue (parser)` the value at the current event. `value["key"]` throws if the key is
   missing and never adds it, `value.find ("key")` returns `nullptr`.
   `value.isInt<T> ()` tells if `getInt<T> ()` works.
+- `value.findPointer ("/items/0/id")` finds a value with a JSON Pointer, or returns `nullptr`.
+  `==` compares two values with everything in them.
 - All errors are a `cookjson::JsonException`.
 - A `JsonValue` is a normal value: `=` copies it. `getArray ()` is a `std::vector`, and
   `getObject ().set ("key", value)` adds or replaces a key.
 - `toJson (value)` returns a `JsonValue` as text, and `toJson (value, 2)` indents it. To write piece
   by piece, use `JsonWriter` with `startObject ()`, `write ("key", value)`, `endObject ()` and
-  others. Always call its `finish ()` at the end, or the last part is missing.
+  others. Always call its `finish ()` at the end, or the last part is missing. `writeRaw ()` writes
+  text that is already JSON.
+- `setValidateEncoding (true)` of the parser and the writer checks that strings are valid UTF-8 or
+  UTF-16. They are not checked by default.
 - The source must outlive the parser. `FileSource<>` and `StreamSource<>` are templates,
   and so are `Utf16FileSource<>` and `Utf16StreamSource<>` for UTF-16.
 '''

@@ -27,7 +27,8 @@ What an exception has
    * - ``JsonError``
      - Meaning
    * - ``SYNTAX``
-     - The input is not valid JSON.
+     - The input is not valid JSON, the text for ``findPointer ()`` is not a JSON Pointer, or the
+       :doc:`encoding <strings>` is validated and not valid.
    * - ``UNEXPECTED_EOF``
      - The input ended in the middle of the document.
    * - ``STATE``
@@ -52,7 +53,8 @@ event and you can go on.
 
 If the output or the allocator throws, the writer cannot go on. After ``JsonError::STATE``, nothing
 was written by that call and you can go on. After ``JsonError::RANGE``, only the number is missing,
-so you can write another value: its key, and what is before it in a ``JsonValue``, were written.
+so you can write another value: its key, and what is before it in a ``JsonValue``, were written. The
+same is true after ``JsonError::SYNTAX``, for a string that is not valid UTF-8 or UTF-16.
 
 Your own errors
 ---------------

@@ -20,7 +20,7 @@ namespace cookjson
 {
 
 /**
- * The parser events.  They match javax.json.stream.JsonParser.Event.
+ * The parser events.
  */
 enum class Event
 {

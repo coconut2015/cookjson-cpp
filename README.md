@@ -1,5 +1,11 @@
 # cookjson-cpp
 
+[![C++11](https://img.shields.io/badge/C%2B%2B-11-blue)](CMakeLists.txt)
+[![Header-only](https://img.shields.io/badge/header--only-yes-brightgreen)](include)
+[![No dependencies](https://img.shields.io/badge/dependencies-none-brightgreen)](CMakeLists.txt)
+[![UTF-8 and UTF-16](https://img.shields.io/badge/JSON-UTF--8%20%7C%20UTF--16-blue)](#utf-16)
+[![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE.txt)
+
 A header-only C++11 pull parser for UTF-8 and UTF-16 JSON, with no dependencies.
 
 ```cpp

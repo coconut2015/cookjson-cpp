@@ -29,10 +29,12 @@ standard.
    * - Text that is not valid UTF-8 or UTF-16 in a string
      - Not checked. The string has it as it is.
    * - The same key twice in an object
-     - Not checked. Both are events.
+     - Not checked. Both are events. A ``JsonValue`` has both, and finds the last one.
    * - Anything after the document
      - Not checked, unless ``finish ()`` is called
 
-There is no limit for the nesting of objects and arrays, or for the length of strings and
+The parser has no limit for the nesting of objects and arrays, or for the length of strings and
 numbers, other than the memory. The parser does not use recursion, but your functions may
 do so. If the input is not trusted, check ``getDepth ()`` before you call them.
+
+A ``JsonValue`` can have 1000 levels, unless you pass another limit to ``readValue ()``.

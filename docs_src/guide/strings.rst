@@ -1,7 +1,7 @@
 Strings
 =======
 
-``getString ()`` returns the text of a ``KEY_NAME``, ``VALUE_STRING`` or
+``getString ()`` of the parser returns the text of a ``KEY_NAME``, ``VALUE_STRING`` or
 ``VALUE_NUMBER``. Escapes such as ``\n`` and ``\u00e9`` are already replaced.
 
 .. warning::
@@ -47,6 +47,12 @@ Compare before calling ``next ()``, as above. This is wrong:
    if (key == "name")      // key is no longer valid
 
 With C++17 or later, a ``StringRef`` converts to ``std::string_view``.
+
+Values in memory
+----------------
+
+``getString ()`` of a ``JsonValue`` works in the same ways, but its text stays valid until the
+value is changed, moved or destroyed. It is only for strings: the text of a number is not kept.
 
 Characters that are not valid
 -----------------------------

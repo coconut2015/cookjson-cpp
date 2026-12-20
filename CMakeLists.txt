@@ -43,6 +43,10 @@ if (COOKJSON_BUILD_TESTS)
 	target_link_libraries (example_parser PRIVATE cookjson::cookjson)
 	add_test (NAME example_parser COMMAND example_parser)
 
+	add_executable (example_dom examples/example_dom.cpp)
+	target_link_libraries (example_dom PRIVATE cookjson::cookjson)
+	add_test (NAME example_dom COMMAND example_dom)
+
 	# The examples of the documentation, with the output that it shows.
 	foreach (name allocator dom errors events nested numbers source utf16)
 		add_executable (docs_${name} tests/docs/${name}.cpp)

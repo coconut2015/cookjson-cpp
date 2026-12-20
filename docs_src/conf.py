@@ -94,14 +94,17 @@ html_copy_source = False
 
 # For ai_text, which writes the pages as text: the start of llms.txt.
 ai_text_summary = '''
-cookjson-cpp is a header-only C++11 pull parser for UTF-8 and UTF-16 JSON, with no
-dependencies. It can also read values into memory (a DOM). There is no JSON writer.
+cookjson-cpp is a header-only C++11 library to read UTF-8 and UTF-16 JSON, with no
+dependencies. It has a DOM, `JsonValue`, and a pull parser, `JsonParser`. There is no JSON
+writer.
 '''
 ai_text_notes = '''
 - Include `<cookjson.h>`. Everything is in the namespace `cookjson`.
-- Call `next ()` to move to the next event. `hasNext ()` is false after the root value.
+- Use `parseJson ()` to read a document into memory, and `JsonParser` for large documents or to
+  fill your own classes. Both work together with `readValue (parser)`.
+- With the parser, call `next ()` to move to the next event. `hasNext ()` is false after the root value.
 - After `KEY_NAME`, call `next ()` to move to the value before reading it.
-- The result of `getString ()` is only valid until the next `next ()`. To keep the text, or
+- The result of `getString ()` of the parser is only valid until the next `next ()`. To keep the text, or
   to compare a key after moving to its value, copy it with `getString (str)`.
 - There is no function to skip an object or array. The page about nested objects has one to
   copy, `skipValue ()`. Use it for keys that you do not know.
@@ -112,5 +115,7 @@ ai_text_notes = '''
   missing and never adds it, `value.find ("key")` returns `nullptr`.
   `value.isInt<T> ()` tells if `getInt<T> ()` works.
 - All errors are a `cookjson::JsonException`.
+- A `JsonValue` is a normal value: `=` copies it. `getArray ()` is a `std::vector`, and
+  `getObject ().set ("key", value)` adds or replaces a key.
 - The source must outlive the parser. `FileSource<>` and `StreamSource<>` are templates.
 '''

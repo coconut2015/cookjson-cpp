@@ -21,6 +21,9 @@ its calls can be inlined.
 
 The source has to exist for as long as the parser, and can only be read once.
 
+To read a document into memory from any of these, give the parser to ``readValue ()``, see
+:doc:`dom`. For text that is already in memory, ``parseJson ()`` does not need a source.
+
 Memory
 ------
 

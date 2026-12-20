@@ -37,6 +37,16 @@ Files, and parts of a document
 at the current event, and the parser is at the end of it afterwards. Before the first event it
 reads the whole document, and at a key it reads the value of the key.
 
+This reads a whole file:
+
+.. code-block:: cpp
+
+   std::ifstream stream ("data.json", std::ios::binary);
+   cookjson::StreamSource<> source (stream);
+   cookjson::JsonParser<cookjson::StreamSource<> > parser (source);
+   cookjson::JsonValue root = cookjson::readValue (parser);
+   parser.finish ();
+
 This reads one element after the other, so that a large array is never in memory as a whole:
 
 .. literalinclude:: ../../tests/docs/dom.cpp

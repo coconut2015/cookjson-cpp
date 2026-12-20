@@ -8,11 +8,21 @@
 [![UTF-8 and UTF-16](https://img.shields.io/badge/JSON-UTF--8%20%7C%20UTF--16-blue)](#utf-16)
 [![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE.txt)
 
-A header-only C++11 pull parser and DOM for UTF-8 and UTF-16 JSON, with no dependencies.
+A header-only C++11 library to read UTF-8 and UTF-16 JSON, with no dependencies.  There are two
+ways to read a document.
+
+**The DOM** reads it into memory as a tree of values:
 
 ```cpp
 #include <cookjson.h>
 
+cookjson::JsonValue root = cookjson::parseJson ("{ \"items\": [ { \"id\": 12 } ] }");
+int id = root["items"][0]["id"].getInt<int> ();
+```
+
+**The pull parser** gives your code one event after the other, and does not keep the document:
+
+```cpp
 cookjson::MemorySource source ("{ \"id\": 12 }");
 cookjson::JsonParser<cookjson::MemorySource> parser (source);
 
@@ -26,24 +36,46 @@ while (parser.hasNext ())
 parser.finish ();   // optional: check that nothing follows the root value
 ```
 
-See [example_parser.cpp](examples/example_parser.cpp) for nested objects.
+| | DOM | Pull parser |
+| --- | --- | --- |
+| Good for | values in any order, or to keep or change them | large documents, or to fill your own classes |
+| Memory | the whole document | usually none, or a small buffer |
+| Speed | fast | fastest |
 
-Or read the whole document into memory:
+You can use both together: the parser goes through a large file, and `readValue (parser)` reads
+the parts that you want into memory.
 
-```cpp
-cookjson::JsonValue root = cookjson::parseJson ("{ \"items\": [ { \"id\": 12 } ] }");
-int id = root["items"][0]["id"].getInt<int> ();
+[example_dom.cpp](examples/example_dom.cpp) and [example_parser.cpp](examples/example_parser.cpp)
+read the same document in each way.
+
+## Installation
+
+Add the `include` directory to your include path, or use CMake:
+
+```cmake
+include (FetchContent)
+FetchContent_Declare (cookjson-cpp
+    GIT_REPOSITORY https://github.com/coconut2015/cookjson-cpp.git
+    GIT_TAG        master)
+FetchContent_MakeAvailable (cookjson-cpp)
+
+target_link_libraries (your_program PRIVATE cookjson::cookjson)
 ```
+
+There is no release yet.  Use a commit instead of `master` to always get the same version.
 
 ## Documentation
 
-The [user guide](https://coconut2015.github.io/cookjson-cpp/) has a
-[quick start](https://coconut2015.github.io/cookjson-cpp/getting-started/quick-start.html),
-explains how to read [nested objects](https://coconut2015.github.io/cookjson-cpp/guide/nested.html),
-[values in memory](https://coconut2015.github.io/cookjson-cpp/guide/dom.html)
-and [files](https://coconut2015.github.io/cookjson-cpp/guide/sources.html), and lists all
-[functions of the parser](https://coconut2015.github.io/cookjson-cpp/reference/parser.html).
-Its source is in [docs_src/](docs_src).
+The [user guide](https://coconut2015.github.io/cookjson-cpp/) starts with a
+[quick start](https://coconut2015.github.io/cookjson-cpp/getting-started/quick-start.html).
+Its main pages are
+
+* [values in memory](https://coconut2015.github.io/cookjson-cpp/guide/dom.html), the DOM
+* [events](https://coconut2015.github.io/cookjson-cpp/guide/events.html) and
+  [nested objects](https://coconut2015.github.io/cookjson-cpp/guide/nested.html) with the parser
+* [files and other sources](https://coconut2015.github.io/cookjson-cpp/guide/sources.html)
+* all functions of the [values](https://coconut2015.github.io/cookjson-cpp/reference/value.html)
+  and the [parser](https://coconut2015.github.io/cookjson-cpp/reference/parser.html)
 
 AI tools can read it as text: [llms.txt](https://coconut2015.github.io/cookjson-cpp/llms.txt)
 has a summary and a list of the pages, and
@@ -66,11 +98,7 @@ an API that is hard to use.  With its streaming parser,
   wrong.  You have to know about `kParseFullPrecisionFlag`.
 * **Errors are easy to miss.**  You have to check `HasParseError ()` after parsing.
 
-Its DOM avoids the callbacks, but has the whole document in memory.  There, `a = b` moves
-the value and leaves `b` null, and `GetInt ()` checks the type with an `assert`, which a
-release build usually does not have.
-
-For example, this reads the `name` and `price` of each item in an array:
+For example, this reads the `name` and `price` of each item in an array, with both parsers:
 
 <table>
 <tr><th>cookjson-cpp</th><th>RapidJSON</th></tr>
@@ -149,14 +177,24 @@ if (reader.HasParseError ()) { /* ... */ }
 
 With cookjson-cpp, your code asks for the next token.  A nested object is a function call,
 and the state is in local variables.  A number is read as the type that you ask for,
-always exactly, and every error is an exception with the line and column.
+always exactly, and an error in the document is an exception with the line and column.
 
-With the DOM of cookjson-cpp, `a = b` is a copy, and a wrong type is an exception.  It can
-also read one part of a document at a time from the parser.
+The DOM of RapidJSON needs no callbacks, but has surprises of its own:
+
+| | cookjson-cpp | RapidJSON |
+| --- | --- | --- |
+| `a = b` | copies | moves, and `b` is then null |
+| `GetInt ()` of `3000000000` or `2.5` | `getInt<int> ()` throws | an `assert`, and a wrong number in a release build |
+| `value["key"]` without that key | throws | an `assert` |
+| Adding a value | `array.push_back (1)` | `array.PushBack (1, document.GetAllocator ())` |
+| Arrays | a `std::vector` | its own class |
+| Exact `double` | always | with `kParseFullPrecisionFlag` |
 
 cookjson-cpp does not write JSON.  If you need that, RapidJSON does.
 
 ## Performance
+
+### Pull parser
 
 You do not have to give up speed for this.  The chart compares getting every string and
 number of a document, with exact numbers in both libraries.  Further right is faster, and
@@ -183,23 +221,56 @@ There, RapidJSON with SIMD is faster with long strings.  See
 [benchmarks](benchmarks/README.md) for UTF-16, files, all numbers, and how to run it on your
 computer.
 
-The DOM is a different picture: it is faster than that of RapidJSON on 8 of the 18 documents,
-and on 4 if RapidJSON uses SIMD.  It usually needs less memory.
+### DOM
 
-## Values in memory
+This is building the DOM, going through all values and freeing it, on the Apple M6.  The number
+of documents on which cookjson-cpp is faster is
 
-`parseJson (text)` returns a `JsonValue`, and `readValue (parser)` reads the value at the
-current event of any parser.
+| | RapidJSON | RapidJSON with SIMD |
+| --- | ---: | ---: |
+| its default allocator | 8 of 18 | 4 of 18 |
+| `CrtAllocator`, which can free single values | 13 of 18 | 7 of 18 |
 
-* A `JsonValue` is a normal C++ value: `=` copies, and `std::move ()` moves.
-* `value["key"]` throws if the key is missing, and never adds it.  `value.find ("key")`
-  returns `nullptr`.
-* Arrays are a `std::vector`, and objects keep the order of their keys.
-* `readValue ()` uses the allocator of the parser.
+Without SIMD in RapidJSON, cookjson-cpp is much faster with long strings, and RapidJSON is 10 to
+20% faster with records.  RapidJSON is about 5 times as fast with small nested arrays.
+cookjson-cpp needs less memory for most documents.
 
-The [guide](https://coconut2015.github.io/cookjson-cpp/guide/dom.html) has examples.
+## Using the DOM
 
-## Template parameters
+`parseJson (text)` reads a document in memory, and `readValue (parser)` reads the value at the
+current event of a parser, so it works with files and streams too.
+
+```cpp
+JsonValue root = parseJson ("{ \"name\": \"lamp\", \"price\": 12.5 }");
+
+if (root["price"].isInt<int> ())                // whether getInt<int> () works
+{
+    int price = root["price"].getInt<int> ();
+}
+if (const JsonValue* size = root.find ("size")) // nullptr if there is no such key
+{
+    double cm = size->getDouble ();
+}
+
+root.getObject ().set ("name", "cup");
+root.getObject ().set ("tags", JsonValue::createArray ());
+root["tags"].getArray ().push_back ("blue");
+```
+
+* A `JsonValue` is a normal C++ value: `=` copies everything in it, and `std::move ()` moves.
+* `value["key"]` and `value[0]` throw if there is no such value, and never add one.
+* Reading a value as the wrong type throws.  `getType ()`, `isString ()` and such tell the type.
+* A `JsonArray` is a `std::vector`.  A `JsonObject` keeps the order of its keys, and compares
+  them one by one to find one.
+* Integers that fit in 64 bits are exact, signed or not.  Other numbers are the closest `double`.
+* At most 1000 arrays and objects can be inside of each other.  `readValue (parser, maxDepth)`
+  changes this.
+
+The [guide](https://coconut2015.github.io/cookjson-cpp/guide/dom.html) has more examples.
+
+## Using the pull parser
+
+`JsonParser<Source, Allocator>` has two template parameters:
 
 * **Source** provides the input in chunks: `MemorySource` (not copied),
   `FileSource`, `StreamSource`, or any class with
@@ -208,19 +279,22 @@ The [guide](https://coconut2015.github.io/cookjson-cpp/guide/dom.html) has examp
 * **Allocator** is any standard allocator, `std::allocator` by default.  Pass an
   allocator with state as the last constructor argument.  `FileSource` and
   `StreamSource` have the same parameter for their read buffer, so they are written
-  `FileSource<>` with the default one.
+  `FileSource<>` with the default one.  `readValue ()` uses the allocator of the parser for the
+  values.
 
-## Strings
-
-`getString ()` returns a `StringRef` that is **only valid until the next call to
+`getString ()` of the parser returns a `StringRef` that is **only valid until the next call to
 `next ()`**.  To keep the text, copy it with `getString (str)`, where `str` is any
-string type with `assign (const char*, size)`, such as `std::string`.
+string type with `assign (const char*, size)`, such as `std::string`.  The text of a
+`JsonValue` is valid for as long as the value is there and does not change.
 
 ## UTF-16
 
-If the input is already UTF-16 in memory, parse it with `Utf16MemorySource`:
+If the input is already UTF-16 in memory, pass it to `parseJson ()`, or use `Utf16MemorySource`
+for the parser:
 
 ```cpp
+cookjson::Utf16JsonValue root = cookjson::parseJson (u"{ \"id\": 12 }");
+
 cookjson::Utf16MemorySource source (u"{ \"id\": 12 }");
 cookjson::JsonParser<cookjson::Utf16MemorySource> parser (source);
 ```
@@ -236,14 +310,18 @@ the byte order of the machine.  `FileSource` and `StreamSource` only read UTF-8.
 ## Behavior
 
 * Any value can be the root, not only objects and arrays.
-* Trailing commas are errors.
+* Trailing commas are errors.  Comments are too, unless you call `setAllowComments (true)` on
+  the parser.
 * `getInt<T> ()` throws if the number does not fit or is not an integer.  It
   does not truncate.
+* If an object has the same key twice, the parser returns both.  The DOM also keeps both, and
+  finds the last one.
+* Every error is a `JsonException`.  Errors in the document have the line and column.
 * `\u` escapes are converted to the encoding of the input, and unpaired surrogates
   in them are errors.
 
 Strings are not checked for valid UTF-8 or UTF-16.  A parser must be used from one
-thread at a time.
+thread at a time.  Several threads can read the same `JsonValue` if none changes it.
 
 ## Build and test
 

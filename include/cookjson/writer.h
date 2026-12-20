@@ -26,6 +26,7 @@
 #include <type_traits>
 #include <vector>
 
+#include "encoding.h"
 #include "exception.h"
 #include "format.h"
 #include "output.h"
@@ -89,7 +90,8 @@ public:
       m_levels (RebindAllocator<State> (allocator)),
       m_pos (m_buffer),
       m_indent (indent),
-      m_state (State::ROOT)
+      m_state (State::ROOT),
+      m_validateEncoding (false)
     {
         if (writeBOM)
         {
@@ -99,6 +101,27 @@ public:
 
     JsonWriter (const JsonWriter&) = delete;
     JsonWriter& operator= (const JsonWriter&) = delete;
+
+    /**
+     * Check if the encoding of strings is validated.
+     *
+     * @return  whether it is validated.
+     * @since   1.0
+     */
+    bool isValidateEncoding () const { return m_validateEncoding; }
+
+    /**
+     * Set whether to check that keys, strings and the text for writeRaw () are
+     * valid UTF-8 or UTF-16.  The default is false, since it takes time.
+     *
+     * If one is not, the function that writes it throws an exception with
+     * JsonError::SYNTAX, and does not write it.
+     *
+     * @param   validateEncoding
+     *          whether to check the encoding.
+     * @since   1.0
+     */
+    void setValidateEncoding (bool validateEncoding) { m_validateEncoding = validateEncoding; }
 
     /**
      * Start an object, as a value.
@@ -229,6 +252,7 @@ public:
         {
             throwStateError ("writeKey ()");
         }
+        checkEncoding (key);
         char_type* out = writeString (startItem (m_state == State::FIRST_KEY, 1), key);
         *out++ = ':';
         if (m_indent != 0)
@@ -347,8 +371,9 @@ public:
     /**
      * Write a string.
      *
-     * Only quotes, backslashes and control characters are escaped.  It is not
-     * checked if the text is valid UTF-8 or UTF-16.
+     * Only quotes, backslashes and control characters are escaped.  It is only
+     * checked if the text is valid UTF-8 or UTF-16 after
+     * setValidateEncoding (true).
      *
      * For characters that are not NUL terminated, put the pointer and the size
      * in braces: write ({text, size}).  Without them, it would be a key and a
@@ -363,6 +388,7 @@ public:
     void
     write (const string_ref_type& text)
     {
+        checkEncoding (text);
         m_pos = writeString (startValue (1), text);
     }
 
@@ -497,6 +523,99 @@ public:
      */
     template<class T>
     void write (std::nullptr_t, const T& value) = delete;
+
+    /**
+     * Write text that is already JSON, as a value.
+     *
+     * It is written as it is, and not checked: it has to be exactly one value,
+     * or the document is not valid.  It is not indented.
+     *
+     * @param   json
+     *          the JSON text of the value.
+     * @throws  JsonException
+     *          with JsonError::STATE if a value is not valid here.
+     * @since   1.0
+     */
+    void
+    writeRaw (const string_ref_type& json)
+    {
+        checkEncoding (json);
+        char_type* out = startValue (0);
+        writePart (json.data (), json.size (), out);
+        m_pos = out;
+    }
+
+    /**
+     * Write text that is already JSON, as a value.
+     *
+     * It is written as it is, and not checked: it has to be exactly one value,
+     * or the document is not valid.  It is not indented.
+     *
+     * @param   json
+     *          the JSON text of the value, a NUL terminated string.
+     * @throws  JsonException
+     *          with JsonError::STATE if a value is not valid here.
+     * @since   1.0
+     */
+    void writeRaw (const char_type* json) { writeRaw (string_ref_type (json)); }
+
+    /**
+     * Not available, since the text cannot be null.
+     *
+     * @since   1.0
+     */
+    void writeRaw (std::nullptr_t) = delete;
+
+    /**
+     * Write a key, and text that is already JSON as its value.
+     *
+     * @param   key
+     *          the key.
+     * @param   json
+     *          the JSON text of the value.
+     *          See writeRaw (json).
+     * @throws  JsonException
+     *          as writeKey (key) and writeRaw (json) do.
+     * @since   1.0
+     */
+    void
+    writeRaw (const string_ref_type& key, const string_ref_type& json)
+    {
+        writeKey (key);
+        writeRaw (json);
+    }
+
+    /**
+     * Write a key, and text that is already JSON as its value.
+     *
+     * @param   key
+     *          the key, a NUL terminated string.
+     * @param   json
+     *          the JSON text of the value, a NUL terminated string.
+     *          See writeRaw (json).
+     * @throws  JsonException
+     *          as writeKey (key) and writeRaw (json) do.
+     * @since   1.0
+     */
+    void
+    writeRaw (const char_type* key, const char_type* json)
+    {
+        writeRaw (string_ref_type (key), string_ref_type (json));
+    }
+
+    /**
+     * Not available, since a key cannot be null.
+     *
+     * @since   1.0
+     */
+    void writeRaw (std::nullptr_t, const string_ref_type& json) = delete;
+
+    /**
+     * Not available, since the text cannot be null.
+     *
+     * @since   1.0
+     */
+    void writeRaw (const string_ref_type& key, std::nullptr_t) = delete;
 
     /**
      * Check that the document is complete, and give the last part of it to the
@@ -746,16 +865,24 @@ private:
             return copyStringPart (pos, end, out);
         }
         const char_type* const next = findStringEnd (pos, end);
-        const std::size_t size = static_cast<std::size_t> (next - pos);
+        writePart (pos, static_cast<std::size_t> (next - pos), out);
+        return next;
+    }
+
+    /** Write characters as they are. */
+    void
+    writePart (const char_type* pos, std::size_t size, char_type*& out)
+    {
         out = reserve (out, size);
         if (size > BUFFER_SIZE)
         {
             m_output.write (pos, size);     // without a copy
-            return next;
         }
-        std::memcpy (out, pos, size * sizeof (char_type));
-        out += size;
-        return next;
+        else if (size != 0)
+        {
+            std::memcpy (out, pos, size * sizeof (char_type));
+            out += size;
+        }
     }
 
     /** Write an escape.  There must be space for 6 characters. */
@@ -785,6 +912,25 @@ private:
         return out;
     }
 
+    void
+    checkEncoding (const string_ref_type& text) const
+    {
+        if (m_validateEncoding)
+        {
+            validate (text);
+        }
+    }
+
+    COOKJSON_NOINLINE static void
+    validate (const string_ref_type& text)
+    {
+        if (!isValidText (text.begin (), text.end ()))
+        {
+            throw JsonException (JsonError::SYNTAX, sizeof (char_type) == 1 ? "the text is not valid UTF-8"
+                                                                            : "the text is not valid UTF-16");
+        }
+    }
+
     static void
     checkFinite (double value)
     {
@@ -808,6 +954,7 @@ private:
     char_type*      m_pos;          // the end of the used part of the buffer
     unsigned int    m_indent;
     State           m_state;
+    bool            m_validateEncoding;
     char_type       m_buffer[BUFFER_SIZE];
 };
 

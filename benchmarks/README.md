@@ -49,7 +49,7 @@ measuring, and do not use either library.
   to a new string in memory.  **Write a DOM** does it from the DOM of each library.  The speed
   is for the size of the output of cookjson-cpp.  cookjson-cpp checks that the calls make a valid
   document, and RapidJSON does not in a release build.
-* Neither parser checks that strings are valid UTF-8 or UTF-16.
+* Neither parser checks that strings are valid UTF-8 or UTF-16, which is an option of both.
 * A new parser is created for each document.
 
 The program first checks that the parsers find the same tokens, text and numbers, and that

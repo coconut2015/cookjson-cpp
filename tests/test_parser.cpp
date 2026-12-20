@@ -422,6 +422,155 @@ testStrings ()
     }
 }
 
+// Parse a string with the validation of its encoding, in chunks of each size.
+template<class Char>
+static bool
+isValidEncoding (const std::basic_string<Char>& text)
+{
+    typedef cookjson::BasicMemorySource<Char> Memory;
+    typedef typename std::conditional<sizeof (Char) == 1, ChunkSource, Utf16ChunkSource>::type Chunks;
+    const std::basic_string<Char> quote (1, '"');
+    const std::basic_string<Char> json = std::basic_string<Char> (2, ' ') + quote + text + quote;
+
+    Memory source (json);
+    JsonParser<Memory> parser (source);
+    ASSERT_TRUE (!parser.isValidateEncoding ());
+    // It is not checked by default.
+    ASSERT_TRUE (parser.next () == Event::VALUE_STRING);
+
+    bool valid = true;
+    for (std::size_t size = 1; size <= json.size (); ++size)
+    {
+        Chunks chunks (json, size);
+        JsonParser<Chunks> checked (chunks);
+        checked.setValidateEncoding (true);
+        ASSERT_TRUE (checked.isValidateEncoding ());
+        bool result = true;
+        try
+        {
+            checked.next ();
+            checked.finish ();
+        }
+        catch (const JsonException& ex)
+        {
+            result = false;
+            ASSERT_TRUE (ex.getError () == JsonError::SYNTAX);
+            ASSERT_EQ (ex.getLocation ().offset, 2u);       // where the string starts
+            ASSERT_EQ (ex.getLocation ().column, 3u);
+            ASSERT_TRUE (!checked.hasNext ());
+        }
+        ASSERT_TRUE (size == 1 || result == valid);
+        valid = result;
+    }
+    return valid;
+}
+
+// Whether UTF-8 is valid, by decoding it and encoding it again.
+static bool
+isValidUtf8 (const std::string& text)
+{
+    for (std::size_t i = 0; i < text.size ();)
+    {
+        const unsigned int first = static_cast<unsigned char> (text[i]);
+        const std::size_t size = first < 0x80 ? 1 : first < 0xc0 ? 0 : first < 0xe0 ? 2 : first < 0xf0 ? 3 : first < 0xf8 ? 4 : 0;
+        if (size == 0 || size > text.size () - i)
+        {
+            return false;
+        }
+        unsigned long code = size == 1 ? first : first & (0x7fu >> size);
+        for (std::size_t j = 1; j < size; ++j)
+        {
+            const unsigned int next = static_cast<unsigned char> (text[i + j]);
+            if ((next & 0xc0) != 0x80)
+            {
+                return false;
+            }
+            code = code << 6 | (next & 0x3f);
+        }
+        const std::size_t shortest = code < 0x80 ? 1 : code < 0x800 ? 2 : code < 0x10000 ? 3 : 4;
+        if (size != shortest || code > 0x10ffff || (code >= 0xd800 && code <= 0xdfff))
+        {
+            return false;
+        }
+        i += size;
+    }
+    return true;
+}
+
+static void
+testEncoding ()
+{
+    for (const char* text : { "", "a", "twelve chars", "\xc2\x80", "\xdf\xbf", "\xe0\xa0\x80", "\xed\x9f\xbf", "\xee\x80\x80",
+                              "\xef\xbf\xbf", "\xf0\x90\x80\x80", "\xf4\x8f\xbf\xbf", "long enough \xe4\xb8\xad\xe6\x96\x87 text",
+                              "\xc3\xa9\\u00e9\\n\xc3\xa9", "\\ud83d\\ude00" })
+    {
+        ASSERT_TRUE (isValidEncoding (std::string (text)));
+    }
+    for (const char* text : { "\x80", "\xbf", "\xc0\x80", "\xc1\xbf", "\xc2", "\xc2\x41", "\xc2\xc0", "\xe0\x9f\xbf", "\xe4\xb8",
+                              "\xe4\xb8\x41", "\xe4\x41\xad", "\xed\xa0\x80", "\xed\xbf\xbf", "\xf0\x8f\xbf\xbf",
+                              "\xf0\x90\x80", "\xf0\x90\x80\x41", "\xf0\x90\x41\x80", "\xf4\x90\x80\x80", "\xf5\x80\x80\x80",
+                              "\xff", "long enough text \xe4\xb8", "\x80 long enough text",
+                              "\xc3\\u0041", "\xc3\\u00e9", "\\u00e9\xa9", "\xe4\\n\xb8\xad" })
+    {
+        ASSERT_TRUE (!isValidEncoding (std::string (text)));
+    }
+
+    // All sequences of two bytes, and those of four with the bytes at the limits
+    for (unsigned int i = 0; i < 0x10000; ++i)
+    {
+        const std::string text { static_cast<char> (i >> 8), static_cast<char> (i & 0xff) };
+        ASSERT_EQ (cookjson::isValidText (text.data (), text.data () + 2), isValidUtf8 (text));
+    }
+    const unsigned char limits[] = { 0x41, 0x7f, 0x80, 0x8f, 0x90, 0x9f, 0xa0, 0xbf, 0xc0, 0xc1, 0xc2, 0xdf, 0xe0, 0xe1,
+                                     0xec, 0xed, 0xee, 0xef, 0xf0, 0xf1, 0xf3, 0xf4, 0xf5, 0xff };
+    for (unsigned char a : limits)
+    {
+        for (unsigned char b : limits)
+        {
+            for (unsigned char c : limits)
+            {
+                for (unsigned char d : limits)
+                {
+                    const std::string text { static_cast<char> (a), static_cast<char> (b), static_cast<char> (c),
+                                             static_cast<char> (d) };
+                    ASSERT_EQ (cookjson::isValidText (text.data (), text.data () + 4), isValidUtf8 (text));
+                }
+            }
+        }
+    }
+
+    const char16_t high = 0xd83d;
+    const char16_t low = 0xde00;
+    ASSERT_TRUE (isValidEncoding (std::u16string (u"a\ud7ff\ue000\uffff")));
+    ASSERT_TRUE (isValidEncoding (std::u16string { 'a', high, low, high, low }));
+    ASSERT_TRUE (isValidEncoding (std::u16string { 0xd800, 0xdc00, 0xdbff, 0xdfff }));
+    ASSERT_TRUE (!isValidEncoding (std::u16string { high }));
+    ASSERT_TRUE (!isValidEncoding (std::u16string { low }));
+    ASSERT_TRUE (!isValidEncoding (std::u16string { high, 'a' }));
+    ASSERT_TRUE (!isValidEncoding (std::u16string { high, 0xe000 }));
+    ASSERT_TRUE (!isValidEncoding (std::u16string { high, high, low }));
+    ASSERT_TRUE (!isValidEncoding (std::u16string { low, high }));
+
+    // Keys are checked, and values that are skipped.
+    for (const char* json : { "{\"\xff\": 1}", "{\"a\": [\"\xff\"]}" })
+    {
+        MemorySource source (json);
+        JsonParser<MemorySource> parser (source);
+        parser.setValidateEncoding (true);
+        parser.next ();
+        bool thrown = false;
+        try
+        {
+            parser.skipObject ();
+        }
+        catch (const JsonException& ex)
+        {
+            thrown = ex.getError () == JsonError::SYNTAX;
+        }
+        ASSERT_TRUE (thrown);
+    }
+}
+
 static void
 testErrors ()
 {
@@ -1297,6 +1446,7 @@ main (int argc, const char* argv[])
     testEvents ();
     testStrings ();
     testErrors ();
+    testEncoding ();
     testComments ();
     testIntegers ();
     testDoubles ();

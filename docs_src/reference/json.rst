@@ -27,7 +27,7 @@ standard.
    * - Unpaired surrogates in ``\u`` escapes
      - Error
    * - Text that is not valid UTF-8 or UTF-16 in a string
-     - Not checked. The string has it as it is.
+     - Error if ``setValidateEncoding (true)`` was called. Otherwise, the string has it as it is.
    * - The same key twice in an object
      - Not checked. Both are events. A ``JsonValue`` has both, and finds the last one.
    * - Anything after the document

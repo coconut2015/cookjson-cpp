@@ -58,5 +58,15 @@ Characters that are not valid
 -----------------------------
 
 The parser does not check that strings are valid UTF-8 or UTF-16, and passes them on as they
-are. Control characters in strings, unknown escapes and unpaired surrogates in ``\u``
-escapes are errors.
+are. To check them, call ``setValidateEncoding (true)`` before parsing:
+
+.. code-block:: cpp
+
+   cookjson::JsonParser<cookjson::MemorySource> parser (source);
+   parser.setValidateEncoding (true);
+
+A key or string that is not valid is then a ``JsonError::SYNTAX`` at the position where it starts.
+This is useful if the input is not trusted, and other code relies on valid text.
+
+Control characters in strings, unknown escapes and unpaired surrogates in ``\u`` escapes are
+always errors.

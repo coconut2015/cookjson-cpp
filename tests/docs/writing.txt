@@ -7,3 +7,4 @@
   ]
 }
 {"items":[{"name":"lamp","price":12.5,"count":3},{"name":"a \"big\" table","price":100.0,"count":1}],"next":null}
+{"status":200,"data":[1,2,3]}

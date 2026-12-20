@@ -361,9 +361,11 @@ order of the machine.
 * Every error is a `JsonException`.  Errors in the document have the line and column.
 * `\u` escapes are converted to the encoding of the input, and unpaired surrogates
   in them are errors.
+* Strings are only checked for valid UTF-8 or UTF-16 after `setValidateEncoding (true)` on the
+  parser or the writer.
 
-Strings are not checked for valid UTF-8 or UTF-16.  A parser or writer must be used from
-one thread at a time.  Several threads can read the same `JsonValue` if none changes it.
+A parser or writer must be used from one thread at a time.  Several threads can read the same
+`JsonValue` if none changes it.
 
 ## Build and test
 

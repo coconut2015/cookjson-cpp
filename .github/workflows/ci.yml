@@ -97,11 +97,12 @@ jobs:
           ctest --test-dir build --output-on-failure
 
       # GCC adds a branch for an exception to almost every call, and Codecov counts a line with a
-      # branch not taken as a miss
+      # branch not taken as a miss. --merge-lines counts a line once, not once for each instance of
+      # its template.
       - name: Coverage report
         run: |
           pipx install gcovr
-          gcovr --root . --filter 'include/' --exclude-throw-branches \
+          gcovr --root . --filter 'include/' --exclude-throw-branches --merge-lines \
             --xml coverage.xml --print-summary build
 
       # TODO: turn this on when CODECOV_TOKEN is the token of cookjson-cpp, not of cookcc-cpp

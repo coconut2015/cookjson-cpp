@@ -465,7 +465,8 @@ private:
         AFTER_KEY,      // the value of a key
         FIRST_ELEMENT,  // a value, or the end of the empty array
         NEXT_ELEMENT,
-        DONE            // nothing
+        DONE,           // nothing
+        FAILED
     };
 
     // It has to be larger than any number.
@@ -581,7 +582,9 @@ private:
     startStructure (char ch, State state)
     {
         char_type* const out = startValue (1);
-        m_levels.push_back (m_state);
+        const State after = m_state;
+        m_state = State::FAILED;        // stays if there is not enough memory
+        m_levels.push_back (after);
         *out = static_cast<char_type> (ch);
         m_pos = out + 1;
         m_state = state;

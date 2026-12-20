@@ -11,7 +11,6 @@ The parser allocates memory for
 - a string or number that has escapes, or is split between two parts of the input. The
   buffer for this is reused, and grows to the longest one.
 - objects and arrays that are nested more than 64 deep, with one bit for each level.
-- a few numbers with many digits, in ``getDouble ()``.
 
 Everything else refers to the memory of the source. Many documents are parsed from
 memory without any allocation.

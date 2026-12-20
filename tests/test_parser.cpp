@@ -565,7 +565,9 @@ testRandomDoubles ()
         {
             text += "e" + std::to_string (static_cast<int> (random (random (4) ? 60 : 700)) - (random (2) ? 30 : 350));
         }
-        ASSERT_EQ (toDouble (text.c_str ()), std::strtod (text.c_str (), nullptr));
+        const double expected = std::strtod (text.c_str (), nullptr);
+        ASSERT_EQ (toDouble (text.c_str ()), expected);
+        ASSERT_EQ (cookjson::DoubleConverter::convertSlowly (text.data (), text.data () + text.size ()), expected);
     }
 
     // Numbers in the middle of two doubles are rounded to the even one.
@@ -579,6 +581,82 @@ testRandomDoubles ()
     ASSERT_EQ (toDouble ("1e23"), 1e23);
     ASSERT_EQ (toDouble ("0.000e999999999999999999999"), 0.0);
     ASSERT_EQ (toDouble ("1e-999999999999999999999"), 0.0);
+}
+
+// Get the digits of (2 * n + 1) * 2^-1075, which is in the middle of two
+// doubles.  They are after 1075 decimal places.
+static std::string
+getMiddle (std::uint64_t n)
+{
+    // This is (2 * n + 1) * 5^1075, with the lowest digit first.
+    std::string digits;
+    for (std::uint64_t value = 2 * n + 1; value != 0; value /= 10)
+    {
+        digits.push_back (static_cast<char> (value % 10));
+    }
+    for (int i = 0; i < 1075; ++i)
+    {
+        int carry = 0;
+        for (char& digit : digits)
+        {
+            carry += digit * 5;
+            digit = static_cast<char> (carry % 10);
+            carry /= 10;
+        }
+        if (carry != 0)
+        {
+            digits.push_back (static_cast<char> (carry));
+        }
+    }
+    std::string result;
+    for (std::size_t i = digits.size (); i != 0; --i)
+    {
+        result.push_back (static_cast<char> ('0' + digits[i - 1]));
+    }
+    return result;
+}
+
+static void
+testLongDoubles ()
+{
+    // All digits count, up to the last one.
+    const std::uint64_t most = (static_cast<std::uint64_t> (1) << 53) - 1;
+    for (const std::uint64_t n : { static_cast<std::uint64_t> (0), static_cast<std::uint64_t> (1),
+                                   static_cast<std::uint64_t> (12345678), most - 1, most })
+    {
+        const std::string digits = getMiddle (n);
+        ASSERT_TRUE (digits.size () > 750 && digits.size () <= 768);
+        const double below = std::ldexp (static_cast<double> (n), -1074);
+        const double above = std::ldexp (static_cast<double> (n + 1), -1074);
+        const double even = n % 2 == 0 ? below : above;
+
+        ASSERT_EQ (toDouble ((digits + "e-1075").c_str ()), even);
+        ASSERT_EQ (toDouble (("0." + std::string (1075 - digits.size (), '0') + digits).c_str ()), even);
+        ASSERT_EQ (toDouble ((digits.substr (0, 5) + "." + digits.substr (5) + "e" +
+                              std::to_string (static_cast<int> (digits.size ()) - 5 - 1075)).c_str ()), even);
+        for (const std::size_t zeros : std::initializer_list<std::size_t> { 0, 5, 100, 100000 })
+        {
+            const std::string more = digits + "." + std::string (zeros, '0');
+            ASSERT_EQ (toDouble ((more + "0e-1075").c_str ()), even);
+            ASSERT_EQ (toDouble ((more + "1e-1075").c_str ()), above);
+        }
+        std::string less = digits;
+        ASSERT_EQ (less.back (), '5');
+        less.back () = '4';
+        ASSERT_EQ (toDouble ((less + std::string (100000, '9') + "e-101075").c_str ()), below);
+    }
+
+    // A long number can have the opposite exponent.
+    const std::string zeros (100000, '0');
+    ASSERT_EQ (toDouble (("15" + zeros + "e-100001").c_str ()), 1.5);
+    ASSERT_EQ (toDouble (("-0." + zeros + "15e100001").c_str ()), -1.5);
+    ASSERT_EQ (toDouble (("1." + zeros + "e100").c_str ()), 1e100);
+    ASSERT_TRUE (std::isinf (toDouble (("1" + zeros).c_str ())));
+    ASSERT_EQ (toDouble (("0." + zeros + "1").c_str ()), 0.0);
+    ASSERT_EQ (toDouble ("1.7976931348623157e308"), (std::numeric_limits<double>::max) ());
+    ASSERT_TRUE (std::isinf (toDouble ("-1e99999999999999999999999999")));
+    ASSERT_EQ (toDouble ("-0.0e1001"), 0.0);
+    ASSERT_TRUE (std::signbit (toDouble ("-0.0e1001")));
 }
 
 // Put tokens at every position relative to the blocks that are read at once.
@@ -1090,6 +1168,7 @@ main (int argc, const char* argv[])
     testIntegers ();
     testDoubles ();
     testRandomDoubles ();
+    testLongDoubles ();
     testBlocks ();
     testNesting ();
     testUtf16 ();

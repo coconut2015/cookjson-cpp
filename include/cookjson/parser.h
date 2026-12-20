@@ -380,19 +380,11 @@ private:
     template<class T>
     using RebindAllocator = typename std::allocator_traits<Allocator>::template rebind_alloc<T>;
 
-    /** Convert a number that DoubleConverter cannot convert, which is rare. */
+    /** This is not inlined, since it is rare. */
     COOKJSON_NOINLINE double
     convertSlowly () const
     {
-        // with space for another decimal point
-        const std::size_t size = m_text.size ();
-        std::vector<char, RebindAllocator<char> > number (size + MAX_DECIMAL_POINT, '\0',
-                                                          RebindAllocator<char> (m_scratch.getAllocator ()));
-        for (std::size_t i = 0; i < size; ++i)
-        {
-            number[i] = static_cast<char> (m_text.data ()[i]);  // always ASCII
-        }
-        return convertWithStrtod (number.data (), size);
+        return DoubleConverter::convertSlowly (m_text.begin (), m_text.end ());
     }
 
     enum class State

@@ -1,0 +1,56 @@
+Strings
+=======
+
+``getString ()`` returns the text of a ``KEY_NAME``, ``VALUE_STRING`` or
+``VALUE_NUMBER``. Escapes such as ``\n`` and ``\u00e9`` are already replaced.
+
+.. warning::
+
+   The text is only valid until ``next ()`` or ``finish ()`` is called, and is not NUL
+   terminated.
+
+Keeping a string
+----------------
+
+To keep the text, copy it into a string of your own:
+
+.. code-block:: cpp
+
+   std::string name;
+   parser.getString (name);
+
+This works with any string type that has ``assign (const char*, std::size_t)``. An
+existing string is reused, so reading many keys into one string rarely allocates
+memory.
+
+Without a copy
+--------------
+
+``getString ()`` without an argument returns a ``StringRef``, which points to the memory
+of the source or the parser. It can be compared directly:
+
+.. code-block:: cpp
+
+   const bool isName = parser.getString () == "name";
+   parser.next ();
+   if (isName)
+   {
+       // ...
+   }
+
+Compare before calling ``next ()``, as above. This is wrong:
+
+.. code-block:: cpp
+
+   cookjson::StringRef key = parser.getString ();
+   parser.next ();
+   if (key == "name")      // key is no longer valid
+
+With C++17 or later, a ``StringRef`` converts to ``std::string_view``.
+
+Characters that are not valid
+-----------------------------
+
+The parser does not check that strings are valid UTF-8, and passes them on as they
+are. Control characters in strings, unknown escapes and unpaired surrogates in ``\u``
+escapes are errors.

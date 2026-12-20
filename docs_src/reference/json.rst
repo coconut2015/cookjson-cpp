@@ -1,0 +1,38 @@
+What Is Accepted
+================
+
+The parser follows `RFC 8259 <https://www.rfc-editor.org/rfc/rfc8259>`__, the JSON
+standard.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 45 55
+
+   * - Input
+     - Result
+   * - Any value as the root, such as ``12``
+     - Accepted
+   * - A byte order mark at the start
+     - Skipped
+   * - ``//`` and ``/* */`` comments
+     - Error, unless ``setAllowComments (true)`` was called
+   * - Trailing commas, such as ``[ 1, ]``
+     - Error
+   * - Strings in single quotes, keys without quotes
+     - Error
+   * - ``NaN``, ``Infinity``, ``+1``, ``01``, ``.5``, ``1.``
+     - Error
+   * - Control characters in a string, such as a new line
+     - Error. They have to be escaped.
+   * - Unpaired surrogates in ``\u`` escapes
+     - Error
+   * - Text that is not valid UTF-8 or UTF-16 in a string
+     - Not checked. The string has it as it is.
+   * - The same key twice in an object
+     - Not checked. Both are events.
+   * - Anything after the document
+     - Not checked, unless ``finish ()`` is called
+
+There is no limit for the nesting of objects and arrays, or for the length of strings and
+numbers, other than the memory. The parser does not use recursion, but your functions may
+do so. If the input is not trusted, check ``getDepth ()`` before you call them.

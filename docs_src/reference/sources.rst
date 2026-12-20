@@ -1,0 +1,17 @@
+Source Classes
+==============
+
+The classes that read the input. :doc:`../guide/sources` explains how to use them, and how to
+write your own.
+
+.. doxygentypedef:: cookjson::MemorySource
+
+.. doxygentypedef:: cookjson::Utf16MemorySource
+
+.. doxygenclass:: cookjson::BasicMemorySource
+
+.. doxygenclass:: cookjson::FileSource
+
+.. doxygenclass:: cookjson::StreamSource
+
+.. doxygenvariable:: cookjson::DEFAULT_READ_SIZE

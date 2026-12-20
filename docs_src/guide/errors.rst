@@ -1,0 +1,59 @@
+Errors
+======
+
+Every error is a ``cookjson::JsonException``, which derives from ``std::exception``. The
+only other exceptions are those of your allocator, such as ``std::bad_alloc``, and of
+your own source.
+
+.. literalinclude:: ../../tests/docs/errors.cpp
+   :language: cpp
+   :start-at: #include <iostream>
+
+.. literalinclude:: ../../tests/docs/errors.txt
+   :language: text
+
+What an exception has
+---------------------
+
+- ``what ()`` is the message, with the position.
+- ``getLocation ()`` has the ``line``, ``column`` and ``offset`` as numbers. The line is 0
+  if the error has no position, as when a file cannot be read.
+- ``getError ()`` is the type of the error:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 70
+
+   * - ``JsonError``
+     - Meaning
+   * - ``SYNTAX``
+     - The input is not valid JSON.
+   * - ``UNEXPECTED_EOF``
+     - The input ended in the middle of the document.
+   * - ``STATE``
+     - A function was called at the wrong event, such as ``getDouble ()`` at a string.
+   * - ``RANGE``
+     - The number does not fit in the type.
+   * - ``IO``
+     - The file or stream could not be read.
+
+After an error
+--------------
+
+If ``next ()`` throws, the parser cannot go on, and ``hasNext ()`` is false. If
+``getString ()``, ``getInt ()`` or ``getDouble ()`` throws, the parser is still at the same
+event and you can go on.
+
+Your own errors
+---------------
+
+``parser.getLocation ()`` is where the current event starts. Use it to report values that
+are valid JSON, but not what your program needs:
+
+.. code-block:: cpp
+
+   if (item.price < 0)
+   {
+       throw cookjson::JsonException (cookjson::JsonError::RANGE, "the price is negative",
+                                      parser.getLocation ());
+   }

@@ -1,0 +1,11 @@
+# Run PROGRAM and compare what it prints with the file EXPECTED.
+execute_process (COMMAND "${PROGRAM}" OUTPUT_VARIABLE output RESULT_VARIABLE result)
+file (READ "${EXPECTED}" expected)
+string (REPLACE "\r" "" output "${output}")
+string (REPLACE "\r" "" expected "${expected}")
+if (NOT result EQUAL 0)
+	message (FATAL_ERROR "${PROGRAM} failed: ${result}")
+endif ()
+if (NOT output STREQUAL expected)
+	message (FATAL_ERROR "expected:\n${expected}\nbut got:\n${output}")
+endif ()

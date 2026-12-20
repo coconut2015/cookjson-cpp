@@ -28,6 +28,20 @@ parser.finish ();   // optional: check that nothing follows the root value
 
 See [example_parser.cpp](examples/example_parser.cpp) for nested objects.
 
+## Documentation
+
+The [user guide](https://coconut2015.github.io/cookjson-cpp/) has a
+[quick start](https://coconut2015.github.io/cookjson-cpp/getting-started/quick-start.html),
+explains how to read [nested objects](https://coconut2015.github.io/cookjson-cpp/guide/nested.html)
+and [files](https://coconut2015.github.io/cookjson-cpp/guide/sources.html), and lists all
+[functions of the parser](https://coconut2015.github.io/cookjson-cpp/reference/parser.html).
+Its source is in [docs_src/](docs_src).
+
+AI tools can read it as text: [llms.txt](https://coconut2015.github.io/cookjson-cpp/llms.txt)
+has a summary and a list of the pages, and
+[llms-full.txt](https://coconut2015.github.io/cookjson-cpp/llms-full.txt) has everything in one
+file.
+
 ## Motivation
 
 This library exists because of the API and the design of
@@ -205,3 +219,13 @@ The tests read the JSON files of the
 [cookjson](https://github.com/coconut2015/cookjson) repository, which is expected
 next to this directory.  Use `-DCOOKJSON_TEST_DATA=<path>` if its `tests/data` is
 somewhere else.
+
+The documentation is built with Doxygen, Sphinx and Python 3.13 or later:
+
+```bash
+pip install -r docs_src/requirements.txt
+sphinx-build -W --keep-going -b html docs_src build/docs
+```
+
+Its examples are in `tests/docs/`, where the tests compare what they print with the
+output that the documentation shows.

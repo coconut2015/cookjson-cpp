@@ -1,0 +1,4 @@
+valid
+not valid: line 2, column 6, offset 10: unexpected character ']'
+incomplete: line 1, column 7, offset 6: unexpected end of input
+not valid: line 1, column 10, offset 9: unexpected character '3'

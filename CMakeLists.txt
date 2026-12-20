@@ -37,6 +37,19 @@ if (COOKJSON_BUILD_TESTS)
 	add_executable (example_parser examples/example_parser.cpp)
 	target_link_libraries (example_parser PRIVATE cookjson::cookjson)
 	add_test (NAME example_parser COMMAND example_parser)
+
+	# The examples of the documentation, with the output that it shows.
+	foreach (name allocator errors events nested numbers source utf16)
+		add_executable (docs_${name} tests/docs/${name}.cpp)
+		target_link_libraries (docs_${name} PRIVATE cookjson::cookjson)
+		add_test (NAME docs_${name}
+			COMMAND "${CMAKE_COMMAND}"
+				"-DPROGRAM=$<TARGET_FILE:docs_${name}>"
+				"-DEXPECTED=${CMAKE_CURRENT_SOURCE_DIR}/tests/docs/${name}.txt"
+				-P "${CMAKE_CURRENT_SOURCE_DIR}/tests/docs/compare_output.cmake")
+	endforeach ()
+	# for std::pmr
+	set_target_properties (docs_allocator PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON)
 endif ()
 
 if (COOKJSON_BUILD_BENCHMARKS)

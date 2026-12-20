@@ -1,0 +1,112 @@
+# Sphinx configuration for the cookjson-cpp documentation, set up like cookcc-cpp's.
+#
+# The API reference is generated from the comments in include/ by Doxygen, which has to be
+# installed. Build from the repository root with
+#   sphinx-build -W --keep-going -b html docs_src build/docs
+#
+# Copyright (c) 2026, Heng Yuan
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+import pathlib
+import re
+import subprocess
+import sys
+
+project = 'cookjson-cpp'
+copyright = '2026, Heng Yuan'
+author = 'Heng Yuan'
+
+_docs = pathlib.Path(__file__).resolve().parent
+_root = _docs.parent
+sys.path.insert(0, str(_docs / '_ext'))
+
+# the version in CMakeLists.txt
+_cmake = _root / 'CMakeLists.txt'
+version = re.search(r'project \(CookJson VERSION ([0-9.]+)',
+                    _cmake.read_text(encoding='utf-8')).group(1)
+release = version
+
+extensions = ['breathe', 'sphinx.ext.extlinks', 'sphinx.ext.githubpages', 'ai_text']
+source_suffix = {'.rst': 'restructuredtext'}
+root_doc = 'index'
+language = 'en'
+exclude_patterns = ['_build', 'Thumbs.db', '.DS_Store']
+highlight_language = 'cpp'
+
+# :source:`title <path>` is a file in the repository.
+extlinks = {
+    'source': ('https://github.com/coconut2015/cookjson-cpp/blob/master/%s', None),
+}
+
+# Doxygen reads the headers, and Breathe shows what it finds.
+_doxygen = _root / 'build' / 'doxygen'
+_doxygen.mkdir(parents=True, exist_ok=True)
+subprocess.run(['doxygen', '-'], check=True, text=True, cwd=_root, input=f'''
+INPUT = include
+RECURSIVE = YES
+OUTPUT_DIRECTORY = "{_doxygen.as_posix()}"
+GENERATE_HTML = NO
+GENERATE_LATEX = NO
+GENERATE_XML = YES
+XML_PROGRAMLISTING = NO
+# as C++17, for the conversion to std::string_view
+MACRO_EXPANSION = YES
+PREDEFINED = __cplusplus=201703L
+SEARCH_INCLUDES = NO
+QUIET = YES
+WARN_IF_UNDOCUMENTED = NO
+WARN_AS_ERROR = FAIL_ON_WARNINGS
+''')
+breathe_projects = {'cookjson': str(_doxygen / 'xml')}
+breathe_default_project = 'cookjson'
+breathe_default_members = ('members',)
+breathe_show_include = False
+
+html_baseurl = 'https://coconut2015.github.io/cookjson-cpp/'
+html_theme = 'sphinx_rtd_theme'
+html_title = 'cookjson-cpp %s documentation' % release
+html_static_path = ['_static']
+html_css_files = ['theme_overrides.css']
+html_theme_options = {
+    'navigation_depth': 3,
+    'collapse_navigation': False,
+}
+html_context = {
+    'display_github': True,
+    'github_user': 'coconut2015',
+    'github_repo': 'cookjson-cpp',
+    'github_version': 'master',
+    'conf_py_path': '/docs_src/',
+}
+html_show_sourcelink = False
+html_copy_source = False
+
+# For ai_text, which writes the pages as text: the start of llms.txt.
+ai_text_summary = '''
+cookjson-cpp is a header-only C++11 pull parser for UTF-8 and UTF-16 JSON, with no
+dependencies. It only parses: there is no DOM and no JSON writer.
+'''
+ai_text_notes = '''
+- Include `<cookjson.h>`. Everything is in the namespace `cookjson`.
+- Call `next ()` to move to the next event. `hasNext ()` is false after the root value.
+- After `KEY_NAME`, call `next ()` to move to the value before reading it.
+- The result of `getString ()` is only valid until the next `next ()`. To keep the text, or
+  to compare a key after moving to its value, copy it with `getString (str)`.
+- There is no function to skip an object or array. The page about nested objects has one to
+  copy, `skipValue ()`. Use it for keys that you do not know.
+- `getInt<T> ()` throws if the number does not fit, or has a fraction or an exponent.
+- Call `finish ()` at the end to check that nothing follows the document.
+- All errors are a `cookjson::JsonException`.
+- The source must outlive the parser. `FileSource<>` and `StreamSource<>` are templates.
+'''

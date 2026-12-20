@@ -545,6 +545,118 @@ describeUtf16 (const std::u16string& json)
     return expected;
 }
 
+// Compare the conversion of numbers with strtod ().
+static void
+testRandomDoubles ()
+{
+    std::uint64_t state = 88172645463325252ull;
+    const auto random = [&] (std::uint64_t limit)
+    {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        return state % limit;
+    };
+    for (int i = 0; i < 200000; ++i)
+    {
+        // Up to 21 digits, with a decimal point and an exponent.
+        std::string digits = std::to_string (random (~static_cast<std::uint64_t> (0)));
+        digits = digits.substr (0, 1 + random (20));
+        if (digits[0] == '0')
+        {
+            digits = "1" + digits;
+        }
+        std::string text = random (2) ? "-" : "";
+        switch (random (3))
+        {
+            case 0:
+                text += digits;
+                break;
+            case 1:
+                text += "0." + std::string (random (6), '0') + digits;
+                break;
+            default:
+                text += digits.substr (0, 1) + "." + digits;
+                break;
+        }
+        if (random (2))
+        {
+            text += "e" + std::to_string (static_cast<int> (random (random (4) ? 60 : 700)) - (random (2) ? 30 : 350));
+        }
+        ASSERT_EQ (toDouble (text.c_str ()), std::strtod (text.c_str (), nullptr));
+    }
+
+    // Numbers in the middle of two doubles are rounded to the even one.
+    ASSERT_EQ (toDouble ("9007199254740993"), 9007199254740992.0);
+    ASSERT_EQ (toDouble ("9007199254740995"), 9007199254740996.0);
+    ASSERT_EQ (toDouble ("9007199254740993.0000000000000000000001"), 9007199254740994.0);
+    ASSERT_EQ (toDouble ("4503599627370496.5"), 4503599627370496.0);
+    ASSERT_EQ (toDouble ("4503599627370497.5"), 4503599627370498.0);
+    ASSERT_EQ (toDouble ("9999999999999999999"), 1e19);
+    ASSERT_EQ (toDouble ("18014398509481983"), 18014398509481984.0);
+    ASSERT_EQ (toDouble ("1e23"), 1e23);
+    ASSERT_EQ (toDouble ("0.000e999999999999999999999"), 0.0);
+    ASSERT_EQ (toDouble ("1e-999999999999999999999"), 0.0);
+}
+
+// Put tokens at every position relative to the blocks that are read at once.
+static void
+testBlocks ()
+{
+    for (std::size_t i = 0; i < 20; ++i)
+    {
+        const std::string text (i, 'a');
+        ASSERT_EQ (parseString ("\"" + text + "\""), text);
+        ASSERT_EQ (parseString ("\"" + text + "\\n" + text + "\\u00e9\\ud83d\\ude00" + text + "\""),
+                   text + "\n" + text + "\xc3\xa9\xf0\x9f\x98\x80" + text);
+        // Characters that differ from the special ones by one bit or by one.
+        ASSERT_EQ (parseString ("\"" + text + "!#[] \x7f\xc2\xa2\xc3\x9c\""), text + "!#[] \x7f\xc2\xa2\xc3\x9c");
+        for (int ch = 0; ch < 0x20; ++ch)
+        {
+            ASSERT_TRUE (!isValid ("\"" + text + static_cast<char> (ch) + "aaaaaaaaaaaaaaaa\""));
+        }
+        ASSERT_TRUE (!isValid ("\"" + text + "\\u00g0aaaaaaaaaaaaaaaa\""));
+        ASSERT_TRUE (!isValid ("\"" + text + "\\ud83d\\u0041aaaaaaaaaaaaaaaa\""));
+
+        const std::string spaces (i, ' ');
+        const std::string offset = std::to_string (i + 2);
+        ASSERT_EQ (parse ("[\n" + spaces + "1]"),
+                   "START_ARRAY@1:1:0\nVALUE_NUMBER@2:" + std::to_string (i + 1) + ":" + offset +
+                   "=1\nEND_ARRAY@2:" + offset + ":" + std::to_string (i + 3) + "\n");
+        ASSERT_TRUE (isValid ("[\r\n" + spaces + "\t 1 ,\n\n" + spaces + "2" + spaces + "]\n" + spaces));
+    }
+}
+
+// Mix objects and arrays, deeper than the levels that are in one integer.
+static void
+testNesting ()
+{
+    for (std::size_t depth : { 1u, 63u, 64u, 65u, 127u, 128u, 129u, 200u })
+    {
+        std::string open;
+        std::string close;
+        for (std::size_t i = 0; i < depth; ++i)
+        {
+            const bool isObject = i * i % 7 < 3;
+            open += isObject ? "{\"a\":" : "[";
+            close.insert (0, isObject ? ",\"b\":1}" : ",1]");
+        }
+        ASSERT_TRUE (isValid (open + "0" + close));
+        // Close one of the levels with the wrong bracket.
+        for (std::size_t i = 0; i < close.size (); ++i)
+        {
+            if (close[i] == '}' || close[i] == ']')
+            {
+                std::string wrong = close;
+                wrong[i] = close[i] == '}' ? ']' : '}';
+                const std::string json = open + "0" + wrong;
+                MemorySource whole (json.data (), json.size ());
+                ASSERT_TRUE (describe (whole, false).find ("error ") != std::string::npos);
+            }
+        }
+    }
+}
+
 static void
 testUtf16 ()
 {
@@ -670,7 +782,7 @@ testMemory (const std::basic_string<Char>& simple, const std::basic_string<Char>
             {
                 ASSERT_EQ (parser.getDepth (), 3000u);
                 ASSERT_EQ (parser.getString ().size (), 100001u);
-                ASSERT_TRUE (heap.bytes >= 3000 + 100001 * sizeof (Char));
+                ASSERT_TRUE (heap.bytes >= 100001 * sizeof (Char));
             }
             else if (event == Event::VALUE_NUMBER)
             {
@@ -792,6 +904,9 @@ main (int argc, const char* argv[])
     testComments ();
     testIntegers ();
     testDoubles ();
+    testRandomDoubles ();
+    testBlocks ();
+    testNesting ();
     testUtf16 ();
     testState ();
     testMemory ();

@@ -27,8 +27,8 @@ What an exception has
    * - ``JsonError``
      - Meaning
    * - ``SYNTAX``
-     - The input is not valid JSON, the text for ``findPointer ()`` is not a JSON Pointer, or the
-       :doc:`encoding <strings>` is validated and not valid.
+     - The input is not valid JSON, the text for ``findPointer ()`` is not a JSON Pointer, or a
+       text is not valid UTF-8 or UTF-16 where this is checked.
    * - ``UNEXPECTED_EOF``
      - The input ended in the middle of the document.
    * - ``STATE``

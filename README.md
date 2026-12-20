@@ -344,6 +344,8 @@ byte orders, with or without a byte order mark.
 `Utf16FileOutput` and `Utf16StreamOutput` are for the writer.  `JsonWriter` can start with a byte
 order mark.
 
+`toUtf8 (text)` and `toUtf16 (text)` convert a string or a document to the other encoding.
+
 Your own UTF-16 sources need `typedef char16_t char_type;` and
 `bool read (const char16_t*& begin, const char16_t*& end)`, with the code units in the byte
 order of the machine.

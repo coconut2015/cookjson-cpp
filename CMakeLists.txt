@@ -84,6 +84,10 @@ if (COOKJSON_BUILD_TESTS)
 	add_test (NAME test_parser
 		COMMAND test_parser "${COOKJSON_TEST_DATA}")
 
+	add_executable (test_utilities tests/test_utilities.cpp)
+	target_link_libraries (test_utilities PRIVATE cookjson::cookjson)
+	add_test (NAME test_utilities COMMAND test_utilities)
+
 	add_executable (test_value tests/test_value.cpp)
 	target_link_libraries (test_value PRIVATE cookjson::cookjson)
 	add_test (NAME test_value

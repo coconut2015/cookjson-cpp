@@ -28,6 +28,7 @@
 #include "cookjson/scan.h"
 #include "cookjson/source.h"
 #include "cookjson/string.h"
+#include "cookjson/utilities.h"
 #include "cookjson/value.h"
 #include "cookjson/version.h"
 #include "cookjson/writer.h"

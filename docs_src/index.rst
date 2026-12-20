@@ -101,6 +101,7 @@ cookjson-cpp is licensed under the `Apache License 2.0
    reference/sources
    reference/strings
    reference/events
+   reference/utilities
    reference/version
 
 .. toctree::

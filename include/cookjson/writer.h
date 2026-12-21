@@ -937,12 +937,13 @@ private:
     {
         if (!isValidText (text.begin (), text.end ()))
         {
-            throw JsonException (JsonError::SYNTAX, getInvalidTextMessage (char_type ()));
+            const char* const message = getInvalidTextMessage (char_type ());
+            throw JsonException (JsonError::SYNTAX, message);
         }
     }
 
-    static const char* getInvalidTextMessage (char) { return "the text is not valid UTF-8"; }
-    static const char* getInvalidTextMessage (char16_t) { return "the text is not valid UTF-16"; }
+    static const char* getInvalidTextMessage (char) noexcept { return "the text is not valid UTF-8"; }
+    static const char* getInvalidTextMessage (char16_t) noexcept { return "the text is not valid UTF-16"; }
 
     static void
     checkFinite (double value)

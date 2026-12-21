@@ -915,7 +915,7 @@ private:
 
     // -- structure -----------------------------------------------------------
 
-    Event
+    COOKJSON_INLINE Event
     readEvent (State state)
     {
         int ch = nextNonSpace ();
@@ -1057,7 +1057,7 @@ private:
         return endStructure (Event::END_OBJECT);
     }
 
-    Event
+    COOKJSON_INLINE Event
     readValue (int ch)
     {
         if (ch == END)
@@ -1090,20 +1090,9 @@ private:
             readNumber (ch);
             event = Event::VALUE_NUMBER;
         }
-        else if (ch == 't')
+        else if (ch == 't' || ch == 'f' || ch == 'n')
         {
-            readLiteral ("rue");
-            event = Event::VALUE_TRUE;
-        }
-        else if (ch == 'f')
-        {
-            readLiteral ("alse");
-            event = Event::VALUE_FALSE;
-        }
-        else if (ch == 'n')
-        {
-            readLiteral ("ull");
-            event = Event::VALUE_NULL;
+            event = readLiteral (ch);
         }
         else
         {
@@ -1162,6 +1151,37 @@ private:
             m_scratch.append (m_tokenBegin, size);
             m_text = string_ref_type (m_scratch.data (), m_scratch.size ());
         }
+    }
+
+    /**
+     * Read true, false or null.  Which one it is is often random, so this does
+     * not branch on it.
+     */
+    Event
+    readLiteral (int first)
+    {
+        static const char_type words[3][4] =
+        {
+            { 't', 'r', 'u', 'e' }, { 'f', 'a', 'l', 's' }, { 'n', 'u', 'l', 'l' }
+        };
+        static const Event events[3] = { Event::VALUE_TRUE, Event::VALUE_FALSE, Event::VALUE_NULL };
+        const int isFalse = first == 'f';
+        const int index = isFalse + 2 * (first == 'n');
+        // false has one more character, which is checked too.
+        if (m_end - m_pos >= 4)
+        {
+            // A memcmp () of a fixed size is a single comparison, and & does
+            // not branch.
+            const bool same = (std::memcmp (m_pos - 1, words[index], sizeof (words[index])) == 0)
+                              & ((isFalse == 0) | (m_pos[3] == 'e'));
+            if (same)
+            {
+                m_pos += 3 + isFalse;
+                return events[index];
+            }
+        }
+        readSplitLiteral (first == 't' ? "rue" : first == 'f' ? "alse" : "ull");
+        return events[index];
     }
 
     template<std::size_t SIZE>

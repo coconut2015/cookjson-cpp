@@ -18,10 +18,10 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <iterator>
 #include <memory>
 #include <utility>
-#include <vector>
 
 #include "event.h"
 #include "exception.h"
@@ -60,9 +60,27 @@ public:
     : m_reader (reader),
       m_allocator (reader.getAllocator ()),
       m_maxDepth (maxDepth),
-      m_values (typename Value::Array::allocator_type (m_allocator)),
-      m_members (MemberAllocator (m_allocator))
+      m_stack (nullptr),
+      m_size (0),
+      m_capacity (0)
     {
+    }
+
+    ValueReader (const ValueReader&) = delete;
+    ValueReader& operator= (const ValueReader&) = delete;
+
+    /** Destructor.  It frees the values that are left after an error. */
+    ~ValueReader ()
+    {
+        for (std::size_t i = 0; i < m_size; ++i)
+        {
+            m_stack[i].destroy (m_allocator);
+        }
+        if (m_stack != nullptr)
+        {
+            StackAllocator allocator (m_allocator);
+            std::allocator_traits<StackAllocator>::deallocate (allocator, m_stack, m_capacity);
+        }
     }
 
     /** Read the value that starts at an event. */
@@ -74,50 +92,33 @@ public:
             case Event::START_OBJECT:
             {
                 checkDepth (depth);
-                const std::size_t start = m_members.size ();
-                if (m_members.capacity () == 0)
-                {
-                    m_members.reserve (16);
-                }
+                // The keys and values are on the stack until the end, so that
+                // the object is allocated once, with the right size.
+                const std::size_t start = m_size;
                 while (m_reader.next () != Event::END_OBJECT)
                 {
-                    m_members.push_back (Member (m_reader.getString (), Value (), m_allocator));
-                    // This changes m_members, so it has to be done first.
-                    Value member = read (m_reader.next (), depth + 1);
-                    m_members.back ().getValue () = std::move (member);
+                    makeRoom (2);
+                    ::new (static_cast<void*> (m_stack + m_size)) Value (m_reader.getString (), m_allocator);
+                    ++m_size;
+                    push (read (m_reader.next (), depth + 1));
                 }
-
-                Value value = Value::createObject (m_allocator);
-                if (m_members.size () != start)
-                {
-                    const auto first = m_members.begin () + static_cast<std::ptrdiff_t> (start);
-                    value.getObject ().addAll (std::make_move_iterator (first),
-                                               std::make_move_iterator (m_members.end ()));
-                    m_members.erase (first, m_members.end ());
-                }
+                Value value = Value::template createFrom<typename Value::Member> (
+                    Value::KIND_OBJECT, m_stack + start, (m_size - start) / 2, m_allocator);
+                m_size = start;
                 return value;
             }
             case Event::START_ARRAY:
             {
                 checkDepth (depth);
-                const std::size_t start = m_values.size ();
-                if (m_values.capacity () == 0)
-                {
-                    m_values.reserve (16);
-                }
+                const std::size_t start = m_size;
                 for (Event next = m_reader.next (); next != Event::END_ARRAY; next = m_reader.next ())
                 {
-                    m_values.push_back (read (next, depth + 1));
+                    makeRoom (1);
+                    push (read (next, depth + 1));
                 }
-
-                Value value = Value::createArray (m_allocator);
-                if (m_values.size () != start)
-                {
-                    const auto first = m_values.begin () + static_cast<std::ptrdiff_t> (start);
-                    value.getArray ().assign (std::make_move_iterator (first),
-                                              std::make_move_iterator (m_values.end ()));
-                    m_values.erase (first, m_values.end ());
-                }
+                Value value = Value::template createFrom<Value> (Value::KIND_ARRAY, m_stack + start,
+                                                                 m_size - start, m_allocator);
+                m_size = start;
                 return value;
             }
             case Event::VALUE_STRING:
@@ -137,9 +138,8 @@ public:
     }
 
 private:
-    typedef BasicJsonMember<typename Reader::char_type, typename Reader::allocator_type>    Member;
-    typedef typename std::allocator_traits<typename Reader::allocator_type>::template rebind_alloc<Member>
-            MemberAllocator;
+    typedef typename std::allocator_traits<typename Reader::allocator_type>::template rebind_alloc<Value>
+            StackAllocator;
 
     void
     checkDepth (std::size_t depth) const
@@ -149,6 +149,37 @@ private:
             throw JsonException (JsonError::DEPTH, "there are too many levels of arrays and objects",
                                  m_reader.getLocation ());
         }
+    }
+
+    /**
+     * Make room on the stack before a value is read, so that pushing it
+     * cannot fail.  The values inside of it are pushed and removed again.
+     */
+    void
+    makeRoom (std::size_t count)
+    {
+        if (m_capacity - m_size >= count)
+        {
+            return;
+        }
+        const std::size_t capacity = m_capacity < 16 ? 16 : m_capacity * 2;
+        StackAllocator allocator (m_allocator);
+        Value* const stack = std::allocator_traits<StackAllocator>::allocate (allocator, capacity);
+        if (m_stack != nullptr)
+        {
+            // The values are only moved as bytes.
+            std::memcpy (static_cast<void*> (stack), static_cast<const void*> (m_stack), m_size * sizeof (Value));
+            std::allocator_traits<StackAllocator>::deallocate (allocator, m_stack, m_capacity);
+        }
+        m_stack = stack;
+        m_capacity = capacity;
+    }
+
+    void
+    push (Value&& value) noexcept
+    {
+        ::new (static_cast<void*> (m_stack + m_size)) Value (std::move (value));
+        ++m_size;
     }
 
     Value
@@ -193,10 +224,11 @@ private:
     typename Reader::allocator_type     m_allocator;
     std::size_t                         m_maxDepth;
 
-    // The values and members of the arrays and objects that have not ended.
-    // Each array and object is then allocated once, with the right size.
-    typename Value::Array                   m_values;
-    std::vector<Member, MemberAllocator>    m_members;
+    // The values, and the keys and values, of the arrays and objects that have
+    // not ended.
+    Value*                              m_stack;
+    std::size_t                         m_size;
+    std::size_t                         m_capacity;
 };
 
 /**

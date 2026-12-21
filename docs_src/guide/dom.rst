@@ -128,11 +128,19 @@ Creating and changing
 ``=`` copies a value with everything in it, as it does with other C++ types. Use ``std::move ()``
 to move it without a copy. The moved value is then null.
 
-An array is a ``std::vector`` of values. An object keeps its members in order:
+``getArray ()`` returns a view of an array, with ``size ()``, ``[]``, ``begin ()``, ``end ()``,
+``push_back ()``, ``pop_back ()``, ``erase ()`` and ``clear ()``, as on a ``std::vector``. The
+view is valid as long as the value is an array and is not moved. Adding to the array or object
+that the value is in can move it, so get the view again after that.
+
+``getObject ()`` is the same for an object, which keeps its members in order:
 
 - ``set ()`` replaces the value of a key, or adds it.
 - ``add ()`` always adds a member at the end, which is faster.
 - ``remove ()`` removes a key.
+
+Each array and object is one block of memory. ``readValue ()`` makes it exactly as large as
+needed, and ``push_back ()`` and ``add ()`` double it when it is full.
 
 ``toJson (root)`` gives the value as text again, see :doc:`writing`.
 
@@ -159,4 +167,6 @@ What to know
    ``parseJson ()`` with UTF-16 text returns a ``Utf16JsonValue``.
 
 **Allocators.**
-   The values use the allocator of the reader, see :ref:`allocators-values`.
+   The values use the allocator of the reader. As in RapidJSON, a value does not keep its
+   allocator, so functions that need memory take it as the last argument. With
+   ``std::allocator`` there is nothing to pass. See :ref:`allocators-values`.

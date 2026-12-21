@@ -154,50 +154,52 @@ Both use a buffer of 64 KB.  The file is in the cache of the operating system.
 
 ### UTF-8, build a DOM
 
+From 2026-12-21, with one block of memory for each array and object.
+
 | Input | cookjson | RapidJSON | RapidJSON malloc | RapidJSON SIMD | RapidJSON malloc SIMD |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| one small record | 666 | 458 | 518 | 538 | 634 |
-| records | 678 | 736 | 619 | 950 | 771 |
-| records, indented | 889 | 1016 | 865 | 1233 | 1008 |
-| integers | 506 | 519 | 487 | 508 | 489 |
-| short decimals | 511 | 644 | 601 | 634 | 596 |
-| 17 digit decimals | 782 | 565 | 545 | 546 | 537 |
-| short strings | 625 | 669 | 651 | 609 | 589 |
-| long strings | 10878 | 487 | 483 | 8772 | 7712 |
-| escaped strings | 728 | 827 | 698 | 891 | 707 |
-| \u escapes | 1000 | 1502 | 1427 | 1413 | 1332 |
-| Chinese strings | 5084 | 593 | 566 | 5412 | 4337 |
-| nested arrays | 62 | 340 | 124 | 339 | 126 |
-| literals | 474 | 830 | 737 | 838 | 737 |
-| large.json | 810 | 889 | 737 | 1060 | 907 |
-| sample.json | 4373 | 1811 | 1633 | 5650 | 4474 |
-| alotofkeys.json | 1806 | 843 | 685 | 2410 | 1815 |
-| mixed.json | 1084 | 866 | 739 | 1438 | 1200 |
-| paragraphs.json | 6394 | 536 | 528 | 6648 | 5735 |
+| one small record | 793 | 433 | 508 | 528 | 652 |
+| records | 768 | 725 | 613 | 946 | 760 |
+| records, indented | 957 | 1006 | 853 | 1236 | 996 |
+| integers | 552 | 512 | 490 | 507 | 488 |
+| short decimals | 567 | 635 | 598 | 634 | 591 |
+| 17 digit decimals | 821 | 550 | 537 | 536 | 525 |
+| short strings | 684 | 657 | 631 | 601 | 571 |
+| long strings | 10869 | 483 | 481 | 8806 | 7649 |
+| escaped strings | 728 | 813 | 690 | 873 | 687 |
+| \u escapes | 1099 | 1462 | 1416 | 1364 | 1297 |
+| Chinese strings | 4993 | 590 | 561 | 5409 | 4193 |
+| nested arrays | 109 | 336 | 124 | 335 | 125 |
+| literals | 530 | 822 | 733 | 822 | 733 |
+| large.json | 869 | 861 | 730 | 1061 | 885 |
+| sample.json | 5029 | 1829 | 1614 | 5583 | 4467 |
+| alotofkeys.json | 1906 | 834 | 627 | 2383 | 1822 |
+| mixed.json | 1228 | 858 | 739 | 1424 | 1190 |
+| paragraphs.json | 6293 | 533 | 528 | 6583 | 5717 |
 
 The memory of the DOM, in bytes for each byte of input.  Lower is better.  RapidJSON starts
 with a block of 64 KB, which is why the small record needs so much.
 
 | Input | cookjson | RapidJSON | RapidJSON malloc |
 | --- | ---: | ---: | ---: |
-| one small record | 2.3 | 360.7 | 2.6 |
-| records | 2.4 | 2.6 | 2.5 |
-| records, indented | 1.6 | 1.8 | 1.8 |
+| one small record | 1.8 | 360.7 | 2.6 |
+| records | 1.8 | 2.6 | 2.5 |
+| records, indented | 1.3 | 1.8 | 1.8 |
 | integers | 1.5 | 2.2 | 2.2 |
 | short decimals | 1.7 | 2.6 | 2.6 |
 | 17 digit decimals | 0.9 | 1.3 | 1.3 |
-| short strings | 1.6 | 1.9 | 1.9 |
+| short strings | 1.4 | 1.9 | 1.9 |
 | long strings | 1.0 | 1.0 | 1.0 |
-| escaped strings | 1.9 | 1.6 | 1.5 |
-| \u escapes | 1.2 | 0.6 | 0.6 |
-| Chinese strings | 1.2 | 1.2 | 1.1 |
-| nested arrays | 23.5 | 11.8 | 11.8 |
+| escaped strings | 1.3 | 1.6 | 1.5 |
+| \u escapes | 0.8 | 0.6 | 0.6 |
+| Chinese strings | 1.1 | 1.2 | 1.1 |
+| nested arrays | 7.8 | 11.8 | 11.8 |
 | literals | 3.0 | 4.5 | 4.5 |
-| large.json | 2.0 | 2.2 | 2.2 |
-| sample.json | 0.4 | 0.4 | 0.3 |
-| alotofkeys.json | 1.6 | 2.2 | 1.6 |
-| mixed.json | 1.6 | 4.3 | 1.7 |
-| paragraphs.json | 1.1 | 1.9 | 1.1 |
+| large.json | 1.6 | 2.2 | 2.2 |
+| sample.json | 0.3 | 0.4 | 0.3 |
+| alotofkeys.json | 1.3 | 2.2 | 1.6 |
+| mixed.json | 1.3 | 4.3 | 1.7 |
+| paragraphs.json | 1.0 | 1.9 | 1.1 |
 
 ### UTF-8, write the values
 

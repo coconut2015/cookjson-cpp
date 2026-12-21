@@ -15,6 +15,7 @@
  */
 #include <cmath>
 #include <cstdint>
+#include <cstring>
 #include <fstream>
 #include <iterator>
 #include <limits>
@@ -333,7 +334,7 @@ static void
 testContainers ()
 {
     JsonValue root = JsonValue::createObject ();
-    JsonObject& object = root.getObject ();
+    const JsonObject object = root.getObject ();
     ASSERT_EQ (object.set ("b", 1).getInt (), 1);
     object.set ("a", "text");
     object.set ("a key that is not short", JsonValue::createArray ());
@@ -342,22 +343,26 @@ testContainers ()
     ASSERT_EQ (root["b"].getInt (), 2);
     ASSERT_TRUE (object.begin ()->getKey () == "b");    // still in order
 
-    JsonArray& array = root["a key that is not short"].getArray ();
+    const JsonArray array = root["a key that is not short"].getArray ();
+    ASSERT_TRUE (array.empty () && array.capacity () == 0);
     array.push_back (true);
     array.push_back (1.5);
     array.push_back (root);     // a copy
     ASSERT_EQ (root["a key that is not short"].size (), 3u);
     ASSERT_EQ (root["a key that is not short"][2]["a key that is not short"].size (), 2u);
+    ASSERT_TRUE (array.front ().getBool () && array.back ().isObject () && array.capacity () == 4);
 
+    // Adding a member can move the others, and with them the array.
     ASSERT_TRUE (object.add ("z", "text").getString () == "text");
     ASSERT_TRUE (object.remove ("z"));
+    const JsonArray moved = root["a key that is not short"].getArray ();
 
     ASSERT_TRUE (root.find ("c") == nullptr);
     const JsonValue& constant = root;
     ASSERT_TRUE (constant.find ("c") == nullptr && constant.find ("a") == root.find ("a"));
     ASSERT_TRUE (root.find (std::string ("a"))->getString () == "text");
     ASSERT_TRUE (getError ([&] { root["c"]; }) == JsonError::NOT_FOUND);
-    ASSERT_TRUE (getError ([&] { array[2]["a key that is not short"][2]; }) == JsonError::NOT_FOUND);
+    ASSERT_TRUE (getError ([&] { moved[2]["a key that is not short"][2]; }) == JsonError::NOT_FOUND);
     ASSERT_EQ (root.size (), 3u);       // looking for a key does not add it
 
     // The key that is removed can be the one in the object.
@@ -367,13 +372,21 @@ testContainers ()
 
     // Members can be copied or moved from another object.
     JsonValue from = parseJson ("{\"x\":\"a string that is not short\",\"y\":[1]}");
-    object.addAll (from.getObject ().begin (), from.getObject ().end ());
+    object.reserve (8);
+    ASSERT_EQ (object.capacity (), 8u);
+    for (const auto& member : from.getObject ())
+    {
+        object.add (member.getKey (), member.getValue ());
+    }
     ASSERT_TRUE (root.size () == 4 && from["x"].isString ());
-    object.addAll (std::make_move_iterator (from.getObject ().begin ()),
-                   std::make_move_iterator (from.getObject ().end ()));
-    ASSERT_TRUE (root.size () == 6 && root["y"][0].getInt () == 1);
+    for (auto& member : from.getObject ())
+    {
+        object.add (member.getKey (), std::move (member.getValue ()));
+    }
+    ASSERT_TRUE (root.size () == 6 && root["y"][0].getInt () == 1 && from["x"].isNull ());
+    ASSERT_TRUE (object.erase (object.begin ())->getKey () == "a key that is not short" && root.size () == 5);
     object.clear ();
-    ASSERT_TRUE (object.empty ());
+    ASSERT_TRUE (object.empty () && object.capacity () == 8);
 
     // The last one of several counts, and all are there.
     JsonValue twice = parseJson ("{\"a\":1,\"b\":2,\"a\":3}");
@@ -472,58 +485,109 @@ testReadValue ()
 static const char MEMORY_JSON[] =
     "{\"a key that is not short\":[\"a string that is not short\",{\"a\":[[],{}]},1.5],\"b\":\"another string, also long\"}";
 
+// A counting allocator without state, so that values free themselves.
+static std::size_t statelessCount;
+
+template<class T>
+struct StatelessAllocator
+{
+    typedef T value_type;
+
+    StatelessAllocator () {}
+    template<class U>
+    StatelessAllocator (const StatelessAllocator<U>&) {}
+
+    T* allocate (std::size_t size) { ++statelessCount; return std::allocator<T> ().allocate (size); }
+    void deallocate (T* ptr, std::size_t size) { --statelessCount; std::allocator<T> ().deallocate (ptr, size); }
+
+    template<class U>
+    bool operator== (const StatelessAllocator<U>&) const { return true; }
+    template<class U>
+    bool operator!= (const StatelessAllocator<U>&) const { return false; }
+};
+
+static void
+testStatelessMemory ()
+{
+    typedef cookjson::BasicJsonValue<char, StatelessAllocator<char> > Value;
+    static_assert (Value::FREES_MEMORY, "the allocator has no state");
+    {
+        MemorySource source (MEMORY_JSON);
+        JsonReader<MemorySource, StatelessAllocator<char> > reader (source);
+        Value value = readValue (reader);
+        ASSERT_TRUE (statelessCount > 0);
+        Value copy = value;
+        copy["a key that is not short"].getArray ().push_back (Value ("a long string to add at the end"));
+        copy.getObject ().add ("another key that is long", Value ("and a long value"));
+        copy.setPointer ("/c/0/a long key for the pointer", value);
+        ASSERT_TRUE (copy.removePointer ("/a key that is not short/1"));
+        ASSERT_TRUE (copy.getObject ().remove ("b"));
+        copy["c"].getArray ().pop_back ();
+        copy["c"].getArray ().clear ();
+        copy = value;
+        value = std::move (copy["a key that is not short"]);
+        ASSERT_TRUE (value.size () == 3);
+    }
+    ASSERT_EQ (statelessCount, 0u);
+}
+
 static void
 testMemory ()
 {
     typedef TestAllocator<int> Allocator;   // has to be rebound
     typedef JsonReader<MemorySource, Allocator> TestReader;
     typedef cookjson::BasicJsonValue<char, Allocator> Value;
+    static_assert (!Value::FREES_MEMORY, "a TestAllocator has state");
 
     Heap heap = { 0, 0, 1000000 };
     Heap other = { 0, 0, 1000000 };
-    std::size_t needed;
     {
         MemorySource source (MEMORY_JSON);
         TestReader reader (source, Allocator (heap));
         Value value = readValue (reader);
-        std::string expected;
-        describe (value, expected);
-        needed = heap.bytes;
+        const std::size_t needed = heap.bytes;
         ASSERT_TRUE (needed > 0);
 
-        // Copying and moving between different allocators.
-        Value copy = value;
-        Value object = Value::createObject (Allocator (other));
-        object.getObject ().add ("a key that is not short", copy);
-        object.getObject ().add ("moved", std::move (copy));
-        Value array = Value::createArray (Allocator (other));
-        array.getArray ().push_back (object);
-        array.getArray () = value["a key that is not short"].getArray ();
-        std::swap (value, object);
-        value.getObject () = object.getObject ();
-        std::string out;
-        describe (value, out);
-        ASSERT_EQ (out, expected);
-        value["b"] = Value ("a string from the other allocator", Allocator (other));
-        object = value;
-        ASSERT_TRUE (object["b"].getString () == "a string from the other allocator");
+        // A copy with another allocator does not change the original.
+        Value copy (value, Allocator (other));
+        ASSERT_TRUE (copy == value && heap.bytes == needed && other.bytes > 0);
+        copy.getObject ().add ("another key that is long", Value ("and a long value", Allocator (other)),
+                               Allocator (other));
+        copy["a key that is not short"].getArray ().push_back (Value (1), Allocator (other));
+        ASSERT_TRUE (copy != value && heap.bytes == needed);
 
-        // JSON Pointers create objects and arrays with the allocator given.
-        const std::size_t before = other.count;
-        Value root = Value::createObject (Allocator (heap));
+        // Moving and swapping do not allocate.
+        const std::size_t otherBytes = other.bytes;
+        Value moved (std::move (copy));
+        std::swap (moved, copy);
+        ASSERT_TRUE (moved.isNull () && copy.size () == 3 && other.bytes == otherBytes);
+        copy.destroy (Allocator (other));
+        ASSERT_TRUE (copy.isNull ());
+        ASSERT_EQ (other.count, 0u);
+        ASSERT_EQ (other.bytes, 0u);
+
+        // JSON Pointers create keys, objects and arrays with the allocator given.
+        Value root = Value::createObject ();
         root.setPointer ("/first", Value (0), Allocator (other));
-        root.setPointer ("/a long key for the heap/0/another long key", Value (1), Allocator (other));
-        ASSERT_TRUE (other.count > before);
-        ASSERT_TRUE (root.findPointer ("/a long key for the heap/0/another long key")->getInt<int> () == 1);
+        root.setPointer ("/short/0/a long key for the heap", Value (1), Allocator (other));
+        ASSERT_TRUE (other.count > 0);
+        ASSERT_TRUE (root.findPointer ("/short/0/a long key for the heap")->getInt<int> () == 1);
         root.setPointer ("/kept", Value (2), Allocator (other));
-        ASSERT_TRUE (root.removePointer ("/a long key for the heap"));
+        // A value that is removed is not freed, so it is moved out first.  Its
+        // key is short, and has no memory.
+        Value removed (std::move (root["short"]));
+        ASSERT_TRUE (root.removePointer ("/short"));
         // Members before the one that is removed stay, and those after it move.
         ASSERT_TRUE (root.size () == 2 && root["first"].getInt<int> () == 0 && root["kept"].getInt<int> () == 2);
+        removed.destroy (Allocator (other));
+        root.destroy (Allocator (other));
+        ASSERT_EQ (other.count, 0u);
+        ASSERT_EQ (other.bytes, 0u);
+
+        value.destroy (Allocator (heap));
     }
     ASSERT_EQ (heap.count, 0u);
     ASSERT_EQ (heap.bytes, 0u);
-    ASSERT_EQ (other.count, 0u);
-    ASSERT_EQ (other.bytes, 0u);
 
     // Nothing is lost if the memory is not enough, at any point.
     int failures = 0;
@@ -534,8 +598,8 @@ testMemory ()
         {
             MemorySource source (MEMORY_JSON);
             TestReader reader (source, Allocator (heap));
-            const Value value = readValue (reader);
-            const Value copy = value;
+            Value value = readValue (reader);
+            value.destroy (Allocator (heap));
         }
         catch (const std::bad_alloc&)
         {
@@ -551,12 +615,12 @@ testMemory ()
     }
     ASSERT_TRUE (failures > 10);
 
-    // The same for a copy, which needs less memory than parsing.
+    // The same for a copy.
     {
         heap.limit = 1000000;
         MemorySource source (MEMORY_JSON);
         TestReader reader (source, Allocator (heap));
-        const Value value = readValue (reader);
+        Value value = readValue (reader);
         const std::size_t count = heap.count;
         const std::size_t bytes = heap.bytes;
         failures = 0;
@@ -564,7 +628,8 @@ testMemory ()
         {
             try
             {
-                const Value copy = value;
+                Value copy (value, Allocator (heap));
+                copy.destroy (Allocator (heap));
                 break;
             }
             catch (const std::bad_alloc&)
@@ -574,27 +639,30 @@ testMemory ()
             ASSERT_EQ (heap.count, count);
             ASSERT_EQ (heap.bytes, bytes);
         }
-        ASSERT_TRUE (failures > 10);
+        ASSERT_TRUE (failures > 5);
+        value.destroy (Allocator (heap));
     }
     ASSERT_EQ (heap.count, 0u);
 }
 
-// The members that addAll () moves from stay usable.
+// The values that are moved out of members stay usable.
 static void
 testMovedMembers ()
 {
     JsonValue from = parseJson ("{\"a\": 1, \"a string that is not short\": 2}");
     JsonValue to = JsonValue::createObject ();
-    JsonObject& members = from.getObject ();
-    to.getObject ().addAll (std::make_move_iterator (members.begin ()), std::make_move_iterator (members.end ()));
+    for (auto& member : from.getObject ())
+    {
+        to.getObject ().add (member.getKey (), std::move (member.getValue ()));
+    }
     ASSERT_EQ (to["a string that is not short"].getInt<int> (), 2);
 
+    const JsonObject members = from.getObject ();
     ASSERT_EQ (members.size (), 2u);
-    ASSERT_TRUE (members.begin ()->getKey ().empty ());
-    ASSERT_TRUE (from.find ("a") == nullptr);
+    ASSERT_TRUE (from["a"].isNull ());
     members.set ("a", 3);
     ASSERT_EQ (from["a"].getInt<int> (), 3);
-    ASSERT_TRUE (members.remove (""));
+    ASSERT_TRUE (members.remove ("a string that is not short"));
     ASSERT_EQ (members.size (), 1u);
 }
 
@@ -699,8 +767,8 @@ testCompare ()
     ASSERT_TRUE (root["b"] == "text" && root["b"] == std::string ("text") && root["b"] == StringRef ("text"));
     ASSERT_TRUE (root["c"][0] == nullptr && root["c"][1] == true && root["c"][1] != nullptr);
     ASSERT_TRUE (root.getObject () == parseJson ("{\"c\": [null, true], \"b\": \"text\", \"a\": 0}").getObject ());
-    ASSERT_TRUE (root.getObject () != JsonObject ());
-    ASSERT_TRUE (root["c"].getArray () != JsonArray ());
+    ASSERT_TRUE (root.getObject () != JsonValue::createObject ().getObject ());
+    ASSERT_TRUE (root["c"].getArray () != JsonValue::createArray ().getArray ());
     ASSERT_TRUE (parseJson (u"{\"a\": 1, \"b\": \"x\"}") == parseJson (u"{\"b\": \"x\", \"a\": 1}"));
 }
 
@@ -884,6 +952,7 @@ main (int argc, const char* argv[])
     testContainers ();
     testAssign ();
     testReadValue ();
+    testStatelessMemory ();
     testMemory ();
     testMovedMembers ();
     testRejected ();

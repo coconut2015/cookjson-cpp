@@ -38,6 +38,11 @@ BasicJsonValue
 
 .. doxygenclass:: cookjson::BasicJsonValue
 
+BasicJsonArray
+--------------
+
+.. doxygenclass:: cookjson::BasicJsonArray
+
 BasicJsonObject
 ---------------
 

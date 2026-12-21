@@ -118,8 +118,14 @@ ai_text_notes = '''
   `value.removePointer ("/a/b")` removes one.
   `==` compares two values with everything in them.
 - All errors are a `cookjson::JsonException`.
-- A `JsonValue` is a normal value: `=` copies it. `getArray ()` is a `std::vector`, and
-  `getObject ().set ("key", value)` adds or replaces a key.
+- A `JsonValue` is a normal value: `=` copies it. `getArray ()` returns a view with `size ()`,
+  `[]`, `begin ()`, `push_back ()` and `erase ()`, and `getObject ().set ("key", value)` adds or
+  replaces a key. A view is valid until the value is moved, which adding to its parent can do.
+- As in RapidJSON, a value does not keep its allocator. With `std::allocator` nothing changes.
+  With an allocator that has state, such as cookmem, pass it as the last argument of
+  `push_back ()`, `add ()`, `set ()`, `setPointer ()` and string constructors, copy with
+  `Value (other, allocator)`, and free with `value.destroy (allocator)` or with the memory of the
+  allocator.
 - `toJson (value)` returns a `JsonValue` as text, and `toJson (value, 2)` indents it. To write piece
   by piece, use `JsonWriter` with `startObject ()`, `write ("key", value)`, `endObject ()` and
   others. Always call its `finish ()` at the end, or the last part is missing. `writeRaw ()` writes

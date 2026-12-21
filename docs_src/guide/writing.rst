@@ -47,7 +47,25 @@ are larger than the memory:
 - Always call ``finish ()`` at the end. Without it, the last part is missing.
 
 To indent the document, give the number of spaces after the output:
-``writer (output, 2)``.
+``writer (output, 2)``. Each element of an array is then in its own line. To have arrays in one
+line, such as a list of numbers, call ``setSingleLineArrays (true)``:
+
+.. code-block:: cpp
+
+   cookjson::JsonWriter<cookjson::StringOutput> writer (output, 2);
+   writer.setSingleLineArrays (true);
+   writer.write (cookjson::parseJson ("{\"name\":\"lamp\",\"cm\":[10,20,30]}"));
+   writer.finish ();
+
+.. code-block:: json
+
+   {
+     "name": "lamp",
+     "cm": [10, 20, 30]
+   }
+
+An array keeps the setting it started with, so you can turn it on only for some arrays. An object
+in such an array is still written in several lines.
 
 If a call would make the document invalid, such as a value without a key in an object, it throws
 an exception with ``JsonError::STATE``. So does ``finish ()`` if an object or array was not

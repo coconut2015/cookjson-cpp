@@ -321,6 +321,63 @@ testStructures ()
                           "  \"maker\": {\n    \"city\": null\n  },\n"
                           "  \"empty\": [\n    [],\n    {}\n  ],\n  \"last\": false\n}");
 
+    // Arrays in one line
+    {
+        std::string json;
+        StringOutput output (json);
+        Writer writer (output, 2);
+        ASSERT_TRUE (!writer.isSingleLineArrays ());
+        writer.setSingleLineArrays (true);
+        ASSERT_TRUE (writer.isSingleLineArrays ());
+        writer.startObject ();
+        writer.startArray ("cm");
+        writer.write (10);
+        writer.startArray ();
+        writer.write (2.5);
+        writer.write ("x");
+        writer.endArray ();
+        writer.startArray ();
+        writer.endArray ();
+        writer.startObject ();
+        writer.write ("a", 1);
+        writer.endObject ();
+        writer.writeRaw ("[1,2]");
+        writer.endArray ();
+        writer.setSingleLineArrays (false);
+        writer.startArray ("tags");         // not in one line
+        writer.write (true);
+        writer.endArray ();
+        writer.setSingleLineArrays (true);
+        writer.startArray ("empty");
+        writer.endArray ();
+        writer.endObject ();
+        writer.finish ();
+        ASSERT_EQ (json, "{\n  \"cm\": [10, [2.5, \"x\"], [], {\n      \"a\": 1\n    }, [1,2]],\n"
+                         "  \"tags\": [\n    true\n  ],\n  \"empty\": []\n}");
+
+        // An array in one line keeps its setting, and an array in it its own.
+        json.clear ();
+        Writer next (output, 2);
+        next.setSingleLineArrays (true);
+        next.startArray ();
+        next.setSingleLineArrays (false);
+        next.startArray ();
+        next.write (1);
+        next.endArray ();
+        next.write (2);
+        next.endArray ();
+        next.finish ();
+        ASSERT_EQ (json, "[[\n    1\n  ], 2]");
+
+        // Without indentation, nothing changes.
+        json.clear ();
+        Writer compact (output);
+        compact.setSingleLineArrays (true);
+        compact.write (parseJson ("{\"a\":[1,{\"b\":2}]}"));
+        compact.finish ();
+        ASSERT_EQ (json, "{\"a\":[1,{\"b\":2}]}");
+    }
+
     // The indentation is larger than the buffer.
     const std::string spaces (5000, ' ');
     ASSERT_EQ (toJson (parseJson ("[[1]]"), 5000), "[\n" + spaces + "[\n" + spaces + spaces + "1\n" + spaces + "]\n]");

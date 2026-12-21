@@ -5,71 +5,73 @@
 <text x="20" y="50" font-size="12.5" fill="#666666">Getting every string and number from memory, with exact numbers.  Dots are the median of 3 runs, lines their range.</text>
 <circle cx="26.0" cy="72" r="6" fill="#f47230" stroke="#ffffff" stroke-width="1.5"></circle>
 <text x="38" y="76" font-size="12.5" fill="#191919">compared with RapidJSON</text>
-<line x1="268.0" x2="268.0" y1="114" y2="582" stroke="#e6e6e6"/>
-<text x="268.0" y="599" font-size="11.5" fill="#666666" text-anchor="middle">0.5×</text>
-<line x1="398.0" x2="398.0" y1="114" y2="582" stroke="#666666" stroke-width="1.5"/>
-<text x="398.0" y="599" font-size="11.5" fill="#666666" text-anchor="middle">1×</text>
-<line x1="528.0" x2="528.0" y1="114" y2="582" stroke="#e6e6e6"/>
-<text x="528.0" y="599" font-size="11.5" fill="#666666" text-anchor="middle">2×</text>
-<line x1="700.0" x2="700.0" y1="114" y2="582" stroke="#e6e6e6"/>
-<text x="700.0" y="599" font-size="11.5" fill="#666666" text-anchor="middle">5×</text>
+<line x1="254.8" x2="254.8" y1="114" y2="582" stroke="#e6e6e6"/>
+<text x="254.8" y="599" font-size="11.5" fill="#666666" text-anchor="middle">0.5×</text>
+<line x1="362.9" x2="362.9" y1="114" y2="582" stroke="#666666" stroke-width="1.5"/>
+<text x="362.9" y="599" font-size="11.5" fill="#666666" text-anchor="middle">1×</text>
+<line x1="471.0" x2="471.0" y1="114" y2="582" stroke="#e6e6e6"/>
+<text x="471.0" y="599" font-size="11.5" fill="#666666" text-anchor="middle">2×</text>
+<line x1="613.8" x2="613.8" y1="114" y2="582" stroke="#e6e6e6"/>
+<text x="613.8" y="599" font-size="11.5" fill="#666666" text-anchor="middle">5×</text>
+<line x1="721.9" x2="721.9" y1="114" y2="582" stroke="#e6e6e6"/>
+<text x="721.9" y="599" font-size="11.5" fill="#666666" text-anchor="middle">10×</text>
 <line x1="830.0" x2="830.0" y1="114" y2="582" stroke="#e6e6e6"/>
-<text x="830.0" y="599" font-size="11.5" fill="#666666" text-anchor="middle">10×</text>
-<text x="390.0" y="107" font-size="11.5" fill="#666666" text-anchor="end">RapidJSON is faster</text>
-<text x="406.0" y="107" font-size="11.5" fill="#666666" text-anchor="start">cookjson is faster</text>
+<text x="830.0" y="599" font-size="11.5" fill="#666666" text-anchor="middle">20×</text>
+<text x="354.9" y="107" font-size="11.5" fill="#666666" text-anchor="end">RapidJSON is faster</text>
+<text x="370.9" y="107" font-size="11.5" fill="#666666" text-anchor="start">cookjson is faster</text>
 <text x="510.0" y="618" font-size="11.5" fill="#666666" text-anchor="middle">times as fast as RapidJSON, log scale</text>
 <text x="176" y="131.0" font-size="12.5" fill="#191919" text-anchor="end">sample.json</text>
-<line x1="528.2" x2="570.3" y1="127.0" y2="127.0" stroke="#f47230" stroke-width="2" stroke-opacity="0.45"/>
-<circle cx="569.8" cy="127.0" r="5" fill="#f47230" stroke="#ffffff" stroke-width="1.5"><title>sample.json, compared with RapidJSON: 2.50 (2.00 to 2.51)</title></circle>
+<line x1="485.2" x2="487.1" y1="127.0" y2="127.0" stroke="#f47230" stroke-width="2" stroke-opacity="0.45"/>
+<circle cx="485.2" cy="127.0" r="5" fill="#f47230" stroke="#ffffff" stroke-width="1.5"><title>sample.json, compared with RapidJSON: 2.19 (2.19 to 2.22)</title></circle>
 <text x="176" y="157.0" font-size="12.5" fill="#191919" text-anchor="end">long strings</text>
-<line x1="554.7" x2="637.3" y1="153.0" y2="153.0" stroke="#f47230" stroke-width="2" stroke-opacity="0.45"/>
-<circle cx="554.8" cy="153.0" r="5" fill="#f47230" stroke="#ffffff" stroke-width="1.5"><title>long strings, compared with RapidJSON: 2.31 (2.31 to 3.58)</title></circle>
-<text x="176" y="183.0" font-size="12.5" fill="#191919" text-anchor="end">paragraphs.json</text>
-<line x1="527.6" x2="585.6" y1="179.0" y2="179.0" stroke="#f47230" stroke-width="2" stroke-opacity="0.45"/>
-<circle cx="527.9" cy="179.0" r="5" fill="#f47230" stroke="#ffffff" stroke-width="1.5"><title>paragraphs.json, compared with RapidJSON: 2.00 (2.00 to 2.72)</title></circle>
-<text x="176" y="209.0" font-size="12.5" fill="#191919" text-anchor="end">Chinese strings</text>
-<line x1="503.0" x2="539.4" y1="205.0" y2="205.0" stroke="#f47230" stroke-width="2" stroke-opacity="0.45"/>
-<circle cx="503.1" cy="205.0" r="5" fill="#f47230" stroke="#ffffff" stroke-width="1.5"><title>Chinese strings, compared with RapidJSON: 1.75 (1.75 to 2.13)</title></circle>
-<text x="176" y="235.0" font-size="12.5" fill="#191919" text-anchor="end">17 digit decimals</text>
-<line x1="490.8" x2="505.4" y1="231.0" y2="231.0" stroke="#f47230" stroke-width="2" stroke-opacity="0.45"/>
-<circle cx="491.2" cy="231.0" r="5" fill="#f47230" stroke="#ffffff" stroke-width="1.5"><title>17 digit decimals, compared with RapidJSON: 1.64 (1.64 to 1.77)</title></circle>
+<line x1="478.9" x2="483.2" y1="153.0" y2="153.0" stroke="#f47230" stroke-width="2" stroke-opacity="0.45"/>
+<circle cx="479.0" cy="153.0" r="5" fill="#f47230" stroke="#ffffff" stroke-width="1.5"><title>long strings, compared with RapidJSON: 2.11 (2.11 to 2.16)</title></circle>
+<text x="176" y="183.0" font-size="12.5" fill="#191919" text-anchor="end">17 digit decimals</text>
+<line x1="455.8" x2="457.2" y1="179.0" y2="179.0" stroke="#f47230" stroke-width="2" stroke-opacity="0.45"/>
+<circle cx="456.6" cy="179.0" r="5" fill="#f47230" stroke="#ffffff" stroke-width="1.5"><title>17 digit decimals, compared with RapidJSON: 1.82 (1.81 to 1.83)</title></circle>
+<text x="176" y="209.0" font-size="12.5" fill="#191919" text-anchor="end">paragraphs.json</text>
+<line x1="452.9" x2="455.8" y1="205.0" y2="205.0" stroke="#f47230" stroke-width="2" stroke-opacity="0.45"/>
+<circle cx="454.3" cy="205.0" r="5" fill="#f47230" stroke="#ffffff" stroke-width="1.5"><title>paragraphs.json, compared with RapidJSON: 1.80 (1.78 to 1.81)</title></circle>
+<text x="176" y="235.0" font-size="12.5" fill="#191919" text-anchor="end">Chinese strings</text>
+<line x1="451.6" x2="454.2" y1="231.0" y2="231.0" stroke="#f47230" stroke-width="2" stroke-opacity="0.45"/>
+<circle cx="451.7" cy="231.0" r="5" fill="#f47230" stroke="#ffffff" stroke-width="1.5"><title>Chinese strings, compared with RapidJSON: 1.77 (1.77 to 1.80)</title></circle>
 <text x="176" y="261.0" font-size="12.5" fill="#191919" text-anchor="end">alotofkeys.json</text>
-<line x1="475.2" x2="522.6" y1="257.0" y2="257.0" stroke="#f47230" stroke-width="2" stroke-opacity="0.45"/>
-<circle cx="475.7" cy="257.0" r="5" fill="#f47230" stroke="#ffffff" stroke-width="1.5"><title>alotofkeys.json, compared with RapidJSON: 1.51 (1.51 to 1.94)</title></circle>
+<line x1="426.5" x2="428.9" y1="257.0" y2="257.0" stroke="#f47230" stroke-width="2" stroke-opacity="0.45"/>
+<circle cx="427.5" cy="257.0" r="5" fill="#f47230" stroke="#ffffff" stroke-width="1.5"><title>alotofkeys.json, compared with RapidJSON: 1.51 (1.50 to 1.53)</title></circle>
 <text x="176" y="287.0" font-size="12.5" fill="#191919" text-anchor="end">short strings</text>
-<line x1="429.9" x2="431.5" y1="283.0" y2="283.0" stroke="#f47230" stroke-width="2" stroke-opacity="0.45"/>
-<circle cx="430.1" cy="283.0" r="5" fill="#f47230" stroke="#ffffff" stroke-width="1.5"><title>short strings, compared with RapidJSON: 1.19 (1.19 to 1.20)</title></circle>
-<text x="176" y="313.0" font-size="12.5" fill="#191919" text-anchor="end">mixed.json</text>
-<line x1="421.0" x2="450.1" y1="309.0" y2="309.0" stroke="#f47230" stroke-width="2" stroke-opacity="0.45"/>
-<circle cx="422.3" cy="309.0" r="5" fill="#f47230" stroke="#ffffff" stroke-width="1.5"><title>mixed.json, compared with RapidJSON: 1.14 (1.13 to 1.32)</title></circle>
-<text x="176" y="339.0" font-size="12.5" fill="#191919" text-anchor="end">records</text>
-<line x1="417.0" x2="441.9" y1="335.0" y2="335.0" stroke="#f47230" stroke-width="2" stroke-opacity="0.45"/>
-<circle cx="418.1" cy="335.0" r="5" fill="#f47230" stroke="#ffffff" stroke-width="1.5"><title>records, compared with RapidJSON: 1.11 (1.11 to 1.26)</title></circle>
-<text x="176" y="365.0" font-size="12.5" fill="#191919" text-anchor="end">escaped strings</text>
-<line x1="408.7" x2="413.6" y1="361.0" y2="361.0" stroke="#f47230" stroke-width="2" stroke-opacity="0.45"/>
-<circle cx="409.0" cy="361.0" r="5" fill="#f47230" stroke="#ffffff" stroke-width="1.5"><title>escaped strings, compared with RapidJSON: 1.06 (1.06 to 1.09)</title></circle>
-<text x="176" y="391.0" font-size="12.5" fill="#191919" text-anchor="end">literals</text>
-<line x1="398.0" x2="406.0" y1="387.0" y2="387.0" stroke="#f47230" stroke-width="2" stroke-opacity="0.45"/>
-<circle cx="398.0" cy="387.0" r="5" fill="#f47230" stroke="#ffffff" stroke-width="1.5"><title>literals, compared with RapidJSON: 1.00 (1.00 to 1.04)</title></circle>
-<text x="176" y="417.0" font-size="12.5" fill="#191919" text-anchor="end">records, indented</text>
-<line x1="394.1" x2="417.1" y1="413.0" y2="413.0" stroke="#f47230" stroke-width="2" stroke-opacity="0.45"/>
-<circle cx="395.0" cy="413.0" r="5" fill="#f47230" stroke="#ffffff" stroke-width="1.5"><title>records, indented, compared with RapidJSON: 0.98 (0.98 to 1.11)</title></circle>
-<text x="176" y="443.0" font-size="12.5" fill="#191919" text-anchor="end">one small record</text>
-<line x1="384.5" x2="428.7" y1="439.0" y2="439.0" stroke="#f47230" stroke-width="2" stroke-opacity="0.45"/>
-<circle cx="388.0" cy="439.0" r="5" fill="#f47230" stroke="#ffffff" stroke-width="1.5"><title>one small record, compared with RapidJSON: 0.95 (0.93 to 1.18)</title></circle>
-<text x="176" y="469.0" font-size="12.5" fill="#191919" text-anchor="end">integers</text>
-<line x1="379.1" x2="395.1" y1="465.0" y2="465.0" stroke="#f47230" stroke-width="2" stroke-opacity="0.45"/>
-<circle cx="379.3" cy="465.0" r="5" fill="#f47230" stroke="#ffffff" stroke-width="1.5"><title>integers, compared with RapidJSON: 0.90 (0.90 to 0.98)</title></circle>
-<text x="176" y="495.0" font-size="12.5" fill="#191919" text-anchor="end">short decimals</text>
-<line x1="371.9" x2="390.3" y1="491.0" y2="491.0" stroke="#f47230" stroke-width="2" stroke-opacity="0.45"/>
-<circle cx="372.7" cy="491.0" r="5" fill="#f47230" stroke="#ffffff" stroke-width="1.5"><title>short decimals, compared with RapidJSON: 0.87 (0.87 to 0.96)</title></circle>
-<text x="176" y="521.0" font-size="12.5" fill="#191919" text-anchor="end">large.json</text>
-<line x1="360.2" x2="406.7" y1="517.0" y2="517.0" stroke="#f47230" stroke-width="2" stroke-opacity="0.45"/>
-<circle cx="360.7" cy="517.0" r="5" fill="#f47230" stroke="#ffffff" stroke-width="1.5"><title>large.json, compared with RapidJSON: 0.82 (0.82 to 1.05)</title></circle>
-<text x="176" y="547.0" font-size="12.5" fill="#191919" text-anchor="end">nested arrays</text>
-<line x1="337.1" x2="372.4" y1="543.0" y2="543.0" stroke="#f47230" stroke-width="2" stroke-opacity="0.45"/>
-<circle cx="340.0" cy="543.0" r="5" fill="#f47230" stroke="#ffffff" stroke-width="1.5"><title>nested arrays, compared with RapidJSON: 0.73 (0.72 to 0.87)</title></circle>
+<line x1="396.0" x2="400.5" y1="283.0" y2="283.0" stroke="#f47230" stroke-width="2" stroke-opacity="0.45"/>
+<circle cx="397.8" cy="283.0" r="5" fill="#f47230" stroke="#ffffff" stroke-width="1.5"><title>short strings, compared with RapidJSON: 1.25 (1.24 to 1.27)</title></circle>
+<text x="176" y="313.0" font-size="12.5" fill="#191919" text-anchor="end">records</text>
+<line x1="390.3" x2="394.2" y1="309.0" y2="309.0" stroke="#f47230" stroke-width="2" stroke-opacity="0.45"/>
+<circle cx="393.5" cy="309.0" r="5" fill="#f47230" stroke="#ffffff" stroke-width="1.5"><title>records, compared with RapidJSON: 1.22 (1.19 to 1.22)</title></circle>
+<text x="176" y="339.0" font-size="12.5" fill="#191919" text-anchor="end">escaped strings</text>
+<line x1="390.6" x2="394.5" y1="335.0" y2="335.0" stroke="#f47230" stroke-width="2" stroke-opacity="0.45"/>
+<circle cx="391.0" cy="335.0" r="5" fill="#f47230" stroke="#ffffff" stroke-width="1.5"><title>escaped strings, compared with RapidJSON: 1.20 (1.19 to 1.23)</title></circle>
+<text x="176" y="365.0" font-size="12.5" fill="#191919" text-anchor="end">mixed.json</text>
+<line x1="380.0" x2="384.2" y1="361.0" y2="361.0" stroke="#f47230" stroke-width="2" stroke-opacity="0.45"/>
+<circle cx="380.2" cy="361.0" r="5" fill="#f47230" stroke="#ffffff" stroke-width="1.5"><title>mixed.json, compared with RapidJSON: 1.12 (1.12 to 1.15)</title></circle>
+<text x="176" y="391.0" font-size="12.5" fill="#191919" text-anchor="end">records, indented</text>
+<line x1="372.8" x2="376.6" y1="387.0" y2="387.0" stroke="#f47230" stroke-width="2" stroke-opacity="0.45"/>
+<circle cx="373.2" cy="387.0" r="5" fill="#f47230" stroke="#ffffff" stroke-width="1.5"><title>records, indented, compared with RapidJSON: 1.07 (1.07 to 1.09)</title></circle>
+<text x="176" y="417.0" font-size="12.5" fill="#191919" text-anchor="end">literals</text>
+<line x1="366.9" x2="368.5" y1="413.0" y2="413.0" stroke="#f47230" stroke-width="2" stroke-opacity="0.45"/>
+<circle cx="368.3" cy="413.0" r="5" fill="#f47230" stroke="#ffffff" stroke-width="1.5"><title>literals, compared with RapidJSON: 1.04 (1.03 to 1.04)</title></circle>
+<text x="176" y="443.0" font-size="12.5" fill="#191919" text-anchor="end">nested arrays</text>
+<line x1="351.0" x2="371.0" y1="439.0" y2="439.0" stroke="#f47230" stroke-width="2" stroke-opacity="0.45"/>
+<circle cx="365.8" cy="439.0" r="5" fill="#f47230" stroke="#ffffff" stroke-width="1.5"><title>nested arrays, compared with RapidJSON: 1.02 (0.93 to 1.05)</title></circle>
+<text x="176" y="469.0" font-size="12.5" fill="#191919" text-anchor="end">one small record</text>
+<line x1="362.2" x2="363.4" y1="465.0" y2="465.0" stroke="#f47230" stroke-width="2" stroke-opacity="0.45"/>
+<circle cx="362.3" cy="465.0" r="5" fill="#f47230" stroke="#ffffff" stroke-width="1.5"><title>one small record, compared with RapidJSON: 1.00 (1.00 to 1.00)</title></circle>
+<text x="176" y="495.0" font-size="12.5" fill="#191919" text-anchor="end">integers</text>
+<line x1="353.2" x2="357.7" y1="491.0" y2="491.0" stroke="#f47230" stroke-width="2" stroke-opacity="0.45"/>
+<circle cx="355.1" cy="491.0" r="5" fill="#f47230" stroke="#ffffff" stroke-width="1.5"><title>integers, compared with RapidJSON: 0.95 (0.94 to 0.97)</title></circle>
+<text x="176" y="521.0" font-size="12.5" fill="#191919" text-anchor="end">short decimals</text>
+<line x1="349.7" x2="351.6" y1="517.0" y2="517.0" stroke="#f47230" stroke-width="2" stroke-opacity="0.45"/>
+<circle cx="350.9" cy="517.0" r="5" fill="#f47230" stroke="#ffffff" stroke-width="1.5"><title>short decimals, compared with RapidJSON: 0.93 (0.92 to 0.93)</title></circle>
+<text x="176" y="547.0" font-size="12.5" fill="#191919" text-anchor="end">large.json</text>
+<line x1="345.9" x2="348.6" y1="543.0" y2="543.0" stroke="#f47230" stroke-width="2" stroke-opacity="0.45"/>
+<circle cx="346.8" cy="543.0" r="5" fill="#f47230" stroke="#ffffff" stroke-width="1.5"><title>large.json, compared with RapidJSON: 0.90 (0.90 to 0.91)</title></circle>
 <text x="176" y="573.0" font-size="12.5" fill="#191919" text-anchor="end">\u escapes</text>
-<line x1="331.0" x2="332.2" y1="569.0" y2="569.0" stroke="#f47230" stroke-width="2" stroke-opacity="0.45"/>
-<circle cx="331.6" cy="569.0" r="5" fill="#f47230" stroke="#ffffff" stroke-width="1.5"><title>\u escapes, compared with RapidJSON: 0.70 (0.70 to 0.70)</title></circle>
+<line x1="303.7" x2="304.8" y1="569.0" y2="569.0" stroke="#f47230" stroke-width="2" stroke-opacity="0.45"/>
+<circle cx="304.6" cy="569.0" r="5" fill="#f47230" stroke="#ffffff" stroke-width="1.5"><title>\u escapes, compared with RapidJSON: 0.69 (0.68 to 0.69)</title></circle>
 </svg>

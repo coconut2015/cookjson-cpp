@@ -106,7 +106,7 @@ def draw(path, title, subtitle, series, names, arrow=False):
 def draw_ratios(path, title, subtitle, series, names):
     """Draw the median and the range of the ratios.  A series is (label, color, {name: ratios})."""
     # The same scale in all charts, so that they can be compared.
-    low, high = math.log10(0.33), math.log10(10)
+    low, high = math.log10(0.33), math.log10(20)
     plot = WIDTH - LEFT - RIGHT
     top = TOP + 18
     bottom = top + ROW * len(names)
@@ -122,7 +122,7 @@ def draw_ratios(path, title, subtitle, series, names):
         out.append(f'<text x="{position + 18}" y="76" font-size="12.5" fill="{TEXT}">{escape(label)}</text>')
         position += 18 + 7.2 * len(label) + 22
 
-    for tick in (0.5, 1, 2, 5, 10):
+    for tick in (0.5, 1, 2, 5, 10, 20):
         line = f'stroke="{MUTED}" stroke-width="1.5"' if tick == 1 else f'stroke="{GRID}"'
         out.append(f'<line x1="{x(tick):.1f}" x2="{x(tick):.1f}" y1="{top}" y2="{bottom}" {line}/>')
         out.append(f'<text x="{x(tick):.1f}" y="{bottom + 17}" font-size="11.5" fill="{MUTED}" '

@@ -220,7 +220,7 @@ the scale is logarithmic.
 [![Speed of cookjson-cpp and RapidJSON with UTF-8](benchmarks/utf8.svg)](benchmarks/README.md)
 
 cookjson-cpp is faster than RapidJSON on 14 of the 18 documents, and faster than RapidJSON
-with SIMD on 15.  It does not need SIMD instructions or compiler flags for this.
+with SIMD on 16.  It does not need SIMD instructions or compiler flags for this.
 
 RapidJSON is faster with documents that are mostly brackets (*nested arrays*) or `true`,
 `false` and `null` (*literals*), and about the same with short decimals and `\u` escapes.
@@ -231,8 +231,8 @@ faster is
 
 | | RapidJSON | RapidJSON with SIMD |
 | --- | ---: | ---: |
-| GCC | 14 of 18 | 12 of 18 |
-| MSVC | 14 of 18 | 13 of 18 |
+| GCC | 15 of 18 | 13 of 18 |
+| MSVC | 14 of 18 | 11 of 18 |
 
 There, RapidJSON with SIMD is faster with long strings.  See
 [benchmarks](benchmarks/README.md) for UTF-16, files, all numbers, and how to run it on your
@@ -246,10 +246,10 @@ of documents on which cookjson-cpp is faster is
 | | RapidJSON | RapidJSON with SIMD |
 | --- | ---: | ---: |
 | its default allocator | 8 of 18 | 4 of 18 |
-| `CrtAllocator`, which can free single values | 13 of 18 | 7 of 18 |
+| `CrtAllocator`, which can free single values | 13 of 18 | 8 of 18 |
 
-Without SIMD in RapidJSON, cookjson-cpp is much faster with long strings, and RapidJSON is 10 to
-20% faster with records.  RapidJSON is about 5 times as fast with small nested arrays.
+Without SIMD in RapidJSON, cookjson-cpp is much faster with long strings, and RapidJSON is about
+10% faster with records.  RapidJSON is about 5 times as fast with small nested arrays.
 cookjson-cpp needs less memory for most documents.
 
 ### Writer
@@ -262,11 +262,12 @@ The number of documents on which `JsonWriter` is faster is
 
 | | RapidJSON | RapidJSON with SIMD |
 | --- | ---: | ---: |
-| Apple M6 | 17 of 18 | 15 of 18 |
-| GCC, x64 | 16 of 18 | 12 of 18 |
-| MSVC, x64 | 15 of 18 | 9 of 18 |
+| Apple M6 | 16 of 18 | 15 of 18 |
+| GCC, x64 | 17 of 18 | 13 of 18 |
+| MSVC, x64 | 15 of 18 | 11 of 18 |
 
-RapidJSON with SIMD is faster with long strings, and RapidJSON is faster with brackets on x64.
+RapidJSON with SIMD is faster with long strings.  On x64, RapidJSON is faster with integers, and
+with MSVC also with brackets and literals.
 
 ## Using the DOM
 

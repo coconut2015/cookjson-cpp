@@ -702,6 +702,9 @@ testDecimalPlaces ()
     ASSERT_EQ (writeRounded (123456.789, 1), "123456.8");
     ASSERT_EQ (writeRounded (9.996, 2), "10.0");
     ASSERT_EQ (writeRounded (99.96, 1), "100.0");
+    // Ties between 2^51 and 2^52, where the last bit is 1/2, go to even.
+    ASSERT_EQ (writeRounded (2251799813685248.5, 0), "2251799813685248.0");
+    ASSERT_EQ (writeRounded (2251799813685249.5, 0), "2251799813685250.0");
 
     // Places that do not fit in an int keep the shortest digits.
     {

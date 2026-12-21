@@ -80,8 +80,9 @@ be little or big endian, and there can be a byte order mark or not:
    :language: text
 
 - The encoding is found from the byte order mark. Without one, it is found from the zeros in the
-  first 2 bytes, since JSON starts with an ASCII character.
-- ``getEncoding ()`` tells the encoding after the first ``read ()``.
+  first 4 bytes, since JSON starts with an ASCII character.
+- ``getEncoding ()`` tells the encoding after the first ``read ()``. Before, it is
+  ``Encoding::UNKNOWN``, which is also the value of ``Encoding ()``.
 - UTF-8 is passed on to a reader of UTF-8 as it is, and UTF-16 to a reader of UTF-16 only gets
   its bytes in the right order. Everything else is converted, and has to be valid, or there is an
   exception with ``JsonError::SYNTAX``.
@@ -91,4 +92,7 @@ They write the bytes of the encoding that is given to an output of bytes. With t
 argument of the writer, the document starts with the byte order mark of that encoding.
 
 UTF-32 is not supported, since it is not practical: hardly any JSON is stored or sent in it.
+It is still found, so that reading it fails with ``JsonError::SYNTAX`` and the message "UTF-32 is
+not supported", and ``getEncoding ()`` says ``UTF32LE`` or ``UTF32BE``. An output for UTF-32 or
+``UNKNOWN`` throws ``JsonError::STATE``.
 If you need it, please raise an issue at `GitHub <https://github.com/coconut2015/cookjson-cpp/issues>`_.

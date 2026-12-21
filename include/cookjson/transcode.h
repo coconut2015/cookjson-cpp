@@ -30,17 +30,23 @@ namespace cookjson
 {
 
 /**
- * The encodings that the bytes of a document can be in.  UTF-32 is not
- * supported, since it is not practical.  If you need it, please raise an issue
- * at https://github.com/coconut2015/cookjson-cpp/issues.
+ * The encodings that the bytes of a document can be in.
+ *
+ * UTF-32 is not supported, since it is not practical.  It is found, so that
+ * reading it fails with a clear error, but it cannot be read or written.  If
+ * you need it, please raise an issue at
+ * https://github.com/coconut2015/cookjson-cpp/issues.
  *
  * @since   1.0
  */
 enum class Encoding
 {
+    UNKNOWN,    ///< not found yet
     UTF8,       ///< UTF-8
     UTF16LE,    ///< UTF-16, little endian
-    UTF16BE     ///< UTF-16, big endian
+    UTF16BE,    ///< UTF-16, big endian
+    UTF32LE,    ///< UTF-32, little endian, which is found but not supported
+    UTF32BE     ///< UTF-32, big endian, which is found but not supported
 };
 
 /**
@@ -70,7 +76,7 @@ public:
      * @param   bytes
      *          the first bytes.
      * @param   size
-     *          the number of them, which is 3 unless the document is shorter.
+     *          the number of them, which is 4 unless the document is shorter.
      * @param   bomSize
      *          set to the size of the byte order mark, or 0.
      * @return  the encoding.
@@ -81,11 +87,24 @@ public:
         const unsigned char b0 = size > 0 ? bytes[0] : 1;
         const unsigned char b1 = size > 1 ? bytes[1] : 1;
         const unsigned char b2 = size > 2 ? bytes[2] : 1;
+        const unsigned char b3 = size > 3 ? bytes[3] : 1;
         bomSize = 0;
         if (b0 == 0xef && b1 == 0xbb && b2 == 0xbf)
         {
             bomSize = 3;
             return Encoding::UTF8;
+        }
+        // UTF-32 is found before UTF-16, since its byte order marks start the
+        // same.
+        if (b0 == 0 && b1 == 0 && b2 == 0xfe && b3 == 0xff)
+        {
+            bomSize = 4;
+            return Encoding::UTF32BE;
+        }
+        if (b0 == 0xff && b1 == 0xfe && b2 == 0 && b3 == 0)
+        {
+            bomSize = 4;
+            return Encoding::UTF32LE;
         }
         if (b0 == 0xfe && b1 == 0xff)
         {
@@ -96,6 +115,14 @@ public:
         {
             bomSize = 2;
             return Encoding::UTF16LE;
+        }
+        if (b0 == 0 && b1 == 0 && b2 == 0)
+        {
+            return Encoding::UTF32BE;
+        }
+        if (b1 == 0 && b2 == 0 && b3 == 0)
+        {
+            return Encoding::UTF32LE;
         }
         if (b0 == 0)
         {
@@ -120,7 +147,8 @@ public:
      *          set to the code point.
      * @return  the number of bytes of the code point, or 0 if more are needed.
      * @throws  JsonException
-     *          with JsonError::SYNTAX if the bytes are not valid.
+     *          with JsonError::SYNTAX if the bytes are not valid, or with
+     *          JsonError::STATE if the encoding is not supported.
      */
     static std::size_t
     decode (Encoding encoding, bool units, const unsigned char* pos, const unsigned char* end, std::uint32_t& code)
@@ -130,7 +158,8 @@ public:
         {
             case Encoding::UTF8:
                 return decodeUtf8 (pos, available, code);
-            default:
+            case Encoding::UTF16LE:
+            case Encoding::UTF16BE:
             {
                 if (available < 2)
                 {
@@ -158,6 +187,8 @@ public:
                 code = 0x10000 + ((code - 0xd800) << 10) + (low - 0xdc00);
                 return 4;
             }
+            default:
+                throwUnsupported (encoding, JsonError::STATE);
         }
     }
 
@@ -165,6 +196,8 @@ public:
      * Encode a code point as bytes.  There must be space for 4.
      *
      * @return  the end of the bytes.
+     * @throws  JsonException
+     *          with JsonError::STATE if the encoding is not supported.
      */
     static unsigned char*
     encode (Encoding encoding, std::uint32_t code, unsigned char* out)
@@ -176,7 +209,8 @@ public:
                 char* chars = reinterpret_cast<char*> (out);
                 return reinterpret_cast<unsigned char*> (encode (code, chars));
             }
-            default:
+            case Encoding::UTF16LE:
+            case Encoding::UTF16BE:
             {
                 char16_t units[2];
                 const std::size_t count = static_cast<std::size_t> (encode (code, units) - units);
@@ -186,6 +220,8 @@ public:
                 }
                 return out;
             }
+            default:
+                throwUnsupported (encoding, JsonError::STATE);
         }
     }
 
@@ -241,6 +277,28 @@ public:
             *out++ = static_cast<char16_t> (0xdc00 + ((code - 0x10000) & 0x3ff));
         }
         return out;
+    }
+
+    /**
+     * Check that an encoding can be read and written.
+     *
+     * @throws  JsonException
+     *          with the error given for UNKNOWN, UTF32LE and UTF32BE.
+     */
+    static void
+    checkSupported (Encoding encoding, JsonError error)
+    {
+        if (encoding != Encoding::UTF8 && encoding != Encoding::UTF16LE && encoding != Encoding::UTF16BE)
+        {
+            throwUnsupported (encoding, error);
+        }
+    }
+
+    [[noreturn]] COOKJSON_NOINLINE static void
+    throwUnsupported (Encoding encoding, JsonError error)
+    {
+        throw JsonException (error, encoding == Encoding::UNKNOWN ? "the encoding is not known"
+                                                                  : "UTF-32 is not supported");
     }
 
     [[noreturn]] COOKJSON_NOINLINE static void
@@ -364,7 +422,7 @@ public:
       m_end (nullptr),
       m_savedPos (nullptr),
       m_savedEnd (nullptr),
-      m_encoding (Encoding::UTF8),
+      m_encoding (Encoding::UNKNOWN),
       m_started (false),
       m_eof (false),
       m_passOn (false),
@@ -380,7 +438,7 @@ public:
      * Get the encoding of the input.
      *
      * @return  the encoding, which is known after the first read ().  It is
-     *          UTF8 before.
+     *          UNKNOWN before.
      * @since   1.0
      */
     Encoding getEncoding () const { return m_encoding; }
@@ -394,9 +452,10 @@ public:
      *          set to the end of the chunk.
      * @return  false at the end of the input.
      * @throws  JsonException
-     *          with JsonError::SYNTAX if text that has to be converted is not
-     *          valid, with JsonError::UNEXPECTED_EOF if the input ends inside
-     *          of a character, or what the source of bytes throws.
+     *          with JsonError::SYNTAX if the input is UTF-32 or text that has
+     *          to be converted is not valid, with JsonError::UNEXPECTED_EOF if
+     *          the input ends inside of a character, or what the source of
+     *          bytes throws.
      * @since   1.0
      */
     bool
@@ -406,6 +465,8 @@ public:
         {
             start ();
         }
+        // Every time, so that the next read () throws again.
+        Transcoder::checkSupported (m_encoding, JsonError::SYNTAX);
         if (m_passOn)
         {
             if (m_pos == m_end && !fetch ())
@@ -475,9 +536,9 @@ private:
     {
         m_started = true;
         std::size_t size = 0;
-        while (size < 3 && fetch ())
+        while (size < 4 && fetch ())
         {
-            while (size < 3 && m_pos != m_end)
+            while (size < 4 && m_pos != m_end)
             {
                 m_head[size++] = *m_pos++;
             }
@@ -535,7 +596,7 @@ private:
     bool                    m_eof;
     bool                    m_passOn;       // UTF-8 to UTF-8
     bool                    m_units;        // UTF-16 to UTF-16
-    unsigned char           m_head[3];      // the first bytes
+    unsigned char           m_head[4];      // the first bytes
     unsigned char           m_rest[4];      // a character that is not complete
     std::size_t             m_restSize;
 };
@@ -591,6 +652,9 @@ public:
      *          the output of the bytes, which must outlive this one.
      * @param   encoding
      *          the encoding to write.
+     * @throws  JsonException
+     *          with JsonError::STATE if the encoding is UNKNOWN, UTF32LE or
+     *          UTF32BE.
      * @since   1.0
      */
     BasicEncodedOutput (ByteOutput& output, Encoding encoding)
@@ -600,6 +664,7 @@ public:
       m_units (sizeof (Char) == 2 && (encoding == Encoding::UTF16LE || encoding == Encoding::UTF16BE)),
       m_restSize (0)
     {
+        Transcoder::checkSupported (encoding, JsonError::STATE);
     }
 
     BasicEncodedOutput (const BasicEncodedOutput&) = delete;

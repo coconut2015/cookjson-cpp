@@ -130,6 +130,8 @@ encode (const std::u32string& text, Encoding encoding, bool bom)
                     put (0xdc00 + ((code - 0x10000) & 0x3ff), 2, encoding == Encoding::UTF16BE);
                 }
                 break;
+            default:
+                ASSERT_TRUE (false);        // not supported
         }
     }
     return bytes;
@@ -206,6 +208,7 @@ readError (const std::string& bytes)
 }
 
 static const int SYNTAX = static_cast<int> (JsonError::SYNTAX);
+static const int STATE = static_cast<int> (JsonError::STATE);
 static const int EOF_ERROR = static_cast<int> (JsonError::UNEXPECTED_EOF);
 
 static void
@@ -244,6 +247,16 @@ testRead ()
         { "\x22\0", 2, Encoding::UTF16LE, 0 },
         { "\x22", 1, Encoding::UTF8, 0 },
         { "", 0, Encoding::UTF8, 0 },
+        // UTF-32 is found, but not supported.
+        { "\0\0\xfe\xff", 4, Encoding::UTF32BE, 4 },
+        { "\0\0\xfe\0", 4, Encoding::UTF16BE, 0 },
+        { "\0\0\0\x22", 4, Encoding::UTF32BE, 0 },
+        { "\0\0\x22\0", 4, Encoding::UTF16BE, 0 },
+        { "\xff\xfe\0\0", 4, Encoding::UTF32LE, 4 },
+        { "\xff\xfe\0\x22", 4, Encoding::UTF16LE, 2 },
+        { "\xff\xfe\x22\0", 4, Encoding::UTF16LE, 2 },
+        { "\x22\0\0\0", 4, Encoding::UTF32LE, 0 },
+        { "\x22\0\x22\0", 4, Encoding::UTF16LE, 0 },
     };
     for (const auto& head : heads)
     {
@@ -317,6 +330,58 @@ testInvalid ()
     {
         ASSERT_EQ (getError ([&] { readAll (source); }), SYNTAX);
     }
+}
+
+// Reading UTF-32 fails, also when it is tried again.
+template<class Char>
+static void
+checkUtf32 (const std::string& bytes, Encoding encoding)
+{
+    for (const std::size_t chunk : std::initializer_list<std::size_t> { 1, 3, 1000 })
+    {
+        ChunkSource chunks (bytes, chunk);
+        cookjson::BasicAutoSource<Char, ChunkSource> source (chunks);
+        ASSERT_TRUE (source.getEncoding () == Encoding::UNKNOWN);
+        const Char* begin;
+        const Char* end;
+        for (int i = 0; i < 2; ++i)
+        {
+            ASSERT_EQ (getError ([&] { source.read (begin, end); }), SYNTAX);
+        }
+        ASSERT_TRUE (source.getEncoding () == encoding);
+    }
+}
+
+static void
+testUnsupported ()
+{
+    ASSERT_TRUE (Encoding () == Encoding::UNKNOWN);
+
+    // [1] in UTF-32, with and without a byte order mark
+    const std::string big ("\0\0\0[\0\0\0" "1\0\0\0]", 12);
+    const std::string little ("[\0\0\0" "1\0\0\0]\0\0\0", 12);
+    checkUtf32<char> (big, Encoding::UTF32BE);
+    checkUtf32<char16_t> (big, Encoding::UTF32BE);
+    checkUtf32<char> (std::string ("\0\0\xfe\xff", 4) + big, Encoding::UTF32BE);
+    checkUtf32<char> (little, Encoding::UTF32LE);
+    checkUtf32<char16_t> (little, Encoding::UTF32LE);
+    checkUtf32<char16_t> (std::string ("\xff\xfe\0\0", 4) + little, Encoding::UTF32LE);
+
+    // It cannot be written, and neither can an encoding that is not known.
+    std::string bytes;
+    StringOutput output (bytes);
+    for (const Encoding encoding : { Encoding::UNKNOWN, Encoding::UTF32LE, Encoding::UTF32BE })
+    {
+        ASSERT_EQ (getError ([&] { cookjson::EncodedOutput<StringOutput> encoded (output, encoding); }), STATE);
+        ASSERT_EQ (getError ([&] { cookjson::Utf16EncodedOutput<StringOutput> encoded (output, encoding); }), STATE);
+
+        std::uint32_t code;
+        const unsigned char in[4] = { '1', 0, 0, 0 };
+        unsigned char out[4];
+        ASSERT_EQ (getError ([&] { cookjson::Transcoder::decode (encoding, false, in, in + 4, code); }), STATE);
+        ASSERT_EQ (getError ([&] { cookjson::Transcoder::encode (encoding, '1', out); }), STATE);
+    }
+    ASSERT_TRUE (bytes.empty ());
 }
 
 static void
@@ -454,6 +519,7 @@ main ()
 {
     testRead ();
     testInvalid ();
+    testUnsupported ();
     testReader ();
     testWrite ();
     std::cout << "All tests passed." << std::endl;

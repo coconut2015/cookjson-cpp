@@ -132,7 +132,8 @@ ai_text_notes = '''
   `setAllowNanAndInfinity (true)` and `setAllowEscapedApostrophe (true)` allow more.
 - `AutoSource<StreamSource<> >` reads UTF-8, or UTF-16 in either byte order, found from the first
   bytes, and gives the reader UTF-8. `EncodedOutput<StringOutput>` writes any of them. UTF-32 is
-  not supported.
+  not supported: reading it throws `JsonError::SYNTAX`, and `getEncoding ()` is then `UTF32LE` or
+  `UTF32BE`. `getEncoding ()` is `Encoding::UNKNOWN` before the first `read ()`.
 - `setValidateEncoding (true)` of the reader and the writer checks that strings are valid UTF-8 or
   UTF-16. They are not checked by default.
 - The source must outlive the reader. `FileSource<>` and `StreamSource<>` are templates,

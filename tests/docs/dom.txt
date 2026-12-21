@@ -16,3 +16,4 @@ id 3
 /items/1/id is not there
 equal
 blue
+{"server":{"port":8080,"hosts":["example.com"]}}

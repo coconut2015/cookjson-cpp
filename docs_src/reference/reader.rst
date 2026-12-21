@@ -1,7 +1,7 @@
-JsonReader
-==========
+Reader
+======
 
-This is the pull parser. A reader reads one document, and cannot be copied. ``Source`` is
+``JsonReader`` is the pull parser. It reads one document, and cannot be copied. ``Source`` is
 :doc:`the input <../guide/sources>`, and ``Allocator`` is :doc:`a standard allocator
 <../guide/allocators>`.
 

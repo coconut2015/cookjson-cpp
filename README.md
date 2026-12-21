@@ -49,7 +49,8 @@ the parts that you want into memory.
 [example_dom.cpp](examples/example_dom.cpp) and [example_reader.cpp](examples/example_reader.cpp)
 read the same document in each way.
 
-**Writing** works in both ways too:
+**Writing** works in both ways too: `toJson ()` writes a value from memory, and `JsonWriter`
+writes piece by piece:
 
 ```cpp
 std::string json = cookjson::toJson (root);

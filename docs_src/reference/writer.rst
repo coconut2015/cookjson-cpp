@@ -1,7 +1,8 @@
 Writer
 ======
 
-The functions and classes that write JSON. :doc:`../guide/writing` explains how to use them.
+``toJson ()`` writes a value from memory, and ``JsonWriter`` writes piece by piece to an output.
+:doc:`../guide/writing` explains how to use them.
 
 .. doxygenfunction:: cookjson::toJson
 

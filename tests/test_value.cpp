@@ -511,12 +511,14 @@ testMemory ()
         // JSON Pointers create objects and arrays with the allocator given.
         const std::size_t before = other.count;
         Value root = Value::createObject (Allocator (heap));
+        root.setPointer ("/first", Value (0), Allocator (other));
         root.setPointer ("/a long key for the heap/0/another long key", Value (1), Allocator (other));
         ASSERT_TRUE (other.count > before);
         ASSERT_TRUE (root.findPointer ("/a long key for the heap/0/another long key")->getInt<int> () == 1);
         root.setPointer ("/kept", Value (2), Allocator (other));
         ASSERT_TRUE (root.removePointer ("/a long key for the heap"));
-        ASSERT_TRUE (root.size () == 1 && root["kept"].getInt<int> () == 2);
+        // Members before the one that is removed stay, and those after it move.
+        ASSERT_TRUE (root.size () == 2 && root["first"].getInt<int> () == 0 && root["kept"].getInt<int> () == 2);
     }
     ASSERT_EQ (heap.count, 0u);
     ASSERT_EQ (heap.bytes, 0u);

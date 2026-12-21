@@ -140,6 +140,29 @@ jobs:
           flags: unit
           fail_ci_if_error: false
 
+  fuzz:
+    name: Fuzz with libFuzzer
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+
+      # tests/fuzz.cpp checks that the parts of the library agree on each input.  The ctest of
+      # the other jobs runs it with random inputs, and this with those that libFuzzer finds.
+      - name: Fuzz for 3 minutes
+        run: |
+          clang++ -std=c++11 -g -O1 -fsanitize=fuzzer,address,undefined -fno-sanitize-recover=undefined \
+            -DCOOKJSON_LIBFUZZER -Iinclude tests/fuzz.cpp -o fuzz
+          mkdir corpus artifacts
+          ./fuzz -max_total_time=180 -max_len=4096 -artifact_prefix=artifacts/ corpus
+
+      - name: Upload the input that failed
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fuzz-failure
+          path: artifacts/
+
   benchmarks:
     name: Build the benchmarks (${{ matrix.name }})
     runs-on: ${{ matrix.os }}

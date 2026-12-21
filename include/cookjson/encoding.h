@@ -18,6 +18,8 @@
 
 #include <cstddef>
 
+#include "buffer.h"
+#include "exception.h"
 #include "scan.h"
 
 namespace cookjson
@@ -109,6 +111,30 @@ isValidText (const char16_t* pos, const char16_t* end)
         }
     }
     return true;
+}
+
+/**
+ * Throw an exception with JsonError::SYNTAX if a text is not valid UTF-8.
+ */
+COOKJSON_NOINLINE inline void
+checkText (const char* pos, const char* end)
+{
+    if (!isValidText (pos, end))
+    {
+        throw JsonException (JsonError::SYNTAX, "the text is not valid UTF-8");
+    }
+}
+
+/**
+ * Throw an exception with JsonError::SYNTAX if a text is not valid UTF-16.
+ */
+COOKJSON_NOINLINE inline void
+checkText (const char16_t* pos, const char16_t* end)
+{
+    if (!isValidText (pos, end))
+    {
+        throw JsonException (JsonError::SYNTAX, "the text is not valid UTF-16");
+    }
 }
 
 }   // namespace cookjson

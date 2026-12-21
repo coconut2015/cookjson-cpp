@@ -928,22 +928,9 @@ private:
     {
         if (m_validateEncoding)
         {
-            validate (text);
+            checkText (text.begin (), text.end ());
         }
     }
-
-    COOKJSON_NOINLINE static void
-    validate (const string_ref_type& text)
-    {
-        if (!isValidText (text.begin (), text.end ()))
-        {
-            const char* const message = getInvalidTextMessage (char_type ());
-            throw JsonException (JsonError::SYNTAX, message);
-        }
-    }
-
-    static const char* getInvalidTextMessage (char) noexcept { return "the text is not valid UTF-8"; }
-    static const char* getInvalidTextMessage (char16_t) noexcept { return "the text is not valid UTF-16"; }
 
     static void
     checkFinite (double value)

@@ -356,8 +356,9 @@ order of the machine.
 ## Behavior
 
 * Any value can be the root, not only objects and arrays.
-* Trailing commas are errors.  Comments are too, unless you call `setAllowComments (true)` on
-  the reader.
+* Trailing commas, comments, `NaN`, `Infinity` and `\'` are errors, unless you allow them with
+  `setAllowTrailingCommas (true)`, `setAllowComments (true)`, `setAllowNanAndInfinity (true)` or
+  `setAllowEscapedApostrophe (true)` of the reader.
 * `getInt<T> ()` throws if the number does not fit or is not an integer.  It
   does not truncate.
 * The writer throws if a call would make the document invalid, or for infinity and NaN.

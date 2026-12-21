@@ -84,6 +84,12 @@ if (COOKJSON_BUILD_TESTS)
 	add_test (NAME test_reader
 		COMMAND test_reader "${COOKJSON_TEST_DATA}")
 
+	# Random inputs, which the parts of the library have to agree on
+	add_executable (fuzz tests/fuzz.cpp)
+	target_link_libraries (fuzz PRIVATE cookjson::cookjson)
+	add_test (NAME fuzz
+		COMMAND fuzz 20000 "${COOKJSON_TEST_DATA}")
+
 	add_executable (test_transcode tests/test_transcode.cpp)
 	target_link_libraries (test_transcode PRIVATE cookjson::cookjson)
 	add_test (NAME test_transcode COMMAND test_transcode)

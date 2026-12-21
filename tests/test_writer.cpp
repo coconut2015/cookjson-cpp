@@ -13,6 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+#include <algorithm>
 #include <clocale>
 #include <cmath>
 #include <cstdint>
@@ -593,6 +594,240 @@ testEncoding ()
 }
 
 static void
+testNanAndInfinity ()
+{
+    const double infinity = std::numeric_limits<double>::infinity ();
+    std::string json;
+    StringOutput output (json);
+    Writer writer (output);
+    ASSERT_TRUE (!writer.isWriteNanAndInfinity ());
+    writer.startArray ();
+    ASSERT_TRUE (getError ([&] { writer.write (infinity); }) == JsonError::RANGE);
+    writer.setWriteNanAndInfinity (true);
+    ASSERT_TRUE (writer.isWriteNanAndInfinity ());
+    writer.write (std::numeric_limits<double>::quiet_NaN ());
+    writer.write (infinity);
+    writer.write (-infinity);
+    writer.write (std::numeric_limits<float>::infinity ());
+    writer.write (parseJson ("[1e999, -1e999]"));
+    writer.write (parseJson (std::string (400, '9')));
+    writer.write (1.5);
+    writer.endArray ();
+    writer.finish ();
+    ASSERT_EQ (json, "[NaN,Infinity,-Infinity,Infinity,[Infinity,-Infinity],Infinity,1.5]");
+
+    // The reader reads them back with its option.
+    cookjson::MemorySource source (json);
+    cookjson::JsonReader<cookjson::MemorySource> reader (source);
+    reader.setAllowNanAndInfinity (true);
+    const JsonValue value = cookjson::readValue (reader);
+    ASSERT_TRUE (std::isnan (value[0].getDouble ()));
+    ASSERT_EQ (value[2].getDouble (), -infinity);
+
+    std::u16string wide;
+    Utf16StringOutput wideOutput (wide);
+    JsonWriter<Utf16StringOutput> wideWriter (wideOutput, 2);
+    wideWriter.setWriteNanAndInfinity (true);
+    wideWriter.startObject ();
+    wideWriter.write (u"a", -infinity);
+    wideWriter.endObject ();
+    wideWriter.finish ();
+    ASSERT_TRUE (wide == u"{\n  \"a\": -Infinity\n}");
+}
+
+// Write a double with a number of decimal places.
+static std::string
+writeRounded (double value, int places)
+{
+    std::string json;
+    StringOutput output (json);
+    Writer writer (output);
+    writer.setMaxDecimalPlaces (places);
+    writer.write (value);
+    writer.finish ();
+
+    std::u16string wide;
+    Utf16StringOutput wideOutput (wide);
+    JsonWriter<Utf16StringOutput> wideWriter (wideOutput);
+    wideWriter.setMaxDecimalPlaces (places);
+    wideWriter.write (value);
+    wideWriter.finish ();
+    ASSERT_TRUE (wide == toUtf16 (json));
+    return json;
+}
+
+// What printf () writes, with the zeros at the end removed.
+static std::string
+printRounded (double value, int places)
+{
+    char text[400];
+    std::snprintf (text, sizeof (text), "%.*f", places, value);
+    std::string result (text);
+    std::replace (result.begin (), result.end (), ',', '.');    // for other locales
+    if (result.find ('.') == std::string::npos)
+    {
+        result += ".0";
+    }
+    while (result.back () == '0' && result[result.size () - 2] != '.')
+    {
+        result.pop_back ();
+    }
+    return result;
+}
+
+static void
+testDecimalPlaces ()
+{
+    std::string json;
+    StringOutput output (json);
+    Writer writer (output);
+    ASSERT_EQ (writer.getMaxDecimalPlaces (), -1);
+    writer.setMaxDecimalPlaces (3);
+    ASSERT_EQ (writer.getMaxDecimalPlaces (), 3);
+    writer.setMaxDecimalPlaces (-5);
+    ASSERT_EQ (writer.getMaxDecimalPlaces (), -1);
+
+    ASSERT_EQ (writeRounded (0.3333333333333333, 2), "0.33");
+    ASSERT_EQ (writeRounded (2.0 / 3, 2), "0.67");
+    ASSERT_EQ (writeRounded (-2.0 / 3, 3), "-0.667");
+    ASSERT_EQ (writeRounded (0.1, 1), "0.1");
+    ASSERT_EQ (writeRounded (0.1, 0), "0.0");
+    ASSERT_EQ (writeRounded (0.6, 0), "1.0");
+    ASSERT_EQ (writeRounded (-0.6, 0), "-1.0");
+    ASSERT_EQ (writeRounded (-0.001, 2), "-0.0");
+    ASSERT_EQ (writeRounded (0.0, 2), "0.0");
+    ASSERT_EQ (writeRounded (-0.0, 2), "-0.0");
+    ASSERT_EQ (writeRounded (123.0, 0), "123.0");
+    ASSERT_EQ (writeRounded (1e300, 2), "1e300");
+    ASSERT_EQ (writeRounded (123456.789, 1), "123456.8");
+    ASSERT_EQ (writeRounded (9.996, 2), "10.0");
+    ASSERT_EQ (writeRounded (99.96, 1), "100.0");
+    ASSERT_EQ (writeRounded (0.195, 2), "0.2");      // 0.19500000000000000666
+    ASSERT_EQ (writeRounded (1.25e-10, 11), "1.3e-10");  // 1.25000000000000007785e-10
+    ASSERT_EQ (writeRounded (1.35e-10, 11), "1.3e-10");  // 1.34999999999999999102e-10
+    ASSERT_EQ (writeRounded (1.25e-10, 9), "0.0");
+    ASSERT_EQ (writeRounded (5e-324, 400), "5e-324");
+    ASSERT_EQ (writeRounded (5e-324, 323), "0.0");
+    ASSERT_EQ (writeRounded (5e-324, 324), "5e-324");
+    ASSERT_EQ (writeRounded (1.5, 1000), "1.5");
+
+    // Halfway cases go to even digits if they are exact, and the shortest
+    // digits do not tell if they are not.
+    ASSERT_EQ (writeRounded (0.5, 0), "0.0");
+    ASSERT_EQ (writeRounded (1.5, 0), "2.0");
+    ASSERT_EQ (writeRounded (2.5, 0), "2.0");
+    ASSERT_EQ (writeRounded (0.125, 2), "0.12");
+    ASSERT_EQ (writeRounded (0.375, 2), "0.38");
+    ASSERT_EQ (writeRounded (1.005, 2), "1.0");      // 1.00499999999999989342
+    ASSERT_EQ (writeRounded (1.015, 2), "1.01");     // 1.01499999999999990230
+    ASSERT_EQ (writeRounded (1.025, 2), "1.02");     // 1.02499999999999991118
+    ASSERT_EQ (writeRounded (1.035, 2), "1.03");     // 1.03499999999999992006
+    ASSERT_EQ (writeRounded (1.045, 2), "1.04");     // 1.04499999999999992895
+    ASSERT_EQ (writeRounded (2.675, 2), "2.67");     // 2.67499999999999982236
+    ASSERT_EQ (writeRounded (0.045, 2), "0.04");     // 0.04499999999999999833
+    ASSERT_EQ (writeRounded (1.115, 2), "1.11");     // 1.11499999999999999112
+    ASSERT_EQ (writeRounded (5e-5, 4), "0.0001");    // 0.00005000000000000000240
+
+    // Against printf () with many numbers, also halfway cases.  The places
+    // that fit are tested many times.
+    std::uint64_t seed = 12345;
+    const auto random = [&seed] ()
+    {
+        seed = seed * 6364136223846793005ull + 1442695040888963407ull;
+        return seed >> 11;
+    };
+    for (int i = 0; i < 200000; ++i)
+    {
+        const int places = static_cast<int> (random () % 12);
+        double value;
+        switch (i % 4)
+        {
+            case 0:     // any digits
+                value = static_cast<double> (random () % 100000000000ull) / std::pow (10.0, static_cast<double> (random () % 14));
+                break;
+            case 1:     // halfway cases with the shortest digits
+                value = (static_cast<double> (random () % 1000000) * 10 + 5) / std::pow (10.0, places + 1);
+                break;
+            case 2:     // exact halfway cases
+                value = static_cast<double> (random () % 1000000) / static_cast<double> (1u << (random () % 20));
+                break;
+            default:    // all bits
+            {
+                const std::uint64_t bits = (random () & ((static_cast<std::uint64_t> (1) << 52) - 1)) |
+                                           (static_cast<std::uint64_t> (1013 + random () % 60) << 52);
+                std::memcpy (&value, &bits, sizeof (value));
+                break;
+            }
+        }
+        if (i % 3 == 0)
+        {
+            value = -value;
+        }
+        if (std::fabs (value) < 1e-3 || std::fabs (value) >= 1e15)
+        {
+            continue;       // written with an exponent
+        }
+        // The shortest digits are kept if they have few enough places, and
+        // printf () writes the exact value.
+        const std::string shortest = writeOne (value);
+        const std::size_t point = shortest.find ('.');
+        const bool fits = point != std::string::npos && shortest.find ('e') == std::string::npos &&
+                          shortest.size () - point - 1 <= static_cast<std::size_t> (places);
+        const std::string written = writeRounded (value, places);
+        const std::string printed = fits ? shortest : printRounded (value, places);
+        if (written != printed)
+        {
+            std::cerr << written << " " << printed << " places " << places << std::endl;
+        }
+        ASSERT_EQ (written, printed);
+    }
+}
+
+static void
+testEscapeNonAscii ()
+{
+    std::string json;
+    StringOutput output (json);
+    Writer writer (output);
+    ASSERT_TRUE (!writer.isEscapeNonAscii ());
+    writer.setEscapeNonAscii (true);
+    ASSERT_TRUE (writer.isEscapeNonAscii ());
+    writer.startObject ();
+    writer.write ("caf\xc3\xa9", "\xe4\xb8\xad \xf0\x9f\x98\x80\n\"\\\x01/\x7f");
+    // Nothing is written, so it is possible to go on.
+    ASSERT_TRUE (getError ([&] { writer.writeKey ("a\xff"); }) == JsonError::SYNTAX);
+    writer.writeKey ("b");
+    ASSERT_TRUE (getError ([&] { writer.write ("\xc3"); }) == JsonError::SYNTAX);
+    ASSERT_TRUE (getError ([&] { writer.write (JsonValue ("\xed\xa0\x80")); }) == JsonError::SYNTAX);
+    writer.write (1);
+    writer.writeRaw ("c", "\"\xc3\xa9\"");
+    writer.write ("d", std::string (3000, 'x') + "\xc3\xa9");
+    writer.endObject ();
+    writer.finish ();
+    ASSERT_EQ (json, "{\"caf\\u00e9\":\"\\u4e2d \\ud83d\\ude00\\n\\\"\\\\\\u0001/\x7f\",\"b\":1,\"c\":\"\xc3\xa9\","
+                     "\"d\":\"" + std::string (3000, 'x') + "\\u00e9\"}");
+    // The escapes are read as the same text.
+    const JsonValue value = parseJson (json);
+    ASSERT_EQ (value["caf\xc3\xa9"].getString (), "\xe4\xb8\xad \xf0\x9f\x98\x80\n\"\\\x01/\x7f");
+    for (const unsigned char ch : json)
+    {
+        ASSERT_TRUE (ch < 0x80 || json.find ("\"c\"") < json.find (static_cast<char> (ch)));
+    }
+
+    std::u16string wide;
+    Utf16StringOutput wideOutput (wide);
+    JsonWriter<Utf16StringOutput> wideWriter (wideOutput);
+    wideWriter.setEscapeNonAscii (true);
+    wideWriter.startArray ();
+    ASSERT_TRUE (getError ([&] { wideWriter.write (std::u16string (1, 0xd83d)); }) == JsonError::SYNTAX);
+    ASSERT_TRUE (getError ([&] { wideWriter.write (std::u16string (1, 0xde00)); }) == JsonError::SYNTAX);
+    wideWriter.write (std::u16string { 0xe9, 0x4e2d, 0xd83d, 0xde00, 'a', 0xffff });
+    wideWriter.endArray ();
+    wideWriter.finish ();
+    ASSERT_TRUE (wide == u"[\"\\u00e9\\u4e2d\\ud83d\\ude00a\\uffff\"]");
+}
+
+static void
 testBOM ()
 {
     std::string json;
@@ -787,6 +1022,9 @@ main (int argc, const char* argv[])
     testAllocator ();
     testRaw ();
     testEncoding ();
+    testNanAndInfinity ();
+    testDecimalPlaces ();
+    testEscapeNonAscii ();
     testBOM ();
     testDom ();
     testOutputs ();

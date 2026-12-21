@@ -1707,25 +1707,39 @@ private:
         return string_ref_type (m_data.large.text, m_data.large.size);
     }
 
+    /**
+     * Move a value into memory that has no value yet.  A value can be moved
+     * as bytes, and this needs no placement new, which checks for null.
+     */
+    static void
+    relocate (void* to, BasicJsonValue& from) noexcept
+    {
+        std::memcpy (to, static_cast<const void*> (&from), sizeof (BasicJsonValue));
+        from.setKind (KIND_NULL);
+    }
+
     static void
     copyItem (BasicJsonValue* to, const BasicJsonValue& from, const Allocator& allocator)
     {
-        ::new (static_cast<void*> (to)) BasicJsonValue (from, allocator);
+        BasicJsonValue copy (from, allocator);
+        relocate (to, copy);
     }
 
     static void
     copyItem (Member* to, const Member& from, const Allocator& allocator)
     {
-        ::new (static_cast<void*> (&to->m_key)) BasicJsonValue (from.m_key, allocator);
+        BasicJsonValue key (from.m_key, allocator);
         try
         {
-            ::new (static_cast<void*> (&to->m_value)) BasicJsonValue (from.m_value, allocator);
+            BasicJsonValue value (from.m_value, allocator);
+            relocate (&to->m_value, value);
         }
         catch (...)
         {
-            to->m_key.freeAll (allocator);
+            key.destroy (allocator);
             throw;
         }
+        relocate (&to->m_key, key);
     }
 
     /** Copy a value into this one, which is not constructed yet. */
@@ -1891,7 +1905,7 @@ private:
         const std::size_t capacity = makeRoom<BasicJsonValue> (allocator);
         const std::size_t size = m_data.large.size;
         BasicJsonValue* const slot = getItems<BasicJsonValue> () + size;
-        ::new (static_cast<void*> (slot)) BasicJsonValue (std::move (value));
+        relocate (slot, value);
         setSize<BasicJsonValue> (size + 1, capacity);
         return *slot;
     }
@@ -1913,8 +1927,8 @@ private:
         }
         const std::size_t size = m_data.large.size;
         Member* const slot = getItems<Member> () + size;
-        ::new (static_cast<void*> (&slot->m_key)) BasicJsonValue (std::move (keyValue));
-        ::new (static_cast<void*> (&slot->m_value)) BasicJsonValue (std::move (value));
+        relocate (&slot->m_key, keyValue);
+        relocate (&slot->m_value, value);
         setSize<Member> (size + 1, capacity);
         return slot->m_value;
     }

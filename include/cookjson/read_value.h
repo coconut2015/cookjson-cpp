@@ -16,9 +16,9 @@
 #ifndef COOKJSON_READ_VALUE_H
 #define COOKJSON_READ_VALUE_H
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
-#include <cstring>
 #include <iterator>
 #include <memory>
 #include <utility>
@@ -76,11 +76,7 @@ public:
         {
             m_stack[i].destroy (m_allocator);
         }
-        if (m_stack != nullptr)
-        {
-            StackAllocator allocator (m_allocator);
-            std::allocator_traits<StackAllocator>::deallocate (allocator, m_stack, m_capacity);
-        }
+        freeStack ();
     }
 
     /** Read the value that starts at an event. */
@@ -98,8 +94,7 @@ public:
                 while (m_reader.next () != Event::END_OBJECT)
                 {
                     makeRoom (2);
-                    ::new (static_cast<void*> (m_stack + m_size)) Value (m_reader.getString (), m_allocator);
-                    ++m_size;
+                    push (Value (m_reader.getString (), m_allocator));
                     push (read (m_reader.next (), depth + 1));
                 }
                 Value value = Value::template createFrom<typename Value::Member> (
@@ -165,20 +160,29 @@ private:
         const std::size_t capacity = m_capacity < 16 ? 16 : m_capacity * 2;
         StackAllocator allocator (m_allocator);
         Value* const stack = std::allocator_traits<StackAllocator>::allocate (allocator, capacity);
-        if (m_stack != nullptr)
-        {
-            // The values are only moved as bytes.
-            std::memcpy (static_cast<void*> (stack), static_cast<const void*> (m_stack), m_size * sizeof (Value));
-            std::allocator_traits<StackAllocator>::deallocate (allocator, m_stack, m_capacity);
-        }
+        // The values are only moved as bytes.  The first time, there are none,
+        // and copy_n () does nothing.
+        std::copy_n (reinterpret_cast<const unsigned char*> (m_stack), m_size * sizeof (Value),
+                     reinterpret_cast<unsigned char*> (stack));
+        freeStack ();
         m_stack = stack;
         m_capacity = capacity;
     }
 
     void
+    freeStack () noexcept
+    {
+        if (m_stack != nullptr)
+        {
+            StackAllocator allocator (m_allocator);
+            std::allocator_traits<StackAllocator>::deallocate (allocator, m_stack, m_capacity);
+        }
+    }
+
+    void
     push (Value&& value) noexcept
     {
-        ::new (static_cast<void*> (m_stack + m_size)) Value (std::move (value));
+        Value::relocate (m_stack + m_size, value);
         ++m_size;
     }
 

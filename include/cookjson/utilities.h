@@ -40,10 +40,7 @@ namespace cookjson
 inline std::u16string
 toUtf16 (const StringRef& text)
 {
-    if (!isValidText (text.begin (), text.end ()))
-    {
-        throw JsonException (JsonError::SYNTAX, "the text is not valid UTF-8");
-    }
+    checkText (text.begin (), text.end ());
 
     // Each character starts with a byte that is not 10xxxxxx, and needs two
     // code units if it has 4 bytes.
@@ -95,10 +92,7 @@ toUtf16 (const StringRef& text)
 inline std::string
 toUtf8 (const Utf16StringRef& text)
 {
-    if (!isValidText (text.begin (), text.end ()))
-    {
-        throw JsonException (JsonError::SYNTAX, "the text is not valid UTF-16");
-    }
+    checkText (text.begin (), text.end ());
 
     // A pair of surrogates has 4 bytes, so each of them counts as 2.
     std::size_t size = 0;

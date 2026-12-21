@@ -700,7 +700,7 @@ private:
     }
 
     /** Give the buffer up to a position to the output, and get its start. */
-    char_type*
+    COOKJSON_NOINLINE char_type*
     flush (const char_type* end)
     {
         m_pos = m_buffer;
@@ -887,8 +887,13 @@ private:
         *out++ = '"';
         while ((pos = writeText (pos, end, out)) != end)
         {
-            out = writeEscape (static_cast<unsigned int> (*pos), reserve (out, 6));
-            ++pos;
+            // Escapes often follow each other.
+            do
+            {
+                out = writeEscape (static_cast<unsigned int> (*pos), reserve (out, 6));
+                ++pos;
+            }
+            while (pos != end && needsEscape (*pos));
         }
         out = reserve (out, 3);
         *out++ = '"';
@@ -929,6 +934,12 @@ private:
         }
     }
 
+    static bool
+    needsEscape (char_type ch)
+    {
+        return ch == '"' || ch == '\\' || static_cast<typename std::make_unsigned<char_type>::type> (ch) < 0x20;
+    }
+
     /** Write an escape.  There must be space for 6 characters. */
     static char_type*
     writeEscape (unsigned int ch, char_type* out)
@@ -961,17 +972,7 @@ private:
     {
         if (m_validateEncoding)
         {
-            validate (text);
-        }
-    }
-
-    COOKJSON_NOINLINE static void
-    validate (const string_ref_type& text)
-    {
-        if (!isValidText (text.begin (), text.end ()))
-        {
-            throw JsonException (JsonError::SYNTAX, sizeof (char_type) == 1 ? "the text is not valid UTF-8"
-                                                                            : "the text is not valid UTF-16");
+            checkText (text.begin (), text.end ());
         }
     }
 

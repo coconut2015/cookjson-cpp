@@ -219,6 +219,8 @@ testStrings ()
     ASSERT_EQ (writeOne ("\b\t\n\f\r"), "\"\\b\\t\\n\\f\\r\"");
     ASSERT_EQ (writeOne (std::string ("\0\x01\x0b\x0e\x1f\x7f", 6)), "\"\\u0000\\u0001\\u000b\\u000e\\u001f\x7f\"");
     ASSERT_EQ (writeOne ("caf\xc3\xa9 \xf0\x9f\x98\x80"), "\"caf\xc3\xa9 \xf0\x9f\x98\x80\"");
+    // each special character right after an escape
+    ASSERT_EQ (writeOne ("\n\"\n\\\n\x01"), "\"\\n\\\"\\n\\\\\\n\\u0001\"");
 
     // around the size of the buffer, with an escape at the end
     for (std::size_t size : { 1u, 7u, 8u, 9u, 1008u, 1021u, 1022u, 1023u, 1024u, 1025u, 10000u })
@@ -238,12 +240,14 @@ testStrings ()
     JsonWriter<Utf16StringOutput> writer (output);
     writer.startArray ();
     writer.write (u"\u00e9\n\U0001f600");
+    writer.write (u"\n\"\n\\\n\x01");
     writer.write (std::u16string (5000, u'\u4e2d'));
     writer.write (-1.5);
     writer.write (true);
     writer.endArray ();
     writer.finish ();
-    ASSERT_TRUE (json == u"[\"\u00e9\\n\U0001f600\",\"" + std::u16string (5000, u'\u4e2d') + u"\",-1.5,true]");
+    ASSERT_TRUE (json == u"[\"\u00e9\\n\U0001f600\",\"\\n\\\"\\n\\\\\\n\\u0001\",\"" + std::u16string (5000, u'\u4e2d') +
+                         u"\",-1.5,true]");
 }
 
 // A string of each length up to more than what is copied at once, with a special

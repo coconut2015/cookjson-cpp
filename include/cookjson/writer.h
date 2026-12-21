@@ -549,36 +549,42 @@ public:
     void
     write (const BasicJsonValue<char_type, ValueAllocator>& value)
     {
-        switch (value.getType ())
+        typedef BasicJsonValue<char_type, ValueAllocator> Value;
+        // The kinds of numbers are between KIND_INT and KIND_INTEGRAL_DOUBLE.
+        const auto kind = value.m_data.large.kind;
+        if (kind >= Value::KIND_INT && kind <= Value::KIND_INTEGRAL_DOUBLE)
         {
-            case JsonType::NULL_VALUE:
-                write (nullptr);
-                break;
-            case JsonType::BOOLEAN:
-                write (value.getBool ());
-                break;
-            case JsonType::NUMBER:
-                writeNumber (value);
-                break;
-            case JsonType::STRING:
-                write (value.getString ());
-                break;
-            case JsonType::ARRAY:
-                startArray ();
-                for (const auto& element : value.getArray ())
-                {
-                    write (element);
-                }
-                endArray ();
-                break;
-            case JsonType::OBJECT:
-                startObject ();
-                for (const auto& member : value.getObject ())
-                {
-                    write (member.getKey (), member.getValue ());
-                }
-                endObject ();
-                break;
+            writeNumber (value);
+        }
+        else if (kind == Value::KIND_SHORT_STRING || kind == Value::KIND_STRING)
+        {
+            write (value.getText ());
+        }
+        else if (kind == Value::KIND_ARRAY)
+        {
+            startArray ();
+            for (const auto& element : value.getArray ())
+            {
+                write (element);
+            }
+            endArray ();
+        }
+        else if (kind == Value::KIND_OBJECT)
+        {
+            startObject ();
+            for (const auto& member : value.getObject ())
+            {
+                write (member.getKey (), member.getValue ());
+            }
+            endObject ();
+        }
+        else if (kind == Value::KIND_NULL)
+        {
+            write (nullptr);
+        }
+        else
+        {
+            write (kind == Value::KIND_TRUE);
         }
     }
 
@@ -938,32 +944,36 @@ private:
     void
     writeNumber (const BasicJsonValue<char_type, ValueAllocator>& value)
     {
-        const double number = value.getDouble ();
-        if (!value.isIntegralNumber ())
+        typedef BasicJsonValue<char_type, ValueAllocator> Value;
+        const auto& large = value.m_data.large;
+        if (large.kind == Value::KIND_INT)
         {
-            write (number);
+            write (large.intValue);
         }
-        else if (number == 0 && std::signbit (number))
+        else if (large.kind == Value::KIND_DOUBLE)
         {
-            writeLiteral ("-0", 2);
+            write (large.doubleValue);
         }
-        else if (value.template isInt<std::int64_t> ())
+        else if (large.kind == Value::KIND_UINT)
         {
-            write (value.template getInt<std::int64_t> ());
-        }
-        else if (value.template isInt<std::uint64_t> ())
-        {
-            write (value.template getInt<std::uint64_t> ());
+            write (large.uintValue);
         }
         else
         {
-            // It was too large for an integer.
-            if (!std::isfinite (number))
+            // -0, or too large for an integer
+            const double number = large.doubleValue;
+            if (number == 0)
+            {
+                writeLiteral ("-0", 2);
+            }
+            else if (!std::isfinite (number))
             {
                 writeNonFinite (number);
-                return;
             }
-            m_pos = NumberFormatter::formatInteger (number, startValue (NumberFormatter::MAX_INTEGER_SIZE));
+            else
+            {
+                m_pos = NumberFormatter::formatInteger (number, startValue (NumberFormatter::MAX_INTEGER_SIZE));
+            }
         }
     }
 

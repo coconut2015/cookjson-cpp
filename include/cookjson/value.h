@@ -92,6 +92,9 @@ struct IsJsonInteger
 template<class Char, class Allocator>
 class BasicJsonObject;
 
+template<class Output, class Allocator>
+class JsonWriter;
+
 /**
  * A JSON value in memory: null, a boolean, a number, a string, an array or an
  * object.
@@ -1068,6 +1071,10 @@ public:
     }
 
 private:
+    // It writes the numbers without going through the checks of getInt ().
+    template<class Output, class WriterAllocator>
+    friend class JsonWriter;
+
     // Those from KIND_STRING on have memory.
     enum Kind : unsigned char
     {

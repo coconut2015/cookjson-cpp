@@ -183,6 +183,9 @@ testTypes ()
     ASSERT_TRUE (getError ([&] { text.isIntegralNumber (); }) == JsonError::STATE);
     ASSERT_TRUE (getError ([&] { text.getArray (); }) == JsonError::STATE);
     ASSERT_TRUE (getError ([&] { text.getObject (); }) == JsonError::STATE);
+    JsonValue changeable ("x");
+    ASSERT_TRUE (getError ([&] { changeable.getArray (); }) == JsonError::STATE);
+    ASSERT_TRUE (getError ([&] { changeable.getObject (); }) == JsonError::STATE);
     ASSERT_TRUE (getError ([&] { text.size (); }) == JsonError::STATE);
     ASSERT_TRUE (getError ([&] { text[0]; }) == JsonError::STATE);
     ASSERT_TRUE (getError ([&] { text["x"]; }) == JsonError::STATE);
@@ -643,6 +646,87 @@ testMemory ()
         value.destroy (Allocator (heap));
     }
     ASSERT_EQ (heap.count, 0u);
+
+    // A new key is freed again if the object cannot grow.
+    {
+        heap.limit = 1000000;
+        Value object = Value::createObject ();
+        for (int i = 0; i < 4; ++i)
+        {
+            object.getObject ().add (std::to_string (i), Value (i), Allocator (heap));
+        }
+        ASSERT_EQ (object.getObject ().capacity (), 4u);
+        const std::size_t count = heap.count;
+        const std::size_t bytes = heap.bytes;
+        const char* const key = "a key that is too long to be short";
+        heap.limit = bytes + std::strlen (key);
+        bool failed = false;
+        try
+        {
+            object.getObject ().add (key, Value (4), Allocator (heap));
+        }
+        catch (const std::bad_alloc&)
+        {
+            failed = true;
+        }
+        ASSERT_TRUE (failed);
+        ASSERT_EQ (heap.count, count);
+        ASSERT_EQ (heap.bytes, bytes);
+        ASSERT_EQ (object.size (), 4u);
+        object.destroy (Allocator (heap));
+    }
+    ASSERT_EQ (heap.count, 0u);
+}
+
+// The most items in a string, array or object.
+static void
+testLimits ()
+{
+    // Less than there is already changes nothing.
+    {
+        JsonValue grown = JsonValue::createArray ();
+        grown.getArray ().reserve (8);
+        grown.getArray ().push_back (1);
+        grown.getArray ().reserve (2);
+        ASSERT_TRUE (grown.getArray ().capacity () == 8 && grown[0].getInt<int> () == 1);
+        JsonValue members = JsonValue::createObject ();
+        members.getObject ().reserve (8);
+        members.getObject ().add ("a", 1);
+        members.getObject ().reserve (2);
+        ASSERT_TRUE (members.getObject ().capacity () == 8 && members["a"].getInt<int> () == 1);
+    }
+    // Only when std::size_t can count more.
+    if (sizeof (std::size_t) <= 4)
+    {
+        return;
+    }
+    const std::size_t tooMany = static_cast<std::size_t> (JsonValue::MAX_SIZE) + 1;
+    JsonValue array = JsonValue::createArray ();
+    ASSERT_TRUE (getError ([&] { array.getArray ().reserve (tooMany); }) == JsonError::RANGE);
+    JsonValue object = JsonValue::createObject ();
+    ASSERT_TRUE (getError ([&] { object.getObject ().reserve (tooMany); }) == JsonError::RANGE);
+    ASSERT_TRUE (array.getArray ().capacity () == 0 && object.getObject ().capacity () == 0);
+    // The text is not read before its size is checked.
+    const char text[] = "x";
+    ASSERT_TRUE (getError ([&] { JsonValue value (StringRef (text, tooMany)); }) == JsonError::RANGE);
+}
+
+// The stack of readValue () grows for long arrays and objects.
+static void
+testLongContainers ()
+{
+    std::string json = "[[";
+    for (int i = 0; i < 100; ++i)
+    {
+        json += (i ? ",{\"" : "{\"") + std::to_string (i) + "\":[" + std::to_string (i) + "]}";
+    }
+    json += "]]";
+    const JsonValue value = parseJson (json);
+    const JsonValue::ConstArray items = value[0].getArray ();
+    ASSERT_EQ (items.size (), 100u);
+    ASSERT_EQ (items.capacity (), 100u);
+    ASSERT_TRUE (items[99]["99"][0].getInt<int> () == 99);
+    ASSERT_TRUE (cookjson::toJson (value) == json);
 }
 
 // The values that are moved out of members stay usable.
@@ -955,6 +1039,8 @@ main (int argc, const char* argv[])
     testStatelessMemory ();
     testMemory ();
     testMovedMembers ();
+    testLimits ();
+    testLongContainers ();
     testRejected ();
     testCompare ();
     testPointer ();

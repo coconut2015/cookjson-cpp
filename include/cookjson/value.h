@@ -1536,10 +1536,14 @@ private:
             return true;
         }
 
-        // The rest has another order.
-        const std::unique_ptr<const Member*[]> sorted = sortMembers (start);
-        const std::unique_ptr<const Member*[]> otherSorted = other.sortMembers (start);
-        for (std::size_t i = 0; i < size - start; ++i)
+        // The rest has another order.  One block holds the pointers of both.
+        const std::size_t count = size - start;
+        const std::unique_ptr<void, FreeBlock> block (::operator new (2 * count * sizeof (const Member*)));
+        const Member** const sorted = static_cast<const Member**> (block.get ());
+        const Member** const otherSorted = sorted + count;
+        sortMembers (start, sorted);
+        other.sortMembers (start, otherSorted);
+        for (std::size_t i = 0; i < count; ++i)
         {
             if (sorted[i]->getKey () != otherSorted[i]->getKey () ||
                 !sorted[i]->m_value.equals (otherSorted[i]->m_value))
@@ -1550,18 +1554,27 @@ private:
         return true;
     }
 
-    /** Sort the members from start by key, and those with the same key as they are. */
-    std::unique_ptr<const Member*[]>
-    sortMembers (std::size_t start) const
+    /** Frees memory from operator new. */
+    struct FreeBlock
+    {
+        void
+        operator() (void* block) const noexcept
+        {
+            ::operator delete (block);
+        }
+    };
+
+    /** Sort the members from start by key into sorted, and those with the same key as they are. */
+    void
+    sortMembers (std::size_t start, const Member** sorted) const
     {
         const std::size_t count = m_data.large.size - start;
-        std::unique_ptr<const Member*[]> sorted (new const Member*[count]);
         const Member* const members = getItems<Member> ();
         for (std::size_t i = 0; i < count; ++i)
         {
             sorted[i] = members + start + i;
         }
-        std::sort (sorted.get (), sorted.get () + count, [] (const Member* a, const Member* b)
+        std::sort (sorted, sorted + count, [] (const Member* a, const Member* b)
         {
             const BasicStringRef<Char> keyA = a->getKey ();
             const BasicStringRef<Char> keyB = b->getKey ();
@@ -1572,7 +1585,6 @@ private:
             const int order = std::char_traits<Char>::compare (keyA.data (), keyB.data (), keyA.size ());
             return order != 0 ? order < 0 : a < b;
         });
-        return sorted;
     }
 
     // -- memory -------------------------------------------------------------
@@ -1597,10 +1609,14 @@ private:
         Traits<T>::deallocate (rebound, items, count);
     }
 
-    [[noreturn]] static void
-    throwTooLarge ()
+    /** Throws if a string, array or object cannot have this many items. */
+    static void
+    checkSize (std::size_t size)
     {
-        throw JsonException (JsonError::RANGE, "a string, array or object cannot have more than 2^32 - 1 items");
+        if (size > MAX_SIZE)
+        {
+            throw JsonException (JsonError::RANGE, "a string, array or object cannot have more than 2^32 - 1 items");
+        }
     }
 
     /** Free the memory of this value, without changing it. */
@@ -1673,10 +1689,7 @@ private:
     COOKJSON_NOINLINE void
     setLongString (const BasicStringRef<Char>& text, const Allocator& allocator)
     {
-        if (text.size () > MAX_SIZE)
-        {
-            throwTooLarge ();
-        }
+        checkSize (text.size ());
         Char* const copy = allocateItems<Char> (allocator, text.size ());
         std::memcpy (copy, text.data (), text.size () * sizeof (Char));
         setKind (KIND_STRING);
@@ -1782,10 +1795,7 @@ private:
         value.m_data.large.items = nullptr;
         if (count != 0)
         {
-            if (count > MAX_SIZE)
-            {
-                throwTooLarge ();
-            }
+            checkSize (count);
             T* const block = allocateItems<T> (allocator, count);
             // Most are short, and a copy of a fixed size needs no call.
             const char* from = static_cast<const char*> (items);
@@ -1841,10 +1851,7 @@ private:
         {
             return;
         }
-        if (capacity > MAX_SIZE)
-        {
-            throwTooLarge ();
-        }
+        checkSize (capacity);
         T* const items = allocateItems<T> (allocator, capacity);
         T* const oldItems = getItems<T> ();
         const std::size_t size = m_data.large.size;
@@ -1871,11 +1878,8 @@ private:
         std::size_t capacity = getCapacity<T> ();
         if (size == capacity)
         {
-            if (size == MAX_SIZE)
-            {
-                throwTooLarge ();
-            }
-            capacity = size < 4 ? 4 : size > MAX_SIZE / 2 ? MAX_SIZE : size * 2;
+            checkSize (size + 1);
+            capacity = (std::min) (size < 4 ? std::size_t (4) : size * 2, std::size_t (MAX_SIZE));
             reserveItems<T> (capacity, allocator);
         }
         return capacity;

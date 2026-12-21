@@ -514,7 +514,9 @@ testMemory ()
         root.setPointer ("/a long key for the heap/0/another long key", Value (1), Allocator (other));
         ASSERT_TRUE (other.count > before);
         ASSERT_TRUE (root.findPointer ("/a long key for the heap/0/another long key")->getInt<int> () == 1);
+        root.setPointer ("/kept", Value (2), Allocator (other));
         ASSERT_TRUE (root.removePointer ("/a long key for the heap"));
+        ASSERT_TRUE (root.size () == 1 && root["kept"].getInt<int> () == 2);
     }
     ASSERT_EQ (heap.count, 0u);
     ASSERT_EQ (heap.bytes, 0u);

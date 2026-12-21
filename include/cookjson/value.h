@@ -150,14 +150,24 @@ public:
      *
      * @since   1.0
      */
-    BasicJsonValue () noexcept { m_data.large.kind = KIND_NULL; }
+    BasicJsonValue () noexcept
+    {
+        // All of it, since moving a value copies all of it.
+        m_data.large.kind = KIND_NULL;
+        m_data.large.intValue = 0;
+    }
 
     /**
      * Constructor for null.
      *
      * @since   1.0
      */
-    BasicJsonValue (std::nullptr_t) noexcept { m_data.large.kind = KIND_NULL; }
+    BasicJsonValue (std::nullptr_t) noexcept
+    {
+        // All of it, since moving a value copies all of it.
+        m_data.large.kind = KIND_NULL;
+        m_data.large.intValue = 0;
+    }
 
     /**
      * Constructor for a boolean.  This does not convert other types to bool.

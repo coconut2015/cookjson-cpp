@@ -673,7 +673,7 @@ private:
     }
 
     /** Give the buffer up to a position to the output, and get its start. */
-    char_type*
+    COOKJSON_NOINLINE char_type*
     flush (const char_type* end)
     {
         m_pos = m_buffer;
@@ -843,8 +843,13 @@ private:
         *out++ = '"';
         while ((pos = writeText (pos, end, out)) != end)
         {
-            out = writeEscape (static_cast<unsigned int> (*pos), reserve (out, 6));
-            ++pos;
+            // Escapes often follow each other.
+            do
+            {
+                out = writeEscape (static_cast<unsigned int> (*pos), reserve (out, 6));
+                ++pos;
+            }
+            while (pos != end && needsEscape (*pos));
         }
         out = reserve (out, 3);
         *out++ = '"';
@@ -883,6 +888,12 @@ private:
             std::memcpy (out, pos, size * sizeof (char_type));
             out += size;
         }
+    }
+
+    static bool
+    needsEscape (char_type ch)
+    {
+        return ch == '"' || ch == '\\' || static_cast<typename std::make_unsigned<char_type>::type> (ch) < 0x20;
     }
 
     /** Write an escape.  There must be space for 6 characters. */

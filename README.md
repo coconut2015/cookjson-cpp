@@ -362,7 +362,9 @@ order of the machine.
   `setAllowEscapedApostrophe (true)` of the reader.
 * `getInt<T> ()` throws if the number does not fit or is not an integer.  It
   does not truncate.
-* The writer throws if a call would make the document invalid, or for infinity and NaN.
+* The writer throws if a call would make the document invalid, or for infinity and NaN, unless
+  you call `setWriteNanAndInfinity (true)`.  `setMaxDecimalPlaces (n)` rounds doubles, and
+  `setEscapeNonAscii (true)` writes an ASCII document.
 * If an object has the same key twice, the reader returns both.  The DOM also keeps both, and
   finds the last one.
 * Every error is a `JsonException`.  Errors in the document have the line and column.

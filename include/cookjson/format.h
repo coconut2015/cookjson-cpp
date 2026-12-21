@@ -116,7 +116,79 @@ public:
         char digits[20];
         int point;
         const int count = getDigits (value, out, digits, point);
+        return formatDigits (digits, count, point, out);
+    }
 
+    /**
+     * Write a double rounded to a number of decimal places, as format () does.
+     * Halfway cases are rounded to even digits, as printf () does.  A number
+     * that is rounded to 0 is 0.0, with the sign of the value.
+     *
+     * @param   value
+     *          the number, which must be finite.
+     * @param   places
+     *          the most digits after the decimal point.
+     * @param   out
+     *          where to write it.  It needs space for MAX_SIZE characters.
+     * @return  the end of the number.
+     */
+    template<class Char>
+    static Char*
+    format (double value, unsigned int places, Char* out)
+    {
+        char digits[20];
+        int point;
+        int count = getDigits (value, out, digits, point);
+        // places can be larger than an int.  roundDigits () gets fewer than
+        // the digits after the point, which are at most a few hundred.
+        if (count - point > 0 && static_cast<unsigned int> (count - point) > places)
+        {
+            count = roundDigits (value, places, digits, count, point);
+        }
+        return formatDigits (digits, count, point, out);
+    }
+
+    /**
+     * Write a double that is an integer without a fraction or an exponent.
+     *
+     * @param   value
+     *          the number, which must be finite and an integer.
+     * @param   out
+     *          where to write it.  It needs space for MAX_INTEGER_SIZE
+     *          characters.
+     * @return  the end of the number.
+     */
+    template<class Char>
+    static Char*
+    formatInteger (double value, Char* out)
+    {
+        char digits[20];
+        int point;
+        const int count = getDigits (value, out, digits, point);
+        out = append (digits, digits + count, out);
+        return appendZeros (point - count, out);
+    }
+
+private:
+    typedef DoubleConverter::UInt128    UInt128;
+
+    static_assert (std::numeric_limits<double>::is_iec559 && sizeof (double) == sizeof (std::uint64_t),
+                   "double must have the format of IEEE 754");
+
+    static const int MAX_LIMBS = 28;
+
+    /** Write digits with a fraction or an exponent.  No digits are 0.0. */
+    template<class Char>
+    static Char*
+    formatDigits (const char* digits, int count, int point, Char* out)
+    {
+        if (count == 0)
+        {
+            *out++ = '0';
+            *out++ = '.';
+            *out++ = '0';
+            return out;
+        }
         if (point > 16 || point < -3)
         {
             *out++ = static_cast<Char> (digits[0]);
@@ -149,33 +221,126 @@ public:
     }
 
     /**
-     * Write a double that is an integer without a fraction or an exponent.
+     * Round the shortest digits of a value to a number of decimal places.
      *
-     * @param   value
-     *          the number, which must be finite and an integer.
-     * @param   out
-     *          where to write it.  It needs space for MAX_INTEGER_SIZE
-     *          characters.
-     * @return  the end of the number.
+     * The shortest digits are rounded as the value would be, since a shorter
+     * number between them and the value would be read as the value too.  The
+     * only exception is digits that end in the 5 of a halfway case.
+     *
+     * @return  the new number of digits, without zeros at the end, or 0.
      */
-    template<class Char>
-    static Char*
-    formatInteger (double value, Char* out)
+    static int
+    roundDigits (double value, unsigned int places, char* digits, int count, int& point)
     {
-        char digits[20];
-        int point;
-        const int count = getDigits (value, out, digits, point);
-        out = append (digits, digits + count, out);
-        return appendZeros (point - count, out);
+        // The first digit that is removed.
+        const int first = point + static_cast<int> (places);
+        if (first < 0)
+        {
+            return 0;       // less than half of the last place
+        }
+        bool up = digits[first] > '5' || (digits[first] == '5' && first + 1 < count);
+        if (digits[first] == '5' && first + 1 == count)
+        {
+            const int order = compareWithDigits (value, digits, count, point);
+            up = order > 0 || (order == 0 && first > 0 && (digits[first - 1] - '0') % 2 != 0);
+        }
+        count = first;
+        if (up)
+        {
+            while (count > 0 && digits[count - 1] == '9')
+            {
+                --count;
+            }
+            if (count == 0)
+            {
+                digits[0] = '1';
+                ++point;
+                return 1;
+            }
+            ++digits[count - 1];
+        }
+        while (count > 0 && digits[count - 1] == '0')
+        {
+            --count;
+        }
+        return count;
     }
 
-private:
-    typedef DoubleConverter::UInt128    UInt128;
+    /** Multiply a number in limbs by a small number. */
+    static void
+    multiplyLimbs (std::uint32_t* limbs, std::uint32_t factor)
+    {
+        std::uint64_t carry = 0;
+        for (int i = 0; i < MAX_LIMBS; ++i)
+        {
+            carry += static_cast<std::uint64_t> (limbs[i]) * factor;
+            limbs[i] = static_cast<std::uint32_t> (carry);
+            carry >>= 32;
+        }
+    }
 
-    static_assert (std::numeric_limits<double>::is_iec559 && sizeof (double) == sizeof (std::uint64_t),
-                   "double must have the format of IEEE 754");
+    /** Multiply a number in limbs by a power of 2. */
+    static void
+    shiftLimbs (std::uint32_t* limbs, int shift)
+    {
+        for (; shift >= 16; shift -= 16)
+        {
+            multiplyLimbs (limbs, 1u << 16);
+        }
+        multiplyLimbs (limbs, 1u << shift);
+    }
 
-    static const int MAX_LIMBS = 28;
+    /**
+     * Compare the magnitude of a value with its digits exactly.
+     *
+     * @return  a negative number, 0 or a positive number if the value is
+     *          smaller, the same or larger.
+     */
+    COOKJSON_NOINLINE static int
+    compareWithDigits (double value, const char* digits, int count, int point)
+    {
+        std::uint64_t bits;
+        std::memcpy (&bits, &value, sizeof (bits));
+        const int biased = static_cast<int> ((bits >> 52) & 0x7ff);
+        std::uint64_t c = bits & ((static_cast<std::uint64_t> (1) << 52) - 1);
+        int q = 1 - 1075;
+        if (biased != 0)
+        {
+            c |= static_cast<std::uint64_t> (1) << 52;
+            q = biased - 1075;
+        }
+
+        // The value is c * 2^q, and the digits are m * 10^-k, with k > 0.  So
+        // compare c * 5^k * 2^(q + k) with m.
+        std::uint64_t m = 0;
+        for (int i = 0; i < count; ++i)
+        {
+            m = m * 10 + static_cast<std::uint64_t> (digits[i] - '0');
+        }
+        const int k = count - point;
+        std::uint32_t left[MAX_LIMBS] = { static_cast<std::uint32_t> (c), static_cast<std::uint32_t> (c >> 32) };
+        std::uint32_t right[MAX_LIMBS] = { static_cast<std::uint32_t> (m), static_cast<std::uint32_t> (m >> 32) };
+        for (int i = 0; i < k; ++i)
+        {
+            multiplyLimbs (left, 5);
+        }
+        if (q + k >= 0)
+        {
+            shiftLimbs (left, q + k);
+        }
+        else
+        {
+            shiftLimbs (right, -(q + k));
+        }
+        for (int i = MAX_LIMBS - 1; i >= 0; --i)
+        {
+            if (left[i] != right[i])
+            {
+                return left[i] < right[i] ? -1 : 1;
+            }
+        }
+        return 0;
+    }
 
     static int
     countDigits (std::uint64_t value)

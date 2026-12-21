@@ -126,6 +126,8 @@ ai_text_notes = '''
   text that is already JSON. In an indented document, `setSingleLineArrays (true)` of the writer
   puts the arrays that start after it in one line.
 - `toUtf8 (text)` and `toUtf16 (text)` convert a text to the other encoding.
+- The reader only accepts JSON. `setAllowComments (true)`, `setAllowTrailingCommas (true)`,
+  `setAllowNanAndInfinity (true)` and `setAllowEscapedApostrophe (true)` allow more.
 - `setValidateEncoding (true)` of the reader and the writer checks that strings are valid UTF-8 or
   UTF-16. They are not checked by default.
 - The source must outlive the reader. `FileSource<>` and `StreamSource<>` are templates,

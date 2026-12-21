@@ -91,7 +91,10 @@ public:
       m_pos (m_buffer),
       m_indent (indent),
       m_state (State::ROOT),
+      m_maxDecimalPlaces (-1),
       m_validateEncoding (false),
+      m_writeNanAndInfinity (false),
+      m_escapeNonAscii (false),
       m_arrayLine (0)
     {
         if (writeBOM)
@@ -146,6 +149,77 @@ public:
      * @since   1.0
      */
     void setSingleLineArrays (bool singleLineArrays) { m_arrayLine = singleLineArrays ? SINGLE_LINE : 0; }
+
+    /**
+     * Check if NaN, Infinity and -Infinity are written for numbers that are
+     * not finite.
+     *
+     * @return  whether they are written.
+     * @since   1.0
+     */
+    bool isWriteNanAndInfinity () const { return m_writeNanAndInfinity; }
+
+    /**
+     * Set whether to write NaN, Infinity and -Infinity for numbers that are not
+     * finite.  The default is false, which throws an exception for them, since
+     * JSON does not have them.  A reader reads them with
+     * JsonReader::setAllowNanAndInfinity (true).
+     *
+     * @param   writeNanAndInfinity
+     *          whether to write them.
+     * @since   1.0
+     */
+    void setWriteNanAndInfinity (bool writeNanAndInfinity) { m_writeNanAndInfinity = writeNanAndInfinity; }
+
+    /**
+     * Get the most digits that are written after the decimal point.
+     *
+     * @return  the number, or -1 if there is no limit.
+     * @since   1.0
+     */
+    int getMaxDecimalPlaces () const { return m_maxDecimalPlaces; }
+
+    /**
+     * Set the most digits to write after the decimal point of floating point
+     * numbers, such as 2 for 0.33 instead of 0.3333333333333333.  The default
+     * is -1, for no limit, which writes the fewest digits that are read as the
+     * same double.
+     *
+     * Numbers are rounded, with halfway cases to even digits, as printf ()
+     * does.  A number that is rounded to 0 is written as 0.0, or -0.0 if it is
+     * negative.  Small numbers that are written with an exponent are rounded
+     * as well, so 1.04e-10 is 1e-10 with 10 places.  Integers are not
+     * changed.
+     *
+     * @param   places
+     *          the number of digits, or a negative number for no limit.
+     * @since   1.0
+     */
+    void setMaxDecimalPlaces (int places) { m_maxDecimalPlaces = places < 0 ? -1 : places; }
+
+    /**
+     * Check if characters that are not ASCII are written as \\u escapes.
+     *
+     * @return  whether they are.
+     * @since   1.0
+     */
+    bool isEscapeNonAscii () const { return m_escapeNonAscii; }
+
+    /**
+     * Set whether characters that are not ASCII are written as \\u escapes in
+     * keys and strings, such as \\u00e9 for an e with an accent, so that the
+     * document is all ASCII.  The default is false, which writes them as they
+     * are.  The text for writeRaw () is not changed.
+     *
+     * The text has to be valid UTF-8 or UTF-16 then.  If it is not, the
+     * function that writes it throws an exception with JsonError::SYNTAX, and
+     * does not write it.
+     *
+     * @param   escapeNonAscii
+     *          whether to escape them.
+     * @since   1.0
+     */
+    void setEscapeNonAscii (bool escapeNonAscii) { m_escapeNonAscii = escapeNonAscii; }
 
     /**
      * Start an object, as a value.
@@ -388,8 +462,19 @@ public:
     write (T value)
     {
         const double number = static_cast<double> (value);
-        checkFinite (number);
-        m_pos = NumberFormatter::format (number, startValue (NumberFormatter::MAX_SIZE));
+        if (!std::isfinite (number))
+        {
+            writeNonFinite (number);
+        }
+        else if (m_maxDecimalPlaces < 0)
+        {
+            m_pos = NumberFormatter::format (number, startValue (NumberFormatter::MAX_SIZE));
+        }
+        else
+        {
+            m_pos = NumberFormatter::format (number, static_cast<unsigned int> (m_maxDecimalPlaces),
+                                             startValue (NumberFormatter::MAX_SIZE));
+        }
     }
 
     /**
@@ -569,7 +654,10 @@ public:
     void
     writeRaw (const string_ref_type& json)
     {
-        checkEncoding (json);
+        if (m_validateEncoding)
+        {
+            checkText (json.begin (), json.end ());
+        }
         char_type* out = startValue (0);
         writePart (json.data (), json.size (), out);
         m_pos = out;
@@ -670,6 +758,11 @@ public:
 private:
     template<class T>
     using RebindAllocator = typename std::allocator_traits<Allocator>::template rebind_alloc<T>;
+
+    /** The size of a character, to select the functions for an encoding. */
+    typedef std::integral_constant<std::size_t, sizeof (char_type)> CharSize;
+    typedef std::integral_constant<std::size_t, 1>  Utf8;
+    typedef std::integral_constant<std::size_t, 2>  Utf16;
 
     /** What can follow. */
     enum class State : unsigned char
@@ -873,9 +966,12 @@ private:
             {
                 writeLiteral ("-0", 2);
             }
+            else if (!std::isfinite (number))
+            {
+                writeNonFinite (number);
+            }
             else
             {
-                checkFinite (number);
                 m_pos = NumberFormatter::formatInteger (number, startValue (NumberFormatter::MAX_INTEGER_SIZE));
             }
         }
@@ -893,6 +989,10 @@ private:
     char_type*
     writeString (char_type* out, const string_ref_type& text)
     {
+        if (m_escapeNonAscii)
+        {
+            return writeAsciiString (out, text);
+        }
         const char_type* pos = text.begin ();
         const char_type* const end = text.end ();
         *out++ = '"';
@@ -978,22 +1078,103 @@ private:
         return out;
     }
 
+    /** Check a key or a string, if its encoding has to be valid. */
     void
     checkEncoding (const string_ref_type& text) const
     {
-        if (m_validateEncoding)
+        if (m_validateEncoding || m_escapeNonAscii)
         {
             checkText (text.begin (), text.end ());
         }
     }
 
-    static void
-    checkFinite (double value)
+    /** Write NaN or infinity, or throw the exception for it. */
+    COOKJSON_NOINLINE void
+    writeNonFinite (double value)
     {
-        if (!std::isfinite (value))
+        if (!m_writeNanAndInfinity)
         {
             throw JsonException (JsonError::RANGE, "JSON does not have infinity or NaN");
         }
+        if (std::isnan (value))
+        {
+            writeLiteral ("NaN", 3);
+        }
+        else if (value > 0)
+        {
+            writeLiteral ("Infinity", 8);
+        }
+        else
+        {
+            writeLiteral ("-Infinity", 9);
+        }
+    }
+
+    /** Write a string with its quotes, with \\u escapes for all that is not ASCII. */
+    COOKJSON_NOINLINE char_type*
+    writeAsciiString (char_type* out, const string_ref_type& text)
+    {
+        static const char hexDigits[] = "0123456789abcdef";
+
+        *out++ = '"';
+        const char_type* pos = text.begin ();
+        while (pos != text.end ())
+        {
+            out = reserve (out, 15);
+            const std::uint32_t code = nextCodePoint (pos, CharSize ());
+            if (code < 0x80)
+            {
+                const char_type ch = static_cast<char_type> (code);
+                out = needsEscape (ch) ? writeEscape (code, out) : (*out = ch, out + 1);
+                continue;
+            }
+            std::uint32_t units[2] = { code, 0 };
+            if (code >= 0x10000)
+            {
+                units[0] = 0xd800 + ((code - 0x10000) >> 10);
+                units[1] = 0xdc00 + ((code - 0x10000) & 0x3ff);
+            }
+            for (const std::uint32_t unit : units)
+            {
+                if (unit != 0)
+                {
+                    *out++ = '\\';
+                    *out++ = 'u';
+                    for (int shift = 12; shift >= 0; shift -= 4)
+                    {
+                        *out++ = static_cast<char_type> (hexDigits[(unit >> shift) & 15]);
+                    }
+                }
+            }
+        }
+        out = reserve (out, 3);
+        *out++ = '"';
+        return out;
+    }
+
+    /** Get the code point at a position of valid UTF-8, and move behind it. */
+    static std::uint32_t
+    nextCodePoint (const char_type*& pos, Utf8)
+    {
+        const std::uint32_t first = static_cast<unsigned char> (*pos++);
+        if (first < 0x80)
+        {
+            return first;
+        }
+        const int size = first >= 0xf0 ? 3 : first >= 0xe0 ? 2 : 1;
+        std::uint32_t code = first & (0x3f >> size);
+        for (int i = 0; i < size; ++i)
+        {
+            code = (code << 6) | (static_cast<unsigned char> (*pos++) & 0x3f);
+        }
+        return code;
+    }
+
+    /** Get the code unit at a position of valid UTF-16, and move behind it. */
+    static std::uint32_t
+    nextCodePoint (const char_type*& pos, Utf16)
+    {
+        return static_cast<char16_t> (*pos++);
     }
 
     [[noreturn]] COOKJSON_NOINLINE static void
@@ -1010,7 +1191,10 @@ private:
     char_type*      m_pos;          // the end of the used part of the buffer
     unsigned int    m_indent;
     State           m_state;
+    int             m_maxDecimalPlaces;     // -1 for no limit
     bool            m_validateEncoding;
+    bool            m_writeNanAndInfinity;
+    bool            m_escapeNonAscii;
     unsigned char   m_arrayLine;        // SINGLE_LINE or 0, for new arrays
     char_type       m_buffer[BUFFER_SIZE];
 };

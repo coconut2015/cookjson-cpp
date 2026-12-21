@@ -507,6 +507,18 @@ testMemory ()
         value["b"] = Value ("a string from the other allocator", Allocator (other));
         object = value;
         ASSERT_TRUE (object["b"].getString () == "a string from the other allocator");
+
+        // JSON Pointers create objects and arrays with the allocator given.
+        const std::size_t before = other.count;
+        Value root = Value::createObject (Allocator (heap));
+        root.setPointer ("/first", Value (0), Allocator (other));
+        root.setPointer ("/a long key for the heap/0/another long key", Value (1), Allocator (other));
+        ASSERT_TRUE (other.count > before);
+        ASSERT_TRUE (root.findPointer ("/a long key for the heap/0/another long key")->getInt<int> () == 1);
+        root.setPointer ("/kept", Value (2), Allocator (other));
+        ASSERT_TRUE (root.removePointer ("/a long key for the heap"));
+        // Members before the one that is removed stay, and those after it move.
+        ASSERT_TRUE (root.size () == 2 && root["first"].getInt<int> () == 0 && root["kept"].getInt<int> () == 2);
     }
     ASSERT_EQ (heap.count, 0u);
     ASSERT_EQ (heap.bytes, 0u);
@@ -693,6 +705,90 @@ testCompare ()
 }
 
 static void
+testPointerEdits ()
+{
+    JsonValue root = parseJson ("{\"a\": [1, 2], \"b\": {\"c\": 3}, \"s\": \"x\", \"n\": null, \"m~n\": 4, \"d\": 1, \"d\": 2}");
+    const JsonValue original = root;
+
+    // existing values
+    ASSERT_TRUE (&root.createPointer ("") == &root);
+    ASSERT_TRUE (&root.createPointer ("/a/1") == &root["a"][1]);
+    ASSERT_TRUE (&root.createPointer ("/m~0n") == &root["m~n"]);
+    ASSERT_TRUE (&root.createPointer ("/d") == root.find ("d"));
+    ASSERT_TRUE (root == original);
+
+    // new values
+    ASSERT_TRUE (root.createPointer ("/a/2").isNull ());
+    ASSERT_TRUE (root.createPointer ("/a/-").isNull ());
+    root.setPointer ("/a/-", 5);
+    root.setPointer ("/b/c", "y");
+    root.setPointer ("/b/e/f", true);
+    root.setPointer ("/b/g/0/h", 6);
+    root.setPointer ("/b/i/-/-", 7);
+    root.setPointer ("/b/j/5", 8);
+    root.setPointer ("/n/x~1y", 9);
+    root.setPointer ("/z~0", 10);
+    root.setPointer ("/", 11);
+    ASSERT_TRUE (root == parseJson ("{\"a\": [1, 2, null, null, 5], \"b\": {\"c\": \"y\", \"e\": {\"f\": true},"
+                                    " \"g\": [{\"h\": 6}], \"i\": [[7]], \"j\": {\"5\": 8}}, \"s\": \"x\","
+                                    " \"n\": {\"x/y\": 9}, \"m~n\": 4, \"d\": 1, \"d\": 2, \"z~\": 10, \"\": 11}"));
+    ASSERT_EQ (root.setPointer ("/d", 3).getInt<int> (), 3);
+    ASSERT_TRUE (*root.find ("d") == 3);
+    ASSERT_TRUE (root.getObject ().size () == 9);
+
+    JsonValue null;
+    null.setPointer ("/0/k", 1);
+    ASSERT_TRUE (null == parseJson ("[{\"k\": 1}]"));
+    JsonValue scalar (1);
+    scalar.setPointer ("", "whole");
+    ASSERT_TRUE (scalar == JsonValue ("whole"));
+
+    // Nothing is changed if it fails.
+    const JsonValue before = root;
+    for (const char* pointer : { "/s/x", "/b/c/x", "/a/0/x", "/b/e/f/x/y" })
+    {
+        ASSERT_TRUE (getError ([&] { root.setPointer (pointer, 1); }) == JsonError::STATE);
+    }
+    for (const char* pointer : { "/a/6", "/a/x", "/a/01", "/a/-1", "/a/", "/a/99999999999999999999999/b", "/b/g/2/x" })
+    {
+        ASSERT_TRUE (getError ([&] { root.setPointer (pointer, 1); }) == JsonError::NOT_FOUND);
+    }
+    for (const char* pointer : { "a", "/a~", "/~2" })
+    {
+        ASSERT_TRUE (getError ([&] { root.setPointer (pointer, 1); }) == JsonError::SYNTAX);
+        ASSERT_TRUE (getError ([&] { root.removePointer (pointer); }) == JsonError::SYNTAX);
+    }
+    ASSERT_TRUE (root == before);
+
+    // remove
+    ASSERT_TRUE (root.removePointer ("/a/0"));
+    ASSERT_TRUE (root.removePointer ("/a/3"));
+    ASSERT_TRUE (!root.removePointer ("/a/3"));
+    ASSERT_TRUE (!root.removePointer ("/a/-"));
+    ASSERT_TRUE (!root.removePointer ("/a/x"));
+    ASSERT_TRUE (root.removePointer ("/d"));
+    ASSERT_TRUE (root.find ("d") == nullptr);
+    ASSERT_TRUE (root.removePointer ("/n/x~1y"));
+    ASSERT_TRUE (root.removePointer ("/b/i/0/0"));
+    ASSERT_TRUE (root.removePointer ("/z~0"));
+    ASSERT_TRUE (root.removePointer ("/"));
+    ASSERT_TRUE (!root.removePointer ("/"));
+    ASSERT_TRUE (!root.removePointer ("/x/y"));
+    ASSERT_TRUE (!root.removePointer ("/s/0"));
+    ASSERT_TRUE (!root.removePointer ("/b/c/x"));
+    ASSERT_TRUE (root.removePointer ("/b"));
+    ASSERT_TRUE (getError ([&] { root.removePointer (""); }) == JsonError::STATE);
+    ASSERT_TRUE (root == parseJson ("{\"a\": [2, null, null], \"s\": \"x\", \"n\": {}, \"m~n\": 4}"));
+
+    // UTF-16, and an allocator for the new values
+    Utf16JsonValue wide;
+    wide.setPointer (u"/a~1b/-", Utf16JsonValue (u"\u00e9"));
+    ASSERT_TRUE (wide == parseJson (u"{\"a/b\": [\"\u00e9\"]}"));
+    ASSERT_TRUE (wide.removePointer (u"/a~1b/0"));
+    ASSERT_TRUE (wide == parseJson (u"{\"a/b\": []}"));
+}
+
+static void
 testPointer ()
 {
     // the document of RFC 6901
@@ -793,6 +889,7 @@ main (int argc, const char* argv[])
     testRejected ();
     testCompare ();
     testPointer ();
+    testPointerEdits ();
     testFiles (argv[1]);
     std::cout << "All tests passed." << std::endl;
     return 0;

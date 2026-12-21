@@ -28,3 +28,9 @@ Outputs
 .. doxygentypedef:: cookjson::Utf16StreamOutput
 
 .. doxygenclass:: cookjson::BasicStreamOutput
+
+.. doxygentypedef:: cookjson::EncodedOutput
+
+.. doxygentypedef:: cookjson::Utf16EncodedOutput
+
+.. doxygenclass:: cookjson::BasicEncodedOutput

@@ -64,3 +64,28 @@ For UTF-16 from somewhere else, write :doc:`a source <sources>` that has ``char1
 
        bool read (const char16_t*& begin, const char16_t*& end);
    };
+
+Other encodings
+---------------
+
+``AutoSource<>`` reads a document in any encoding of Unicode from a source of bytes, such as a
+``StreamSource<>``, and gives the reader UTF-8. ``Utf16AutoSource<>`` gives it UTF-16. The
+encoding can be UTF-8, UTF-16 or UTF-32, little or big endian, with or without a byte order mark:
+
+.. literalinclude:: ../../tests/docs/encodings.cpp
+   :language: cpp
+   :start-at: int
+
+.. literalinclude:: ../../tests/docs/encodings.txt
+   :language: text
+
+- The encoding is found from the byte order mark. Without one, it is found from the zeros in the
+  first 4 bytes, since JSON starts with an ASCII character.
+- ``getEncoding ()`` tells the encoding after the first ``read ()``.
+- UTF-8 is passed on to a reader of UTF-8 as it is, and UTF-16 to a reader of UTF-16 only gets
+  its bytes in the right order. Everything else is converted, and has to be valid, or there is an
+  exception with ``JsonError::SYNTAX``.
+
+``EncodedOutput<>`` and ``Utf16EncodedOutput<>`` do the opposite for a writer of UTF-8 or UTF-16.
+They write the bytes of the encoding that is given to an output of bytes. With the ``writeBOM``
+argument of the writer, the document starts with the byte order mark of that encoding.

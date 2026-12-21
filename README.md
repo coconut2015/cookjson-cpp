@@ -349,6 +349,10 @@ order mark.
 
 `toUtf8 (text)` and `toUtf16 (text)` convert a string or a document to the other encoding.
 
+For files in any encoding, `AutoSource<>` wraps a source of bytes, finds out if it is UTF-8,
+UTF-16 or UTF-32, and in which byte order, and gives the reader UTF-8.  `EncodedOutput<>` writes
+any of them.
+
 Your own UTF-16 sources need `typedef char16_t char_type;` and
 `bool read (const char16_t*& begin, const char16_t*& end)`, with the code units in the byte
 order of the machine.

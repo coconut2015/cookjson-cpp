@@ -294,7 +294,8 @@ root["tags"].getArray ().push_back ("blue");
 * A `JsonValue` is a normal C++ value: `=` copies everything in it, and `std::move ()` moves.
 * `value["key"]` and `value[0]` throw if there is no such value, and never add one.
 * `root.findPointer ("/items/0/id")` finds a value with a JSON Pointer (RFC 6901), or returns
-  `nullptr`.
+  `nullptr`.  `setPointer ()` sets one and creates what is missing on the way, and
+  `removePointer ()` removes one.
 * `==` compares values with everything in them.  The order of the keys does not matter.
 * Reading a value as the wrong type throws.  `getType ()`, `isString ()` and such tell the type.
 * A `JsonArray` is a `std::vector`.  A `JsonObject` keeps the order of its keys, and compares
@@ -361,11 +362,14 @@ order of the machine.
 ## Behavior
 
 * Any value can be the root, not only objects and arrays.
-* Trailing commas are errors.  Comments are too, unless you call `setAllowComments (true)` on
-  the reader.
+* Trailing commas, comments, `NaN`, `Infinity` and `\'` are errors, unless you allow them with
+  `setAllowTrailingCommas (true)`, `setAllowComments (true)`, `setAllowNanAndInfinity (true)` or
+  `setAllowEscapedApostrophe (true)` of the reader.
 * `getInt<T> ()` throws if the number does not fit or is not an integer.  It
   does not truncate.
-* The writer throws if a call would make the document invalid, or for infinity and NaN.
+* The writer throws if a call would make the document invalid, or for infinity and NaN, unless
+  you call `setWriteNanAndInfinity (true)`.  `setMaxDecimalPlaces (n)` rounds doubles, and
+  `setEscapeNonAscii (true)` writes an ASCII document.
 * If an object has the same key twice, the reader returns both.  The DOM also keeps both, and
   finds the last one.
 * Every error is a `JsonException`.  Errors in the document have the line and column.

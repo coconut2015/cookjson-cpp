@@ -281,6 +281,15 @@ testInvalid ()
         }
         ASSERT_EQ (readError<char> (encode (U"\"", encoding, false) + "\""), EOF_ERROR);
     }
+
+    // Reading again after an error in a split character throws it again.
+    const std::string split = "[1234\xe2" + std::string (12, 'A');
+    ChunkSource chunks (split, 1);
+    cookjson::Utf16AutoSource<ChunkSource> source (chunks);
+    for (int i = 0; i < 8; ++i)
+    {
+        ASSERT_EQ (getError ([&] { readAll (source); }), SYNTAX);
+    }
 }
 
 static void
@@ -394,6 +403,13 @@ testWrite ()
     cookjson::Utf16EncodedOutput<StringOutput> utf8 (ignoredOutput, Encoding::UTF8);
     const char16_t lone[] = { 0xdc00 };
     ASSERT_EQ (getError ([&] { utf8.write (lone, 1); }), SYNTAX);
+    // Writing again after an error in a split character throws it again.
+    cookjson::EncodedOutput<StringOutput> split (ignoredOutput, Encoding::UTF16LE);
+    split.write ("[\xe2", 2);
+    for (int i = 0; i < 8; ++i)
+    {
+        ASSERT_EQ (getError ([&] { split.write ("A", 1); }), SYNTAX);
+    }
     // UTF-16 to UTF-16 only changes the byte order.
     cookjson::Utf16EncodedOutput<StringOutput> swapped (ignoredOutput, Encoding::UTF16BE);
     swapped.write (lone, 1);

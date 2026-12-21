@@ -475,12 +475,18 @@ public:
                 {
                     throw JsonException (JsonError::UNEXPECTED_EOF, "the input ends inside of a character");
                 }
-                m_rest[m_restSize++] = *m_pos++;
-                if (Transcoder::decode (m_encoding, m_units, m_rest, m_rest + m_restSize, code) == 0)
+                // The byte counts only once it is decoded, so that after an
+                // exception the next read () throws it again.  4 bytes are
+                // always enough to decode.
+                m_rest[m_restSize] = *m_pos;
+                const std::size_t restSize = m_restSize + 1;
+                const std::size_t decoded = Transcoder::decode (m_encoding, m_units, m_rest, m_rest + restSize, code);
+                ++m_pos;
+                m_restSize = decoded == 0 ? restSize : 0;
+                if (decoded == 0)
                 {
                     continue;
                 }
-                m_restSize = 0;
             }
             else
             {
@@ -654,7 +660,9 @@ public:
 
     /**
      * Write text.  A character that is not complete at its end is written
-     * with the next text.
+     * with the next text.  If no text follows, it is not written.  A
+     * JsonWriter always ends with an ASCII character, so this happens only
+     * with other text.
      *
      * @param   text
      *          the text.
@@ -688,12 +696,16 @@ public:
             std::uint32_t code;
             if (m_restSize != 0)
             {
-                m_rest[m_restSize++] = *pos++;
-                if (Transcoder::decode (m_from, m_units, m_rest, m_rest + m_restSize, code) == 0)
+                // As in BasicAutoSource, the byte counts once it is decoded.
+                m_rest[m_restSize] = *pos;
+                const std::size_t restSize = m_restSize + 1;
+                const std::size_t decoded = Transcoder::decode (m_from, m_units, m_rest, m_rest + restSize, code);
+                ++pos;
+                m_restSize = decoded == 0 ? restSize : 0;
+                if (decoded == 0)
                 {
                     continue;
                 }
-                m_restSize = 0;
             }
             else
             {

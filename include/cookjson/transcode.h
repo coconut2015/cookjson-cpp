@@ -57,7 +57,9 @@ public:
         const char16_t one = 1;
         unsigned char first;
         std::memcpy (&first, &one, 1);
-        return first == 1 ? Encoding::UTF16LE : Encoding::UTF16BE;
+        // Without a branch, which would be taken the same way on a machine.
+        static const Encoding encodings[2] = { Encoding::UTF16BE, Encoding::UTF16LE };
+        return encodings[first];
     }
 
     /**
@@ -678,7 +680,8 @@ public:
     {
         const unsigned char* pos = reinterpret_cast<const unsigned char*> (text);
         const unsigned char* const end = pos + size * sizeof (Char);
-        if (m_encoding == m_from && m_restSize == 0)
+        // There is never a character to complete when nothing is converted.
+        if (m_encoding == m_from)
         {
             m_output.write (reinterpret_cast<const char*> (pos), size * sizeof (Char));
             return;

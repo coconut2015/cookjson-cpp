@@ -20,12 +20,17 @@
 #include <cstring>
 #include <vector>
 
+// COOKJSON_INLINE is for the code of every event, which the compilers do not
+// always inline.
 #if defined (_MSC_VER)
 #define COOKJSON_NOINLINE __declspec (noinline)
+#define COOKJSON_INLINE __forceinline
 #elif defined (__GNUC__)
 #define COOKJSON_NOINLINE __attribute__ ((noinline))
+#define COOKJSON_INLINE inline __attribute__ ((always_inline))
 #else
 #define COOKJSON_NOINLINE
+#define COOKJSON_INLINE inline
 #endif
 
 namespace cookjson

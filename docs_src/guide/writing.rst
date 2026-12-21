@@ -178,7 +178,19 @@ different from the integer ``2``.
 
 JSON does not have infinity or NaN, so these throw an exception with ``JsonError::RANGE``. A
 ``JsonValue`` can have infinity if the document had a number that was too large, such as
-``1e999``.
+``1e999``. If the program that reads the document accepts them, call
+``setWriteNanAndInfinity (true)`` of the writer to write ``NaN``, ``Infinity`` and
+``-Infinity``. The reader of cookjson-cpp reads them after ``setAllowNanAndInfinity (true)``.
+
+To write fewer digits, call ``setMaxDecimalPlaces (places)``. The number is rounded as
+``printf ()`` rounds it, with halfway cases to even digits:
+
+.. code-block:: cpp
+
+   writer.setMaxDecimalPlaces (2);
+   writer.write (2.0 / 3);     // 0.67
+   writer.write (0.001);       // 0.0
+   writer.write (1.5);         // 1.5
 
 Strings
 -------
@@ -189,3 +201,7 @@ is, and not checked: your strings have to be valid UTF-8 or UTF-16.
 If you are not sure that they are, call ``setValidateEncoding (true)`` of the writer. A key or
 string that is not valid then throws an exception with ``JsonError::SYNTAX``, and is not written.
 This also checks the text for ``writeRaw ()``.
+
+For a document that is all ASCII, call ``setEscapeNonAscii (true)``. Other characters are then
+written as ``\u`` escapes, such as ``\u00e9`` for ``é``, and keys and strings are checked as
+with ``setValidateEncoding (true)``.

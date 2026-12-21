@@ -162,15 +162,27 @@ toUtf8 (const std::u16string& str)
     return result;
 }
 
+// The options of describe ().  true is COMMENTS.
+enum Options : unsigned
+{
+    COMMENTS = 1,
+    TRAILING_COMMAS = 2,
+    NAN_INFINITY = 4,
+    APOSTROPHE = 8
+};
+
 // Describe every event, or the error that ended the parsing.  The positions
 // are optional, since they depend on the encoding.
 template<class Source>
 static std::string
-describe (Source& source, bool comments, bool positions = true)
+describe (Source& source, unsigned options, bool positions = true)
 {
     std::ostringstream out;
     JsonReader<Source> reader (source);
-    reader.setAllowComments (comments);
+    reader.setAllowComments ((options & COMMENTS) != 0);
+    reader.setAllowTrailingCommas ((options & TRAILING_COMMAS) != 0);
+    reader.setAllowNanAndInfinity ((options & NAN_INFINITY) != 0);
+    reader.setAllowEscapedApostrophe ((options & APOSTROPHE) != 0);
     try
     {
         while (reader.hasNext ())
@@ -226,7 +238,7 @@ toBytes (const std::u16string& str, bool bigEndian)
 
 // Check that the UTF-16 reader has the same result as the UTF-8 reader.
 static void
-checkUtf16 (const std::string& json, bool comments)
+checkUtf16 (const std::string& json, unsigned options)
 {
     std::u16string json16;
     if (!toUtf16 (json, json16))
@@ -236,7 +248,7 @@ checkUtf16 (const std::string& json, bool comments)
     // The positions are the same if there is one byte for each code unit.
     const bool positions = json16.size () == json.size ();
     MemorySource source (json.data (), json.size ());
-    const std::string expected = describe (source, comments, positions);
+    const std::string expected = describe (source, options, positions);
 
     const auto check = [&] (std::string result)
     {
@@ -250,11 +262,11 @@ checkUtf16 (const std::string& json, bool comments)
         ASSERT_EQ (result, expected);
     };
     Utf16MemorySource source16 (json16.data (), json16.size ());
-    check (describe (source16, comments, positions));
+    check (describe (source16, options, positions));
     for (std::size_t size = 1; size <= 9; ++size)
     {
         Utf16ChunkSource chunks (json16, size);
-        check (describe (chunks, comments, positions));
+        check (describe (chunks, options, positions));
     }
 
     // The byte order is only known if the first character is a valid one.
@@ -266,7 +278,7 @@ checkUtf16 (const std::string& json, bool comments)
             {
                 std::istringstream stream (toBytes (json16, bigEndian));
                 cookjson::Utf16StreamSource<> streamSource (stream, size);
-                check (describe (streamSource, comments, positions));
+                check (describe (streamSource, options, positions));
             }
         }
     }
@@ -275,23 +287,23 @@ checkUtf16 (const std::string& json, bool comments)
 // Parse the input whole, in small chunks, and as UTF-16.  The results must be
 // the same.
 static std::string
-parse (const std::string& json, bool comments = false)
+parse (const std::string& json, unsigned options = 0)
 {
     MemorySource source (json.data (), json.size ());
-    const std::string expected = describe (source, comments);
+    const std::string expected = describe (source, options);
     for (std::size_t size = 1; size <= 9; ++size)
     {
         ChunkSource chunks (json, size);
-        ASSERT_EQ (describe (chunks, comments), expected);
+        ASSERT_EQ (describe (chunks, options), expected);
     }
-    checkUtf16 (json, comments);
+    checkUtf16 (json, options);
     return expected;
 }
 
 static bool
-isValid (const std::string& json, bool comments = false)
+isValid (const std::string& json, unsigned options = 0)
 {
-    return parse (json, comments).find ("error ") == std::string::npos;
+    return parse (json, options).find ("error ") == std::string::npos;
 }
 
 // Parse a JSON value that is a string.
@@ -614,6 +626,150 @@ testComments ()
     ASSERT_TRUE (!isValid ("[/* ]", true));
     ASSERT_TRUE (!isValid ("[/*/]", true));
     ASSERT_TRUE (!isValid ("[// ]", true));
+}
+
+static void
+testTrailingCommas ()
+{
+    ASSERT_EQ (parse ("[1,]", TRAILING_COMMAS),
+               "START_ARRAY@1:1:0\n"
+               "VALUE_NUMBER@1:2:1=1\n"
+               "END_ARRAY@1:4:3\n");
+    ASSERT_EQ (parse ("{\"a\":1 , }", TRAILING_COMMAS),
+               "START_OBJECT@1:1:0\n"
+               "KEY_NAME@1:2:1=a\n"
+               "VALUE_NUMBER@1:6:5=1\n"
+               "END_OBJECT@1:10:9\n");
+    ASSERT_TRUE (isValid ("[[1,],{\"a\":[],},]", TRAILING_COMMAS));
+    ASSERT_TRUE (isValid ("[1,/* c */]", TRAILING_COMMAS | COMMENTS));
+    ASSERT_TRUE (!isValid ("[1,]"));
+    ASSERT_TRUE (!isValid ("{\"a\":1,}"));
+    ASSERT_TRUE (!isValid ("[,]", TRAILING_COMMAS));
+    ASSERT_TRUE (!isValid ("{,}", TRAILING_COMMAS));
+    ASSERT_TRUE (!isValid ("[1,,]", TRAILING_COMMAS));
+    ASSERT_TRUE (!isValid ("{\"a\":1,,}", TRAILING_COMMAS));
+    ASSERT_TRUE (!isValid ("[1,}", TRAILING_COMMAS));
+    ASSERT_TRUE (!isValid ("{\"a\":1,]", TRAILING_COMMAS));
+    ASSERT_TRUE (!isValid ("{\"a\",}", TRAILING_COMMAS));
+    ASSERT_TRUE (!isValid ("{\"a\":,}", TRAILING_COMMAS));
+    ASSERT_TRUE (!isValid ("[1,", TRAILING_COMMAS));
+    ASSERT_TRUE (!isValid ("1,", TRAILING_COMMAS));
+
+    MemorySource source ("[1,]");
+    Reader reader (source);
+    ASSERT_TRUE (!reader.isAllowTrailingCommas ());
+    reader.setAllowTrailingCommas (true);
+    ASSERT_TRUE (reader.isAllowTrailingCommas ());
+    ASSERT_TRUE (cookjson::readValue (reader) == cookjson::parseJson ("[1]"));
+    reader.finish ();
+}
+
+// Read a document that is NaN or Infinity with the option.
+template<class Source>
+static void
+readSpecialNumber (Source& source, const std::string& json, double expected)
+{
+    JsonReader<Source> reader (source);
+    reader.setAllowNanAndInfinity (true);
+    ASSERT_TRUE (reader.next () == Event::VALUE_NUMBER);
+    ASSERT_TRUE (!reader.isIntegralNumber ());
+    std::basic_string<typename JsonReader<Source>::char_type> text;
+    reader.getString (text);
+    ASSERT_EQ (toUtf8 (text), json);
+    const double value = reader.getDouble ();
+    if (std::isnan (expected))
+    {
+        ASSERT_TRUE (std::isnan (value));
+    }
+    else
+    {
+        ASSERT_EQ (value, expected);
+    }
+    bool thrown = false;
+    try
+    {
+        reader.getInt ();
+    }
+    catch (const JsonException& ex)
+    {
+        thrown = ex.getError () == JsonError::RANGE;
+    }
+    ASSERT_TRUE (thrown);
+    reader.finish ();
+}
+
+// Read NaN or Infinity in every encoding and chunk size.
+static void
+checkSpecialNumber (const std::string& json, double expected)
+{
+    MemorySource source (json.data (), json.size ());
+    readSpecialNumber (source, json, expected);
+    const std::u16string json16 = toUtf16 (json);
+    Utf16MemorySource source16 (json16.data (), json16.size ());
+    readSpecialNumber (source16, json, expected);
+    for (std::size_t size = 1; size <= 9; ++size)
+    {
+        ChunkSource chunks (json, size);
+        readSpecialNumber (chunks, json, expected);
+        Utf16ChunkSource chunks16 (json16, size);
+        readSpecialNumber (chunks16, json, expected);
+    }
+}
+
+static void
+testNanAndInfinity ()
+{
+    checkSpecialNumber ("NaN", std::numeric_limits<double>::quiet_NaN ());
+    checkSpecialNumber ("Infinity", std::numeric_limits<double>::infinity ());
+    checkSpecialNumber ("-Infinity", -std::numeric_limits<double>::infinity ());
+
+    ASSERT_EQ (parse ("[NaN,-Infinity,Infinity]", NAN_INFINITY),
+               "START_ARRAY@1:1:0\n"
+               "VALUE_NUMBER@1:2:1=NaN\n"
+               "VALUE_NUMBER@1:6:5=-Infinity\n"
+               "VALUE_NUMBER@1:16:15=Infinity\n"
+               "END_ARRAY@1:24:23\n");
+    ASSERT_TRUE (isValid ("{\"a\":NaN}", NAN_INFINITY));
+    ASSERT_TRUE (!isValid ("NaN"));
+    ASSERT_TRUE (!isValid ("Infinity"));
+    ASSERT_TRUE (!isValid ("-Infinity"));
+    for (const char* json : { "nan", "NAN", "Na", "N", "-NaN", "+Infinity", "Inf", "-Inf", "infinity",
+                              "Infinit", "Infinityy", "NaN1", "-", "-I", "[NaN", "NaN]", "I" })
+    {
+        ASSERT_TRUE (!isValid (json, NAN_INFINITY));
+    }
+
+    MemorySource source ("[NaN, -Infinity, 1]");
+    Reader reader (source);
+    ASSERT_TRUE (!reader.isAllowNanAndInfinity ());
+    reader.setAllowNanAndInfinity (true);
+    ASSERT_TRUE (reader.isAllowNanAndInfinity ());
+    const cookjson::JsonValue value = cookjson::readValue (reader);
+    ASSERT_TRUE (std::isnan (value[0].getDouble ()));
+    ASSERT_EQ (value[1].getDouble (), -std::numeric_limits<double>::infinity ());
+    ASSERT_EQ (value[2].getInt (), 1);
+}
+
+static void
+testEscapedApostrophe ()
+{
+    ASSERT_EQ (parse ("[\"it\\'s\", \"\\'\\'\"]", APOSTROPHE),
+               "START_ARRAY@1:1:0\n"
+               "VALUE_STRING@1:2:1=it's\n"
+               "VALUE_STRING@1:11:10=''\n"
+               "END_ARRAY@1:17:16\n");
+    ASSERT_TRUE (isValid ("{\"\\'\":\"\\'\\n\\u0041\\'\"}", APOSTROPHE));
+    ASSERT_TRUE (!isValid ("\"\\'\""));
+    ASSERT_TRUE (!isValid ("'a'", APOSTROPHE));
+    ASSERT_TRUE (!isValid ("\"\\'", APOSTROPHE));
+
+    MemorySource source ("\"\\'\"");
+    Reader reader (source);
+    ASSERT_TRUE (!reader.isAllowEscapedApostrophe ());
+    reader.setAllowEscapedApostrophe (true);
+    ASSERT_TRUE (reader.isAllowEscapedApostrophe ());
+    ASSERT_TRUE (reader.next () == Event::VALUE_STRING);
+    ASSERT_TRUE (reader.getString () == cookjson::StringRef ("'"));
 }
 
 static void
@@ -1475,6 +1631,9 @@ main (int argc, const char* argv[])
     testErrors ();
     testEncoding ();
     testComments ();
+    testTrailingCommas ();
+    testNanAndInfinity ();
+    testEscapedApostrophe ();
     testIntegers ();
     testDoubles ();
     testRandomDoubles ();

@@ -2,7 +2,7 @@ What Is Accepted
 ================
 
 The reader follows `RFC 8259 <https://www.rfc-editor.org/rfc/rfc8259>`__, the JSON
-standard.
+standard. A few things that are not JSON can be allowed with an option of the reader.
 
 .. list-table::
    :header-rows: 1
@@ -17,10 +17,15 @@ standard.
    * - ``//`` and ``/* */`` comments
      - Error, unless ``setAllowComments (true)`` was called
    * - Trailing commas, such as ``[ 1, ]``
-     - Error
+     - Error, unless ``setAllowTrailingCommas (true)`` was called
+   * - ``NaN``, ``Infinity`` and ``-Infinity``
+     - Error, unless ``setAllowNanAndInfinity (true)`` was called. They are numbers then, and
+       ``getDouble ()`` returns their values.
+   * - ``\'`` in a string
+     - Error, unless ``setAllowEscapedApostrophe (true)`` was called
    * - Strings in single quotes, keys without quotes
      - Error
-   * - ``NaN``, ``Infinity``, ``+1``, ``01``, ``.5``, ``1.``
+   * - ``+1``, ``01``, ``.5``, ``1.``, ``nan``, ``Inf``
      - Error
    * - Control characters in a string, such as a new line
      - Error. They have to be escaped.

@@ -93,6 +93,20 @@ findByPointer (const JsonValue& root, const std::string& pointer)
 }
 // [pointer end]
 
+// [edit]
+void
+editByPointer ()
+{
+    JsonValue config = cookjson::parseJson ("{ \"server\": { \"port\": 80 }, \"debug\": true }");
+
+    config.setPointer ("/server/port", 8080);
+    config.setPointer ("/server/hosts/-", "example.com");     // a new array
+    config.removePointer ("/debug");
+
+    std::cout << cookjson::toJson (config) << '\n';
+}
+// [edit end]
+
 // [compare]
 void
 compareValues ()
@@ -134,5 +148,6 @@ main ()
     findByPointer (root, "/items/0/a~1b");
     findByPointer (root, "/items/1/id");
     compareValues ();
+    editByPointer ();
     return 0;
 }

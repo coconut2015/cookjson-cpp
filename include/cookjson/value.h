@@ -150,14 +150,24 @@ public:
      *
      * @since   1.0
      */
-    BasicJsonValue () noexcept { m_data.large.kind = KIND_NULL; }
+    BasicJsonValue () noexcept
+    {
+        // All of it, since moving a value copies all of it.
+        m_data.large.kind = KIND_NULL;
+        m_data.large.intValue = 0;
+    }
 
     /**
      * Constructor for null.
      *
      * @since   1.0
      */
-    BasicJsonValue (std::nullptr_t) noexcept { m_data.large.kind = KIND_NULL; }
+    BasicJsonValue (std::nullptr_t) noexcept
+    {
+        // All of it, since moving a value copies all of it.
+        m_data.large.kind = KIND_NULL;
+        m_data.large.intValue = 0;
+    }
 
     /**
      * Constructor for a boolean.  This does not convert other types to bool.
@@ -882,6 +892,138 @@ public:
     }
 
     /**
+     * Find a value in this one with a JSON Pointer (RFC 6901), and create it
+     * and the objects and arrays on the way to it if they are not there.
+     *
+     * A value that is created is null.  The part - of a pointer adds a value
+     * at the end of an array, and so does the index that is the size of the
+     * array.  An object or array that is created for the next part is an
+     * array if the next part is 0 or -, and an object otherwise.  A null on
+     * the way is replaced in the same way.
+     *
+     * Nothing is changed if this throws a JsonException.
+     *
+     * @param   pointer
+     *          the pointer.
+     * @param   allocator
+     *          the allocator for the objects and arrays that are created.
+     *          Keys use the allocator of their object.
+     * @return  the value, which stays valid until the object or array it is
+     *          in is changed.
+     * @throws  JsonException
+     *          with JsonError::SYNTAX if the pointer is not valid, with
+     *          JsonError::STATE if a part of it is in a value that is not an
+     *          object, array or null, or with JsonError::NOT_FOUND if a part
+     *          in an array is not an index, or is past the end of the array.
+     * @since   1.0
+     */
+    BasicJsonValue&
+    createPointer (const BasicStringRef<Char>& pointer, const Allocator& allocator = Allocator ())
+    {
+        checkPointer (pointer);
+        // Find the errors before anything is changed.
+        BasicJsonValue* value = this;
+        const Char* pos = pointer.begin ();
+        while (pos != pointer.end ())
+        {
+            const Char* const begin = pos + 1;      // after the /
+            const Char* const next = std::find (begin, pointer.end (), static_cast<Char> ('/'));
+            BasicJsonValue* const part = value->findExistingPart (begin, next);
+            if (part == nullptr)
+            {
+                break;
+            }
+            value = part;
+            pos = next;
+        }
+        // Create the rest.
+        while (pos != pointer.end ())
+        {
+            const Char* const begin = pos + 1;
+            pos = std::find (begin, pointer.end (), static_cast<Char> ('/'));
+            value = &value->createPart (begin, pos, allocator);
+        }
+        return *value;
+    }
+
+    /**
+     * Set a value in this one with a JSON Pointer (RFC 6901), and create the
+     * objects and arrays on the way to it as createPointer () does.
+     *
+     * Nothing is changed if this throws a JsonException.
+     *
+     * @param   pointer
+     *          the pointer.
+     * @param   value
+     *          the new value.
+     * @param   allocator
+     *          the allocator for the objects and arrays that are created.
+     * @return  the value in this one.
+     * @throws  JsonException
+     *          in the same cases as createPointer ().
+     * @since   1.0
+     */
+    BasicJsonValue&
+    setPointer (const BasicStringRef<Char>& pointer, BasicJsonValue value, const Allocator& allocator = Allocator ())
+    {
+        BasicJsonValue& target = createPointer (pointer, allocator);
+        target = std::move (value);
+        return target;
+    }
+
+    /**
+     * Remove a value from this one with a JSON Pointer (RFC 6901).
+     *
+     * A key is removed from an object as BasicJsonObject::remove () does, so
+     * all members with it are removed.  The values after an element of an
+     * array move to the front.
+     *
+     * @param   pointer
+     *          the pointer, which must not be empty.
+     * @return  whether the value was there.
+     * @throws  JsonException
+     *          with JsonError::SYNTAX if the pointer is not valid, or with
+     *          JsonError::STATE if it is empty.
+     * @since   1.0
+     */
+    bool
+    removePointer (const BasicStringRef<Char>& pointer)
+    {
+        checkPointer (pointer);
+        if (pointer.empty ())
+        {
+            throw JsonException (JsonError::STATE, "the value of the empty JSON Pointer cannot be removed");
+        }
+        const Char* last = pointer.end ();
+        while (*--last != '/')
+        {
+        }
+        BasicJsonValue* const parent = findPointer (BasicStringRef<Char> (pointer.begin (),
+                                                                          static_cast<std::size_t> (last - pointer.begin ())));
+        if (parent == nullptr)
+        {
+            return false;
+        }
+        if (parent->isObject ())
+        {
+            std::basic_string<Char> buffer;
+            return parent->getObject ().remove (getPartKey (last + 1, pointer.end (), buffer));
+        }
+        if (!parent->isArray ())
+        {
+            return false;
+        }
+        Array& array = parent->getArray ();
+        const std::size_t index = getIndex (last + 1, pointer.end (), array.size ());
+        if (index >= array.size ())
+        {
+            return false;
+        }
+        array.erase (array.begin () + static_cast<std::ptrdiff_t> (index));
+        return true;
+    }
+
+    /**
      * Compare two values with everything in them.
      *
      * Numbers are equal if they have the same value, so 2 and 2.0 are.  The
@@ -1046,22 +1188,122 @@ private:
             }
             return value;
         }
-        if (!isArray () || pos == end || (*pos == '0' && end - pos != 1))
+        if (!isArray ())
         {
             return nullptr;
         }
         Array& array = getArray ();
+        const std::size_t index = getIndex (pos, end, array.size ());
+        return index < array.size () ? &array[index] : nullptr;
+    }
+
+    /**
+     * Get the index of a part of a JSON Pointer.
+     *
+     * @return  the index, or a number larger than the size if it is not an
+     *          index, or is larger than the size.
+     */
+    static std::size_t
+    getIndex (const Char* pos, const Char* end, std::size_t size)
+    {
+        const std::size_t invalid = (std::numeric_limits<std::size_t>::max) ();
+        if (pos == end || (*pos == '0' && end - pos != 1))
+        {
+            return invalid;
+        }
         std::size_t index = 0;
         for (; pos != end; ++pos)
         {
-            // The index stays below the size, so it cannot overflow.
-            if (*pos < '0' || *pos > '9' || index > array.size () / 10)
+            // The index stays below 10 times the size, so it cannot overflow.
+            if (*pos < '0' || *pos > '9' || index > size / 10)
             {
-                return nullptr;
+                return invalid;
             }
             index = index * 10 + static_cast<std::size_t> (*pos - '0');
         }
-        return index < array.size () ? &array[index] : nullptr;
+        return index;
+    }
+
+    /** Get the key of a part of a JSON Pointer that is valid. */
+    static BasicStringRef<Char>
+    getPartKey (const Char* pos, const Char* end, std::basic_string<Char>& buffer)
+    {
+        if (std::find (pos, end, static_cast<Char> ('~')) == end)
+        {
+            return BasicStringRef<Char> (pos, static_cast<std::size_t> (end - pos));
+        }
+        for (; pos != end; ++pos)
+        {
+            if (*pos == '~')
+            {
+                buffer.push_back (*++pos == '0' ? '~' : '/');
+            }
+            else
+            {
+                buffer.push_back (*pos);
+            }
+        }
+        return BasicStringRef<Char> (buffer.data (), buffer.size ());
+    }
+
+    /**
+     * Find the value for a part of a JSON Pointer for createPointer ().
+     *
+     * @return  the value, or nullptr if it has to be created.
+     * @throws  JsonException
+     *          if it cannot be created.
+     */
+    BasicJsonValue*
+    findExistingPart (const Char* pos, const Char* end)
+    {
+        if (isNull ())
+        {
+            return nullptr;
+        }
+        if (isObject ())
+        {
+            return findPart (pos, end);
+        }
+        if (!isArray ())
+        {
+            char msg[96];
+            std::snprintf (msg, sizeof (msg), "the JSON Pointer has a part in %s", getTypeName (getType ()));
+            throw JsonException (JsonError::STATE, msg);
+        }
+        Array& array = getArray ();
+        if (end - pos == 1 && *pos == '-')
+        {
+            return nullptr;
+        }
+        const std::size_t index = getIndex (pos, end, array.size ());
+        if (index < array.size ())
+        {
+            return &array[index];
+        }
+        if (index > array.size ())
+        {
+            throw JsonException (JsonError::NOT_FOUND, "the JSON Pointer has a part that is not an index of the array");
+        }
+        return nullptr;
+    }
+
+    /** Create the value for a part of a JSON Pointer, after findExistingPart (). */
+    BasicJsonValue&
+    createPart (const Char* pos, const Char* end, const Allocator& allocator)
+    {
+        if (isNull ())
+        {
+            const bool array = end - pos == 1 && (*pos == '-' || *pos == '0');
+            *this = array ? createArray (allocator) : createObject (allocator);
+        }
+        if (isObject ())
+        {
+            std::basic_string<Char> buffer;
+            return getObject ().add (getPartKey (pos, end, buffer), BasicJsonValue ());
+        }
+        Array& array = getArray ();
+        array.push_back (BasicJsonValue ());
+        return array.back ();
     }
 
     /** Check if a key is the one of a part of a JSON Pointer that has a ~. */

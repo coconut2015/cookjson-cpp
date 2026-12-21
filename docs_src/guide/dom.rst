@@ -54,6 +54,25 @@ With ``{ "items": [ { "id": 12, "a/b": true } ] }``, this prints for three point
 - If the value is not there, the result is ``nullptr``. If the text is not a pointer, such as
   ``items/0``, there is an exception with ``JsonError::SYNTAX``.
 
+``setPointer ()`` sets a value, and creates the objects and arrays on the way to it.
+``removePointer ()`` removes one:
+
+.. literalinclude:: ../../tests/docs/dom.cpp
+   :language: cpp
+   :start-after: // [edit]
+   :end-before: // [edit end]
+
+.. literalinclude:: ../../tests/docs/dom.txt
+   :language: text
+   :lines: 19
+
+- The part ``-`` is the end of an array, so it adds a value there. So does the index that is the
+  size of the array.
+- A new object or array is an array if the next part is ``0`` or ``-``, and an object otherwise.
+- If a part is in a string or a number, or is past the end of an array, there is an exception,
+  and nothing is changed. ``createPointer ()`` finds or creates a value, and leaves a new one
+  null.
+
 Comparing
 ---------
 

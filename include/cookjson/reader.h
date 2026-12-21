@@ -147,6 +147,9 @@ public:
       m_eof (false),
       m_integral (false),
       m_allowComments (false),
+      m_allowTrailingCommas (false),
+      m_allowNanAndInfinity (false),
+      m_allowEscapedApostrophe (false),
       m_validateEncoding (false),
       m_state (State::ROOT),
       m_event (Event::NONE),
@@ -176,6 +179,65 @@ public:
      * @since   1.0
      */
     void setAllowComments (bool allowComments) { m_allowComments = allowComments; }
+
+    /**
+     * Check if a comma is allowed after the last member or element.
+     *
+     * @return  whether trailing commas are allowed.
+     * @since   1.0
+     */
+    bool isAllowTrailingCommas () const { return m_allowTrailingCommas; }
+
+    /**
+     * Set whether a comma is allowed after the last member of an object or
+     * the last element of an array, as in [ 1, 2, ].  The default is false,
+     * since it is not part of JSON.  A comma alone, as in [ , ], is still an
+     * error.
+     *
+     * @param   allowTrailingCommas
+     *          whether to allow trailing commas.
+     * @since   1.0
+     */
+    void setAllowTrailingCommas (bool allowTrailingCommas) { m_allowTrailingCommas = allowTrailingCommas; }
+
+    /**
+     * Check if NaN, Infinity and -Infinity are allowed as numbers.
+     *
+     * @return  whether they are allowed.
+     * @since   1.0
+     */
+    bool isAllowNanAndInfinity () const { return m_allowNanAndInfinity; }
+
+    /**
+     * Set whether NaN, Infinity and -Infinity are allowed as numbers.  The
+     * default is false, since they are not part of JSON.
+     *
+     * They are VALUE_NUMBER events.  getString () returns the text as it is,
+     * getDouble () returns the value, and isIntegralNumber () is false.
+     *
+     * @param   allowNanAndInfinity
+     *          whether to allow them.
+     * @since   1.0
+     */
+    void setAllowNanAndInfinity (bool allowNanAndInfinity) { m_allowNanAndInfinity = allowNanAndInfinity; }
+
+    /**
+     * Check if the escape sequence \' is allowed in strings.
+     *
+     * @return  whether it is allowed.
+     * @since   1.0
+     */
+    bool isAllowEscapedApostrophe () const { return m_allowEscapedApostrophe; }
+
+    /**
+     * Set whether the escape sequence \' is allowed in strings, for an
+     * apostrophe.  The default is false, since it is not part of JSON.
+     *
+     * @param   allowEscapedApostrophe
+     *          whether to allow it.
+     * @since   1.0
+     */
+    void setAllowEscapedApostrophe (bool allowEscapedApostrophe) { m_allowEscapedApostrophe = allowEscapedApostrophe; }
 
     /**
      * Check if the encoding of strings is validated.
@@ -525,6 +587,10 @@ public:
         expectNumber ("getDouble ()");
 
         double value;
+        if (!isDigit (static_cast<unsigned_type> (m_text.end ()[-1])))
+        {
+            return getSpecialDouble ();
+        }
         if (DoubleConverter::convert (m_text.begin (), m_text.end (), value))
         {
             return value;
@@ -542,6 +608,18 @@ private:
 
     template<class T>
     using RebindAllocator = typename std::allocator_traits<Allocator>::template rebind_alloc<T>;
+
+    /** @return  the value of NaN, Infinity or -Infinity. */
+    COOKJSON_NOINLINE double
+    getSpecialDouble () const
+    {
+        if (m_text.begin ()[0] == 'N')
+        {
+            return std::numeric_limits<double>::quiet_NaN ();
+        }
+        const double infinity = std::numeric_limits<double>::infinity ();
+        return m_text.begin ()[0] == '-' ? -infinity : infinity;
+    }
 
     /** This is not inlined, since it is rare. */
     COOKJSON_NOINLINE double
@@ -875,7 +953,11 @@ private:
                 ch = nextNonSpace ();
                 if (inObject)
                 {
-                    return readKey (ch);
+                    return ch == '"' ? readKey (ch) : readKeyAfterComma (ch);
+                }
+                if (ch == ']' && m_allowTrailingCommas)
+                {
+                    return endStructure (Event::END_ARRAY);
                 }
                 break;
             }
@@ -964,6 +1046,17 @@ private:
         return Event::KEY_NAME;
     }
 
+    /** Read the end of an object after a trailing comma, or find the error. */
+    COOKJSON_NOINLINE Event
+    readKeyAfterComma (int ch)
+    {
+        if (ch != '}' || !m_allowTrailingCommas)
+        {
+            throwUnexpected (ch);
+        }
+        return endStructure (Event::END_OBJECT);
+    }
+
     COOKJSON_INLINE Event
     readValue (int ch)
     {
@@ -1003,10 +1096,32 @@ private:
         }
         else
         {
-            throwUnexpected (ch);
+            readOtherValue (ch);
+            event = Event::VALUE_NUMBER;
         }
         endValue ();
         return event;
+    }
+
+    /** Read NaN or Infinity, or find the error. */
+    COOKJSON_NOINLINE void
+    readOtherValue (int ch)
+    {
+        if (!m_allowNanAndInfinity || (ch != 'N' && ch != 'I'))
+        {
+            throwUnexpected (ch);
+        }
+        startToken (m_pos - 1);
+        readSpecialNumber (ch);
+    }
+
+    /** Read the rest of NaN or Infinity, after its first character. */
+    void
+    readSpecialNumber (int ch)
+    {
+        readSplitLiteral (ch == 'N' ? "aN" : "nfinity");
+        endToken ();
+        m_integral = false;
     }
 
     // -- tokens --------------------------------------------------------------
@@ -1187,7 +1302,12 @@ private:
             ch = get ();
             if (!isDigit (ch))
             {
-                throwUnexpected (ch);
+                if (ch != 'I' || !m_allowNanAndInfinity)
+                {
+                    throwUnexpected (ch);
+                }
+                readSpecialNumber (ch);
+                return;
             }
         }
         if (ch != '0')
@@ -1389,6 +1509,13 @@ private:
             case 'u':
                 readUnicodeEscape ();
                 break;
+            case '\'':
+                if (!m_allowEscapedApostrophe)
+                {
+                    throwUnexpected (ch);
+                }
+                m_scratch.push (static_cast<char_type> (ch));
+                break;
             default:
                 throwUnexpected (ch);
         }
@@ -1542,6 +1669,9 @@ private:
     bool            m_eof;
     bool            m_integral;
     bool            m_allowComments;
+    bool            m_allowTrailingCommas;
+    bool            m_allowNanAndInfinity;
+    bool            m_allowEscapedApostrophe;
     bool            m_validateEncoding;
 
     State           m_state;

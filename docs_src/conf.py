@@ -114,6 +114,8 @@ ai_text_notes = '''
   missing and never adds it, `value.find ("key")` returns `nullptr`.
   `value.isInt<T> ()` tells if `getInt<T> ()` works.
 - `value.findPointer ("/items/0/id")` finds a value with a JSON Pointer, or returns `nullptr`.
+  `value.setPointer ("/a/b", 1)` sets one and creates the objects and arrays on the way, and
+  `value.removePointer ("/a/b")` removes one.
   `==` compares two values with everything in them.
 - All errors are a `cookjson::JsonException`.
 - A `JsonValue` is a normal value: `=` copies it. `getArray ()` is a `std::vector`, and
@@ -122,8 +124,12 @@ ai_text_notes = '''
   by piece, use `JsonWriter` with `startObject ()`, `write ("key", value)`, `endObject ()` and
   others. Always call its `finish ()` at the end, or the last part is missing. `writeRaw ()` writes
   text that is already JSON. In an indented document, `setSingleLineArrays (true)` of the writer
-  puts the arrays that start after it in one line.
+  puts the arrays that start after it in one line. `setMaxDecimalPlaces (n)` of the writer rounds
+  doubles, `setEscapeNonAscii (true)` writes `\\u` escapes for all that is not ASCII, and
+  `setWriteNanAndInfinity (true)` writes NaN and infinity instead of throwing.
 - `toUtf8 (text)` and `toUtf16 (text)` convert a text to the other encoding.
+- The reader only accepts JSON. `setAllowComments (true)`, `setAllowTrailingCommas (true)`,
+  `setAllowNanAndInfinity (true)` and `setAllowEscapedApostrophe (true)` allow more.
 - `setValidateEncoding (true)` of the reader and the writer checks that strings are valid UTF-8 or
   UTF-16. They are not checked by default.
 - The source must outlive the reader. `FileSource<>` and `StreamSource<>` are templates,

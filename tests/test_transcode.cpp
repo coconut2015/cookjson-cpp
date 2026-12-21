@@ -36,7 +36,7 @@ using cookjson::Utf16AutoSource;
 
 static const Encoding ENCODINGS[] =
 {
-    Encoding::UTF8, Encoding::UTF16LE, Encoding::UTF16BE, Encoding::UTF32LE, Encoding::UTF32BE
+    Encoding::UTF8, Encoding::UTF16LE, Encoding::UTF16BE
 };
 
 // Gives bytes in chunks of a size, as a file would.
@@ -129,9 +129,6 @@ encode (const std::u32string& text, Encoding encoding, bool bom)
                     put (0xd800 + ((code - 0x10000) >> 10), 2, encoding == Encoding::UTF16BE);
                     put (0xdc00 + ((code - 0x10000) & 0x3ff), 2, encoding == Encoding::UTF16BE);
                 }
-                break;
-            default:
-                put (code, 4, encoding == Encoding::UTF32BE);
                 break;
         }
     }
@@ -239,19 +236,14 @@ testRead ()
         { "\xef\xbb\xbf", 3, Encoding::UTF8, 3 },
         { "\xef\xbb\x22", 3, Encoding::UTF8, 0 },
         { "\xef\x22", 2, Encoding::UTF8, 0 },
-        { "\0\0\xfe\xff", 4, Encoding::UTF32BE, 4 },
-        { "\0\0\xfe\0", 4, Encoding::UTF16BE, 0 },
-        { "\0\0\0\x22", 4, Encoding::UTF32BE, 0 },
-        { "\0\0\x22\0", 4, Encoding::UTF16BE, 0 },
-        { "\xff\xfe\0\0", 4, Encoding::UTF32LE, 4 },
-        { "\xff\xfe\0\x22", 4, Encoding::UTF16LE, 2 },
-        { "\xff\xfe\x22\0", 4, Encoding::UTF16LE, 2 },
         { "\xfe\xff", 2, Encoding::UTF16BE, 2 },
         { "\xfe\x22", 2, Encoding::UTF8, 0 },
+        { "\xff\xfe", 2, Encoding::UTF16LE, 2 },
         { "\xff\x22", 2, Encoding::UTF8, 0 },
-        { "\x22\0\0\0", 4, Encoding::UTF32LE, 0 },
-        { "\x22\0\x22\0", 4, Encoding::UTF16LE, 0 },
         { "\0\x22", 2, Encoding::UTF16BE, 0 },
+        { "\x22\0", 2, Encoding::UTF16LE, 0 },
+        { "\x22", 1, Encoding::UTF8, 0 },
+        { "", 0, Encoding::UTF8, 0 },
     };
     for (const auto& head : heads)
     {
@@ -317,17 +309,6 @@ testInvalid ()
         ASSERT_EQ (readError<char> (encode (U"\"", encoding, false) + "\""), EOF_ERROR);
     }
 
-    for (const Encoding encoding : { Encoding::UTF32LE, Encoding::UTF32BE })
-    {
-        for (const char32_t code : { 0xd800u, 0xdfffu, 0x110000u, 0xffffffffu })
-        {
-            const std::string bytes = encode (std::u32string (U"\"") + code, encoding, false);
-            ASSERT_EQ (readError<char> (bytes), SYNTAX);
-            ASSERT_EQ (readError<char16_t> (bytes), SYNTAX);
-        }
-        ASSERT_EQ (readError<char> (encode (U"\"", encoding, false) + "\""), EOF_ERROR);
-    }
-
     // Reading again after an error in a split character throws it again.
     const std::string split = "[1234\xe2" + std::string (12, 'A');
     ChunkSource chunks (split, 1);
@@ -362,7 +343,7 @@ testReader ()
     }
 
     // Errors of the reader are found after the conversion.
-    const std::string bad = encode (U"[1,]", Encoding::UTF32BE, false);
+    const std::string bad = encode (U"[1,]", Encoding::UTF16BE, false);
     ASSERT_EQ (getError ([&]
     {
         cookjson::MemorySource memory (bad);
@@ -435,17 +416,17 @@ testWrite ()
 
     std::string bytes16;
     StringOutput output16 (bytes16);
-    cookjson::Utf16EncodedOutput<StringOutput> encoded16 (output16, Encoding::UTF32LE);
+    cookjson::Utf16EncodedOutput<StringOutput> encoded16 (output16, Encoding::UTF8);
     const std::u16string text16 = u"\U0001f600";
     encoded16.write (text16.data (), 1);
     encoded16.write (text16.data () + 1, 1);
-    ASSERT_TRUE (bytes16 == encode (U"\U0001f600", Encoding::UTF32LE, false));
+    ASSERT_TRUE (bytes16 == encode (U"\U0001f600", Encoding::UTF8, false));
 
     // Text that is converted has to be valid.
     std::string ignored;
     StringOutput ignoredOutput (ignored);
-    cookjson::EncodedOutput<StringOutput> utf32 (ignoredOutput, Encoding::UTF32LE);
-    ASSERT_EQ (getError ([&] { utf32.write ("\xff", 1); }), SYNTAX);
+    cookjson::EncodedOutput<StringOutput> utf16 (ignoredOutput, Encoding::UTF16LE);
+    ASSERT_EQ (getError ([&] { utf16.write ("\xff", 1); }), SYNTAX);
     cookjson::Utf16EncodedOutput<StringOutput> utf8 (ignoredOutput, Encoding::UTF8);
     const char16_t lone[] = { 0xdc00 };
     ASSERT_EQ (getError ([&] { utf8.write (lone, 1); }), SYNTAX);
@@ -459,10 +440,10 @@ testWrite ()
     // A long text in one write () fills the buffer more than once.
     std::string longBytes;
     StringOutput longOutput (longBytes);
-    cookjson::EncodedOutput<StringOutput> longUtf32 (longOutput, Encoding::UTF32BE);
+    cookjson::EncodedOutput<StringOutput> longUtf16 (longOutput, Encoding::UTF16BE);
     const std::string longText (5000, 'x');
-    longUtf32.write (longText.data (), longText.size ());
-    ASSERT_TRUE (longBytes == encode (std::u32string (5000, 'x'), Encoding::UTF32BE, false));
+    longUtf16.write (longText.data (), longText.size ());
+    ASSERT_TRUE (longBytes == encode (std::u32string (5000, 'x'), Encoding::UTF16BE, false));
     // UTF-16 to UTF-16 only changes the byte order.
     cookjson::Utf16EncodedOutput<StringOutput> swapped (ignoredOutput, Encoding::UTF16BE);
     swapped.write (lone, 1);

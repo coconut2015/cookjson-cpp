@@ -30,7 +30,9 @@ namespace cookjson
 {
 
 /**
- * The encodings of Unicode that JSON can be in.
+ * The encodings that the bytes of a document can be in.  UTF-32 is not
+ * supported, since it is not practical.  If you need it, please raise an issue
+ * at https://github.com/coconut2015/cookjson-cpp/issues.
  *
  * @since   1.0
  */
@@ -38,9 +40,7 @@ enum class Encoding
 {
     UTF8,       ///< UTF-8
     UTF16LE,    ///< UTF-16, little endian
-    UTF16BE,    ///< UTF-16, big endian
-    UTF32LE,    ///< UTF-32, little endian
-    UTF32BE     ///< UTF-32, big endian
+    UTF16BE     ///< UTF-16, big endian
 };
 
 /**
@@ -70,7 +70,7 @@ public:
      * @param   bytes
      *          the first bytes.
      * @param   size
-     *          the number of them, which is 4 unless the document is shorter.
+     *          the number of them, which is 3 unless the document is shorter.
      * @param   bomSize
      *          set to the size of the byte order mark, or 0.
      * @return  the encoding.
@@ -81,22 +81,11 @@ public:
         const unsigned char b0 = size > 0 ? bytes[0] : 1;
         const unsigned char b1 = size > 1 ? bytes[1] : 1;
         const unsigned char b2 = size > 2 ? bytes[2] : 1;
-        const unsigned char b3 = size > 3 ? bytes[3] : 1;
         bomSize = 0;
         if (b0 == 0xef && b1 == 0xbb && b2 == 0xbf)
         {
             bomSize = 3;
             return Encoding::UTF8;
-        }
-        if (b0 == 0 && b1 == 0 && b2 == 0xfe && b3 == 0xff)
-        {
-            bomSize = 4;
-            return Encoding::UTF32BE;
-        }
-        if (b0 == 0xff && b1 == 0xfe && b2 == 0 && b3 == 0)
-        {
-            bomSize = 4;
-            return Encoding::UTF32LE;
         }
         if (b0 == 0xfe && b1 == 0xff)
         {
@@ -107,14 +96,6 @@ public:
         {
             bomSize = 2;
             return Encoding::UTF16LE;
-        }
-        if (b0 == 0 && b1 == 0 && b2 == 0)
-        {
-            return Encoding::UTF32BE;
-        }
-        if (b1 == 0 && b2 == 0 && b3 == 0)
-        {
-            return Encoding::UTF32LE;
         }
         if (b0 == 0)
         {
@@ -149,8 +130,7 @@ public:
         {
             case Encoding::UTF8:
                 return decodeUtf8 (pos, available, code);
-            case Encoding::UTF16LE:
-            case Encoding::UTF16BE:
+            default:
             {
                 if (available < 2)
                 {
@@ -178,23 +158,6 @@ public:
                 code = 0x10000 + ((code - 0xd800) << 10) + (low - 0xdc00);
                 return 4;
             }
-            default:
-            {
-                if (available < 4)
-                {
-                    return 0;
-                }
-                code = encoding == Encoding::UTF32BE
-                       ? (static_cast<std::uint32_t> (pos[0]) << 24) | (static_cast<std::uint32_t> (pos[1]) << 16) |
-                         (static_cast<std::uint32_t> (pos[2]) << 8) | pos[3]
-                       : (static_cast<std::uint32_t> (pos[3]) << 24) | (static_cast<std::uint32_t> (pos[2]) << 16) |
-                         (static_cast<std::uint32_t> (pos[1]) << 8) | pos[0];
-                if (code > 0x10ffff || (code >= 0xd800 && code <= 0xdfff))
-                {
-                    throwInvalid ("UTF-32");
-                }
-                return 4;
-            }
         }
     }
 
@@ -213,23 +176,13 @@ public:
                 char* chars = reinterpret_cast<char*> (out);
                 return reinterpret_cast<unsigned char*> (encode (code, chars));
             }
-            case Encoding::UTF16LE:
-            case Encoding::UTF16BE:
+            default:
             {
                 char16_t units[2];
                 const std::size_t count = static_cast<std::size_t> (encode (code, units) - units);
                 for (std::size_t i = 0; i < count; ++i)
                 {
                     out = write16 (units[i], encoding == Encoding::UTF16BE, out);
-                }
-                return out;
-            }
-            default:
-            {
-                const bool big = encoding == Encoding::UTF32BE;
-                for (int i = 0; i < 4; ++i)
-                {
-                    *out++ = static_cast<unsigned char> (code >> (big ? 24 - 8 * i : 8 * i));
                 }
                 return out;
             }
@@ -357,10 +310,10 @@ private:
 };
 
 /**
- * Reads JSON in any encoding of Unicode from a source of bytes, and converts
- * it to UTF-8 or UTF-16 for the reader.
+ * Reads JSON in UTF-8 or UTF-16 from a source of bytes, and gives it to the
+ * reader as UTF-8 or UTF-16.
  *
- * The encoding is UTF-8, UTF-16 or UTF-32, little or big endian.  It is found
+ * The encoding is UTF-8, or UTF-16 little or big endian.  It is found
  * from the byte order mark, or from the zeros in the first bytes if there is
  * none, since JSON starts with an ASCII character.  The byte order mark is
  * not passed on.
@@ -522,9 +475,9 @@ private:
     {
         m_started = true;
         std::size_t size = 0;
-        while (size < 4 && fetch ())
+        while (size < 3 && fetch ())
         {
-            while (size < 4 && m_pos != m_end)
+            while (size < 3 && m_pos != m_end)
             {
                 m_head[size++] = *m_pos++;
             }
@@ -537,7 +490,7 @@ private:
         m_encoding = Transcoder::detect (m_head, size, bomSize);
         m_pos = m_head + bomSize;
         m_end = m_head + size;
-        const bool utf16 = m_encoding == Encoding::UTF16LE || m_encoding == Encoding::UTF16BE;
+        const bool utf16 = m_encoding != Encoding::UTF8;
         m_passOn = m_encoding == Encoding::UTF8 && sizeof (Char) == 1;
         m_units = utf16 && sizeof (Char) == 2;
     }
@@ -582,13 +535,13 @@ private:
     bool                    m_eof;
     bool                    m_passOn;       // UTF-8 to UTF-8
     bool                    m_units;        // UTF-16 to UTF-16
-    unsigned char           m_head[4];      // the first bytes
+    unsigned char           m_head[3];      // the first bytes
     unsigned char           m_rest[4];      // a character that is not complete
     std::size_t             m_restSize;
 };
 
 /**
- * Reads JSON in any encoding of Unicode from a source of bytes, as UTF-8.
+ * Reads JSON in UTF-8 or UTF-16 from a source of bytes, as UTF-8.
  *
  * @since   1.0
  */
@@ -596,7 +549,7 @@ template<class ByteSource, class Allocator = std::allocator<char> >
 using AutoSource = BasicAutoSource<char, ByteSource, Allocator>;
 
 /**
- * Reads JSON in any encoding of Unicode from a source of bytes, as UTF-16.
+ * Reads JSON in UTF-8 or UTF-16 from a source of bytes, as UTF-16.
  *
  * @since   1.0
  */
@@ -604,8 +557,8 @@ template<class ByteSource, class Allocator = std::allocator<char> >
 using Utf16AutoSource = BasicAutoSource<char16_t, ByteSource, Allocator>;
 
 /**
- * Writes the UTF-8 or UTF-16 of the writer to an output of bytes in another
- * encoding of Unicode.
+ * Writes the UTF-8 or UTF-16 of the writer to an output of bytes, in UTF-8 or
+ * UTF-16 of either byte order.
  *
  * With the writeBOM argument of the writer, the document starts with the byte
  * order mark of the encoding.  The text has to be valid if it is converted.
@@ -736,7 +689,7 @@ private:
 };
 
 /**
- * Writes the UTF-8 of the writer in another encoding of Unicode.
+ * Writes the UTF-8 of the writer as UTF-8 or UTF-16.
  *
  * @since   1.0
  */
@@ -744,7 +697,7 @@ template<class ByteOutput>
 using EncodedOutput = BasicEncodedOutput<char, ByteOutput>;
 
 /**
- * Writes the UTF-16 of the writer in another encoding of Unicode.
+ * Writes the UTF-16 of the writer as UTF-8 or UTF-16.
  *
  * @since   1.0
  */

@@ -124,8 +124,9 @@ ai_text_notes = '''
   text that is already JSON. In an indented document, `setSingleLineArrays (true)` of the writer
   puts the arrays that start after it in one line.
 - `toUtf8 (text)` and `toUtf16 (text)` convert a text to the other encoding.
-- `AutoSource<StreamSource<> >` reads UTF-8, UTF-16 or UTF-32 in either byte order, found from the
-  first bytes, and gives the reader UTF-8. `EncodedOutput<StringOutput>` writes any of them.
+- `AutoSource<StreamSource<> >` reads UTF-8, or UTF-16 in either byte order, found from the first
+  bytes, and gives the reader UTF-8. `EncodedOutput<StringOutput>` writes any of them. UTF-32 is
+  not supported.
 - `setValidateEncoding (true)` of the reader and the writer checks that strings are valid UTF-8 or
   UTF-16. They are not checked by default.
 - The source must outlive the reader. `FileSource<>` and `StreamSource<>` are templates,

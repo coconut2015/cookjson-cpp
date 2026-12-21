@@ -20,8 +20,8 @@ write your own.
 
 .. doxygenvariable:: cookjson::DEFAULT_READ_SIZE
 
-Any encoding
-------------
+UTF-8 or UTF-16 bytes
+---------------------
 
 .. doxygenenum:: cookjson::Encoding
 

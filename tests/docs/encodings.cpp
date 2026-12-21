@@ -34,13 +34,13 @@ main ()
     std::cout << "id " << root["id"].getInt<int> () << '\n';
     std::cout << (source.getEncoding () == cookjson::Encoding::UTF16BE ? "UTF-16BE" : "other") << '\n';
 
-    // Write the value as UTF-32, little endian.
-    std::string utf32;
-    cookjson::StringOutput bytesOutput (utf32);
-    cookjson::EncodedOutput<cookjson::StringOutput> output (bytesOutput, cookjson::Encoding::UTF32LE);
+    // Write the value as UTF-16, little endian.
+    std::string utf16;
+    cookjson::StringOutput bytesOutput (utf16);
+    cookjson::EncodedOutput<cookjson::StringOutput> output (bytesOutput, cookjson::Encoding::UTF16LE);
     cookjson::JsonWriter<cookjson::EncodedOutput<cookjson::StringOutput> > writer (output);
     writer.write (root);
     writer.finish ();
-    std::cout << utf32.size () << " bytes\n";
+    std::cout << utf16.size () << " bytes\n";
     return 0;
 }

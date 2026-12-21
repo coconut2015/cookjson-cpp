@@ -139,7 +139,9 @@ public:
         char digits[20];
         int point;
         int count = getDigits (value, out, digits, point);
-        if (count - point > static_cast<int> (places))
+        // places can be larger than an int.  roundDigits () gets fewer than
+        // the digits after the point, which are at most a few hundred.
+        if (count - point > 0 && static_cast<unsigned int> (count - point) > places)
         {
             count = roundDigits (value, places, digits, count, point);
         }

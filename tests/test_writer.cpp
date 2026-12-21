@@ -702,6 +702,17 @@ testDecimalPlaces ()
     ASSERT_EQ (writeRounded (123456.789, 1), "123456.8");
     ASSERT_EQ (writeRounded (9.996, 2), "10.0");
     ASSERT_EQ (writeRounded (99.96, 1), "100.0");
+
+    // Places that do not fit in an int keep the shortest digits.
+    {
+        char text[cookjson::NumberFormatter::MAX_SIZE];
+        char* end = cookjson::NumberFormatter::format (15.0, 4294967295u, text);
+        ASSERT_EQ (std::string (text, end), "15.0");
+        end = cookjson::NumberFormatter::format (5e-324, 0x80000000u, text);
+        ASSERT_EQ (std::string (text, end), "5e-324");
+        end = cookjson::NumberFormatter::format (123.456, 4294967295u, text);
+        ASSERT_EQ (std::string (text, end), "123.456");
+    }
     ASSERT_EQ (writeRounded (0.195, 2), "0.2");      // 0.19500000000000000666
     ASSERT_EQ (writeRounded (1.25e-10, 11), "1.3e-10");  // 1.25000000000000007785e-10
     ASSERT_EQ (writeRounded (1.35e-10, 11), "1.3e-10");  // 1.34999999999999999102e-10

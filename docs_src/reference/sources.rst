@@ -19,3 +19,14 @@ write your own.
 .. doxygenclass:: cookjson::Utf16StreamSource
 
 .. doxygenvariable:: cookjson::DEFAULT_READ_SIZE
+
+UTF-8 or UTF-16 bytes
+---------------------
+
+.. doxygenenum:: cookjson::Encoding
+
+.. doxygentypedef:: cookjson::AutoSource
+
+.. doxygentypedef:: cookjson::Utf16AutoSource
+
+.. doxygenclass:: cookjson::BasicAutoSource

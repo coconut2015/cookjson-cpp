@@ -84,6 +84,10 @@ if (COOKJSON_BUILD_TESTS)
 	add_test (NAME test_reader
 		COMMAND test_reader "${COOKJSON_TEST_DATA}")
 
+	add_executable (test_transcode tests/test_transcode.cpp)
+	target_link_libraries (test_transcode PRIVATE cookjson::cookjson)
+	add_test (NAME test_transcode COMMAND test_transcode)
+
 	add_executable (test_utilities tests/test_utilities.cpp)
 	target_link_libraries (test_utilities PRIVATE cookjson::cookjson)
 	add_test (NAME test_utilities COMMAND test_utilities)
@@ -120,7 +124,7 @@ if (COOKJSON_BUILD_TESTS)
 	endif ()
 
 	# The examples of the documentation, with the output that it shows.
-	set (COOKJSON_DOCS_EXAMPLES dom errors events nested numbers source utf16 writing)
+	set (COOKJSON_DOCS_EXAMPLES dom encodings errors events nested numbers source utf16 writing)
 	if (EXISTS "${COOKMEM_INCLUDE_DIR}/cookmem.h")
 		list (APPEND COOKJSON_DOCS_EXAMPLES allocator)
 	else ()

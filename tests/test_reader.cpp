@@ -580,7 +580,9 @@ testErrors ()
         "{\"a\"", "{\"a\":", "{\"a\":1", "{\"a\":1,}", "{\"a\":]", "{\"a\" 1}",
         "{\"a\",1}", "{1:2}", "{\"a\":1]", "{]", "[}", "tru", "trux", "nul", "[truefalse]",
         "-", "-a", "01", "[01]", "1.", "1.x", ".5", "+1", "1e", "1e+", "1ex",
-        "[] []", "1 2", "// c\n1", "\xef\xbb[]"
+        "[] []", "1 2", "// c\n1", "\xef\xbb[]",
+        // literals that are wrong with more text after them
+        "[trux]", "[nulx]", "[falsx]", "[falsE]", "[nul1, 2]", "[tRue]"
     };
     for (const char* json : invalid)
     {
@@ -592,6 +594,9 @@ testErrors ()
                "START_ARRAY@1:1:0\n"
                "VALUE_NUMBER@1:2:1=1\n"
                "error line 2, column 2, offset 5: unexpected character 'x'\n");
+    ASSERT_EQ (parse ("[falsE]"),
+               "START_ARRAY@1:1:0\n"
+               "error line 1, column 6, offset 5: unexpected character 'E'\n");
     ASSERT_EQ (parse ("[1"),
                "START_ARRAY@1:1:0\n"
                "VALUE_NUMBER@1:2:1=1\n"
@@ -1433,6 +1438,28 @@ testFiles (const std::string& dir)
     std::ifstream missing ((dir + "/missing").c_str ());
     cookjson::StreamSource<> missingSource (missing);
     ASSERT_EQ (describe (missingSource, false), "error cannot read the input stream\n");
+
+    // A literal that is wrong with more text after it, from a stream and a file
+    const std::string wrong = "[nulx, 1]";
+    MemorySource wrongMemory (wrong.data (), wrong.size ());
+    const std::string wrongExpected = describe (wrongMemory, true);
+    ASSERT_TRUE (wrongExpected.find ("error ") != std::string::npos);
+    std::istringstream wrongStream (wrong);
+    cookjson::StreamSource<> wrongStreamSource (wrongStream);
+    ASSERT_EQ (describe (wrongStreamSource, true), wrongExpected);
+    const char* path = "test_reader.tmp";
+    std::FILE* wrongFile = std::fopen (path, "wb");
+    ASSERT_TRUE (wrongFile != nullptr);
+    ASSERT_EQ (std::fwrite (wrong.data (), 1, wrong.size (), wrongFile), wrong.size ());
+    std::fclose (wrongFile);
+    wrongFile = std::fopen (path, "rb");
+    ASSERT_TRUE (wrongFile != nullptr);
+    {
+        cookjson::FileSource<> wrongFileSource (wrongFile);
+        ASSERT_EQ (describe (wrongFileSource, true), wrongExpected);
+    }
+    std::fclose (wrongFile);
+    std::remove (path);
 }
 
 int

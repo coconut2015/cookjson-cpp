@@ -23,7 +23,7 @@ It prints:
 What the parts do:
 
 - ``parseJson ()`` reads the whole document. For files and streams, see :doc:`../guide/dom`.
-- ``getArray ()`` is a ``std::vector`` of values.
+- ``getArray ()`` gives the values of an array, which a ``for`` loop goes through.
 - ``item["name"]`` is the value of a key. If it is missing, this throws an exception.
 - ``getString ()`` and ``getDouble ()`` read a value, and throw an exception if it has another
   type.

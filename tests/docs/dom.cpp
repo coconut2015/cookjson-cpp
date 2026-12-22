@@ -66,7 +66,7 @@ changeValues ()
     root.getObject ().set ("name", "cup");
     root.getObject ().set ("tags", JsonValue::createArray ());
 
-    cookjson::JsonArray& tags = root["tags"].getArray ();
+    const cookjson::JsonArray tags = root["tags"].getArray ();
     tags.push_back ("blue");
     tags.push_back (3);
 

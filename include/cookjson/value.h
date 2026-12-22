@@ -28,8 +28,8 @@
 #include <string>
 #include <type_traits>
 #include <utility>
-#include <vector>
 
+#include "buffer.h"
 #include "exception.h"
 #include "string.h"
 
@@ -90,25 +90,44 @@ struct IsJsonInteger
 };
 
 template<class Char, class Allocator>
+class BasicJsonMember;
+
+template<class Value>
+class BasicJsonArray;
+
+template<class Value>
 class BasicJsonObject;
 
 template<class Output, class Allocator>
 class JsonWriter;
 
+template<class Reader>
+class ValueReader;
+
 /**
  * A JSON value in memory: null, a boolean, a number, a string, an array or an
  * object.
  *
- * This is a normal value.  A copy has its own content, and a value that was
- * moved from is null.  Functions that do not fit the type, such as getInt ()
- * of a string, throw a JsonException with JsonError::STATE.
+ * A value is 16 bytes.  A long string, and the values of an array or object,
+ * are each in one block of memory.  An empty array or object has none.
  *
- * Numbers are stored as a 64-bit integer, or as the closest double if they do
- * not fit in one.
+ * As in RapidJSON, a value does not keep its allocator.  Functions that need
+ * memory, such as BasicJsonArray::push_back (), take it as an argument, which
+ * is Allocator () by default.  The memory of a value must always come from the
+ * same allocator, and moving a value only moves the pointer to it.
  *
- * Only strings, arrays and objects that are created with an allocator use it,
- * and they keep a copy of it.  Short strings need no memory.  Moving a value
- * also moves its memory, so it still needs the same allocator.
+ * An allocator without state, such as std::allocator, can be created again to
+ * free the memory, so the value is then a normal value: it frees its memory
+ * when it is destroyed, and it can be copied.  FREES_MEMORY tells which kind
+ * the allocator is.  Otherwise, as with the memory contexts of cookmem, a
+ * value frees nothing by itself.  Its memory is freed with that of the
+ * allocator, or by destroy ().  Such a value is copied with the constructor
+ * that takes the allocator.
+ *
+ * Functions that do not fit the type, such as getInt () of a string, throw a
+ * JsonException with JsonError::STATE.  Numbers are stored as a 64-bit
+ * integer, or as the closest double if they do not fit in one.  A string, an
+ * array or an object can have up to 2^32 - 1 characters, values or members.
  *
  * Copying and destroying a value calls a function for each level of arrays and
  * objects.  A value cannot be moved into an array or object inside of it.
@@ -116,7 +135,8 @@ class JsonWriter;
  * @tparam  Char
  *          char for UTF-8, or char16_t for UTF-16.
  * @tparam  Allocator
- *          a standard allocator for any type.  It is rebound as needed.
+ *          a standard allocator for any type.  It is rebound as needed, and
+ *          must return normal pointers.
  * @since   1.0
  */
 template<class Char, class Allocator = std::allocator<char> >
@@ -128,6 +148,20 @@ private:
 
 public:
     /**
+     * The character type.
+     *
+     * @since   1.0
+     */
+    typedef Char        char_type;
+
+    /**
+     * The allocator type.
+     *
+     * @since   1.0
+     */
+    typedef Allocator   allocator_type;
+
+    /**
      * The type of the strings returned by getString ().
      *
      * @since   1.0
@@ -135,42 +169,71 @@ public:
     typedef BasicStringRef<Char>    string_ref_type;
 
     /**
-     * The type of an array: a std::vector of values.
+     * The type of a member of an object.
      *
      * @since   1.0
      */
-    typedef std::vector<BasicJsonValue, RebindAllocator<BasicJsonValue> >   Array;
+    typedef BasicJsonMember<Char, Allocator>    Member;
 
     /**
-     * The type of an object.
+     * The type of the view of an array, which getArray () returns.
      *
      * @since   1.0
      */
-    typedef BasicJsonObject<Char, Allocator>    Object;
+    typedef BasicJsonArray<BasicJsonValue>          Array;
+
+    /**
+     * The type of the view of an array that is const.
+     *
+     * @since   1.0
+     */
+    typedef BasicJsonArray<const BasicJsonValue>    ConstArray;
+
+    /**
+     * The type of the view of an object, which getObject () returns.
+     *
+     * @since   1.0
+     */
+    typedef BasicJsonObject<BasicJsonValue>         Object;
+
+    /**
+     * The type of the view of an object that is const.
+     *
+     * @since   1.0
+     */
+    typedef BasicJsonObject<const BasicJsonValue>   ConstObject;
+
+    /**
+     * Whether a value frees its memory by itself, when it is destroyed or
+     * changed.  This is true for allocators without state, such as
+     * std::allocator.  Only then can a value be copied without giving the
+     * allocator.
+     *
+     * @since   1.0
+     */
+    static const bool FREES_MEMORY = std::is_empty<Allocator>::value;
+
+    /**
+     * The largest number of characters of a string, or of values or members
+     * of an array or object.
+     *
+     * @since   1.0
+     */
+    static const std::size_t MAX_SIZE = 0xffffffffu;
 
     /**
      * Constructor for null.
      *
      * @since   1.0
      */
-    BasicJsonValue () noexcept
-    {
-        // All of it, since moving a value copies all of it.
-        m_data.large.kind = KIND_NULL;
-        m_data.large.intValue = 0;
-    }
+    BasicJsonValue () noexcept { setKind (KIND_NULL); }
 
     /**
      * Constructor for null.
      *
      * @since   1.0
      */
-    BasicJsonValue (std::nullptr_t) noexcept
-    {
-        // All of it, since moving a value copies all of it.
-        m_data.large.kind = KIND_NULL;
-        m_data.large.intValue = 0;
-    }
+    BasicJsonValue (std::nullptr_t) noexcept { setKind (KIND_NULL); }
 
     /**
      * Constructor for a boolean.  This does not convert other types to bool.
@@ -182,7 +245,7 @@ public:
      * @since   1.0
      */
     template<class T, typename std::enable_if<std::is_same<T, bool>::value, int>::type = 0>
-    BasicJsonValue (T value) noexcept { m_data.large.kind = value ? KIND_TRUE : KIND_FALSE; }
+    BasicJsonValue (T value) noexcept { setKind (value ? KIND_TRUE : KIND_FALSE); }
 
     /**
      * Constructor for an integer.
@@ -200,12 +263,12 @@ public:
 
         if (value > 0 && static_cast<std::uint64_t> (value) > static_cast<std::uint64_t> (INT64_MAX))
         {
-            m_data.large.kind = KIND_UINT;
+            setKind (KIND_UINT);
             m_data.large.uintValue = static_cast<std::uint64_t> (value);
         }
         else
         {
-            m_data.large.kind = KIND_INT;
+            setKind (KIND_INT);
             m_data.large.intValue = static_cast<std::int64_t> (value);
         }
     }
@@ -223,7 +286,7 @@ public:
     template<class T, typename std::enable_if<std::is_floating_point<T>::value, int>::type = 0>
     BasicJsonValue (T value) noexcept
     {
-        m_data.large.kind = KIND_DOUBLE;
+        setKind (KIND_DOUBLE);
         m_data.large.doubleValue = static_cast<double> (value);
     }
 
@@ -233,7 +296,10 @@ public:
      * @param   text
      *          the text, which is copied.
      * @param   allocator
-     *          the allocator for the copy.
+     *          the allocator for the copy, which is needed only if the text is
+     *          longer than a few characters.
+     * @throws  JsonException
+     *          with JsonError::RANGE if the text is longer than MAX_SIZE.
      * @since   1.0
      */
     BasicJsonValue (const BasicStringRef<Char>& text, const Allocator& allocator = Allocator ())
@@ -248,6 +314,8 @@ public:
      *          the NUL terminated text, which is copied.
      * @param   allocator
      *          the allocator for the copy.
+     * @throws  JsonException
+     *          with JsonError::RANGE if the text is longer than MAX_SIZE.
      * @since   1.0
      */
     BasicJsonValue (const Char* text, const Allocator& allocator = Allocator ())
@@ -256,8 +324,7 @@ public:
     }
 
     /**
-     * Not available, since null and numbers have no allocator.  0 would be a
-     * const Char*.
+     * Not available, since 0 would be a const Char*.
      *
      * @since   1.0
      */
@@ -274,6 +341,8 @@ public:
      *          the text, which is copied.
      * @param   allocator
      *          the allocator for the copy.
+     * @throws  JsonException
+     *          with JsonError::RANGE if the text is longer than MAX_SIZE.
      * @since   1.0
      */
     template<class Traits, class StringAllocator>
@@ -284,7 +353,8 @@ public:
     }
 
     /**
-     * Copy a value and everything in it.
+     * Copy a value and everything in it.  This is only available if
+     * FREES_MEMORY is true.
      *
      * @param   other
      *          the value to copy.
@@ -292,25 +362,22 @@ public:
      */
     BasicJsonValue (const BasicJsonValue& other)
     {
-        switch (other.m_data.large.kind)
-        {
-            case KIND_STRING:
-                setString (other.getText (), getCopyAllocator (other.m_data.large.string->allocator));
-                break;
-            case KIND_ARRAY:
-                m_data.large.array = create<Array> (getCopyAllocator (other.m_data.large.array->allocator),
-                                                    other.m_data.large.array->content);
-                m_data.large.kind = KIND_ARRAY;
-                break;
-            case KIND_OBJECT:
-                m_data.large.object = create<Object> (getCopyAllocator (other.m_data.large.object->allocator),
-                                                      other.m_data.large.object->content);
-                m_data.large.kind = KIND_OBJECT;
-                break;
-            default:
-                m_data = other.m_data;
-                break;
-        }
+        static_assert (FREES_MEMORY, "copying a value needs the allocator: use BasicJsonValue (other, allocator)");
+        copy (other, Allocator ());
+    }
+
+    /**
+     * Copy a value and everything in it.
+     *
+     * @param   other
+     *          the value to copy.
+     * @param   allocator
+     *          the allocator for the copy.
+     * @since   1.0
+     */
+    BasicJsonValue (const BasicJsonValue& other, const Allocator& allocator)
+    {
+        copy (other, allocator);
     }
 
     /**
@@ -323,11 +390,11 @@ public:
     BasicJsonValue (BasicJsonValue&& other) noexcept
     : m_data (other.m_data)
     {
-        other.m_data.large.kind = KIND_NULL;
+        other.setKind (KIND_NULL);
     }
 
     /**
-     * Destructor.
+     * Destructor.  It frees the memory if FREES_MEMORY is true.
      *
      * @since   1.0
      */
@@ -335,12 +402,13 @@ public:
     {
         if (m_data.large.kind >= KIND_STRING)
         {
-            destroy ();
+            freeOwn (std::integral_constant<bool, FREES_MEMORY> ());
         }
     }
 
     /**
-     * Copy a value and everything in it.
+     * Copy a value and everything in it.  This is only available if
+     * FREES_MEMORY is true.
      *
      * @param   other
      *          the value to copy.
@@ -350,13 +418,15 @@ public:
     BasicJsonValue&
     operator= (const BasicJsonValue& other)
     {
+        static_assert (FREES_MEMORY, "copying a value needs the allocator: use BasicJsonValue (other, allocator)");
         BasicJsonValue copy (other);
         swap (copy);
         return *this;
     }
 
     /**
-     * Move a value.
+     * Move a value.  The old value of this one is freed if FREES_MEMORY is
+     * true.
      *
      * @param   other
      *          the value to move.  It is null afterwards, unless it is this
@@ -387,37 +457,50 @@ public:
     }
 
     /**
-     * Create an empty array.  Add values to getArray ().
+     * Free the memory of this value and of everything in it, and make it
+     * null.  This is needed only for an allocator with state, if its memory
+     * is not freed at once.
      *
      * @param   allocator
-     *          the allocator for the array.
+     *          the allocator that the memory came from.
+     * @since   1.0
+     */
+    void
+    destroy (const Allocator& allocator) noexcept
+    {
+        freeAll (allocator);
+        setKind (KIND_NULL);
+    }
+
+    /**
+     * Create an empty array.  It needs no memory until values are added with
+     * getArray ().
+     *
      * @return  the array.
      * @since   1.0
      */
     static BasicJsonValue
-    createArray (const Allocator& allocator = Allocator ())
+    createArray () noexcept
     {
         BasicJsonValue value;
-        const RebindAllocator<BasicJsonValue> arrayAllocator (allocator);
-        value.m_data.large.array = create<Array> (allocator, arrayAllocator);
         value.m_data.large.kind = KIND_ARRAY;
+        value.m_data.large.items = nullptr;
         return value;
     }
 
     /**
-     * Create an empty object.  Add values to getObject ().
+     * Create an empty object.  It needs no memory until members are added with
+     * getObject ().
      *
-     * @param   allocator
-     *          the allocator for the object.
      * @return  the object.
      * @since   1.0
      */
     static BasicJsonValue
-    createObject (const Allocator& allocator = Allocator ())
+    createObject () noexcept
     {
         BasicJsonValue value;
-        value.m_data.large.object = create<Object> (allocator, allocator);
         value.m_data.large.kind = KIND_OBJECT;
+        value.m_data.large.items = nullptr;
         return value;
     }
 
@@ -675,58 +758,78 @@ public:
     /**
      * Get an array.
      *
-     * @return  the array, with its values.
+     * @return  a view of the array, which is valid as long as this value is
+     *          an array and is not moved.
      * @throws  JsonException
      *          with JsonError::STATE if this is not an array.
      * @since   1.0
      */
-    Array&
+    Array
     getArray ()
     {
         if (!isArray ())
         {
             throwTypeError ("getArray ()");
         }
-        return m_data.large.array->content;
+        return Array (*this);
     }
 
     /**
      * Get an array.
      *
-     * @return  the array, with its values.
+     * @return  a view of the array, which is valid as long as this value is
+     *          an array and is not moved.
      * @throws  JsonException
      *          with JsonError::STATE if this is not an array.
      * @since   1.0
      */
-    const Array& getArray () const { return const_cast<BasicJsonValue*> (this)->getArray (); }
+    ConstArray
+    getArray () const
+    {
+        if (!isArray ())
+        {
+            throwTypeError ("getArray ()");
+        }
+        return ConstArray (*this);
+    }
 
     /**
      * Get an object.
      *
-     * @return  the object, with its members.
+     * @return  a view of the object, which is valid as long as this value is
+     *          an object and is not moved.
      * @throws  JsonException
      *          with JsonError::STATE if this is not an object.
      * @since   1.0
      */
-    Object&
+    Object
     getObject ()
     {
         if (!isObject ())
         {
             throwTypeError ("getObject ()");
         }
-        return m_data.large.object->content;
+        return Object (*this);
     }
 
     /**
      * Get an object.
      *
-     * @return  the object, with its members.
+     * @return  a view of the object, which is valid as long as this value is
+     *          an object and is not moved.
      * @throws  JsonException
      *          with JsonError::STATE if this is not an object.
      * @since   1.0
      */
-    const Object& getObject () const { return const_cast<BasicJsonValue*> (this)->getObject (); }
+    ConstObject
+    getObject () const
+    {
+        if (!isObject ())
+        {
+            throwTypeError ("getObject ()");
+        }
+        return ConstObject (*this);
+    }
 
     /**
      * Get the size of an array or object.
@@ -739,15 +842,11 @@ public:
     std::size_t
     size () const
     {
-        if (isArray ())
-        {
-            return m_data.large.array->content.size ();
-        }
-        if (!isObject ())
+        if (!isArray () && !isObject ())
         {
             throwTypeError ("size ()");
         }
-        return m_data.large.object->content.size ();
+        return m_data.large.size;
     }
 
     /**
@@ -764,7 +863,7 @@ public:
     BasicJsonValue&
     operator[] (std::size_t index)
     {
-        Array& array = getArray ();
+        const Array array = getArray ();
         if (index >= array.size ())
         {
             throw JsonException (JsonError::NOT_FOUND, "the index is not in the array");
@@ -909,8 +1008,8 @@ public:
      * @param   pointer
      *          the pointer.
      * @param   allocator
-     *          the allocator for the objects and arrays that are created.
-     *          Keys use the allocator of their object.
+     *          the allocator for the keys and values that are created, and the
+     *          objects and arrays that grow.
      * @return  the value, which stays valid until the object or array it is
      *          in is changed.
      * @throws  JsonException
@@ -960,7 +1059,8 @@ public:
      * @param   value
      *          the new value.
      * @param   allocator
-     *          the allocator for the objects and arrays that are created.
+     *          the allocator for the keys and values that are created, and the
+     *          objects and arrays that grow.  The new value must use it too.
      * @return  the value in this one.
      * @throws  JsonException
      *          in the same cases as createPointer ().
@@ -979,7 +1079,7 @@ public:
      *
      * A key is removed from an object as BasicJsonObject::remove () does, so
      * all members with it are removed.  The values after an element of an
-     * array move to the front.
+     * array move to the front.  The value is freed if FREES_MEMORY is true.
      *
      * @param   pointer
      *          the pointer, which must not be empty.
@@ -1016,13 +1116,13 @@ public:
         {
             return false;
         }
-        Array& array = parent->getArray ();
+        const Array array = parent->getArray ();
         const std::size_t index = getIndex (last + 1, pointer.end (), array.size ());
         if (index >= array.size ())
         {
             return false;
         }
-        array.erase (array.begin () + static_cast<std::ptrdiff_t> (index));
+        array.erase (array.begin () + index);
         return true;
     }
 
@@ -1074,6 +1174,14 @@ private:
     // It writes the numbers without going through the checks of getInt ().
     template<class Output, class WriterAllocator>
     friend class JsonWriter;
+    // They build arrays and objects from values that are already there.
+    template<class Reader>
+    friend class ValueReader;
+    friend class BasicJsonArray<BasicJsonValue>;
+    friend class BasicJsonArray<const BasicJsonValue>;
+    friend class BasicJsonObject<BasicJsonValue>;
+    friend class BasicJsonObject<const BasicJsonValue>;
+    friend class BasicJsonMember<Char, Allocator>;
 
     // Those from KIND_STRING on have memory.
     enum Kind : unsigned char
@@ -1091,40 +1199,24 @@ private:
         KIND_OBJECT
     };
 
-    /** The start of the memory of a long string.  The text follows it. */
-    struct LongString
-    {
-        LongString (std::size_t length, const Allocator& alloc) : size (length), allocator (alloc) {}
-
-        std::size_t size;
-        Allocator   allocator;      // rebinding it needs the complete LongString
-    };
-
-    /**
-     * The memory of an array or object.  It has its own copy of the allocator,
-     * since assigning to the content can change the one in there.
-     */
-    template<class T>
-    struct Owned
-    {
-        template<class Arg>
-        Owned (const Arg& arg, const Allocator& alloc) : content (arg), allocator (alloc) {}
-
-        T           content;
-        Allocator   allocator;
-    };
+    // The block of an array or object has more room than its size.  The number
+    // of items that fit is then in the first item after the last one, so that
+    // a block that is full, as those that readValue () makes, needs nothing
+    // more than RapidJSON.
+    static const unsigned char HAS_ROOM = 1;
 
     struct Large
     {
-        Kind    kind;
+        Kind            kind;
+        unsigned char   flags;      // HAS_ROOM, for an array or object
+        std::uint32_t   size;       // of a long string, array or object
         union
         {
             std::int64_t    intValue;
             std::uint64_t   uintValue;
             double          doubleValue;
-            LongString*     string;
-            Owned<Array>*   array;
-            Owned<Object>*  object;
+            Char*           text;
+            void*           items;  // values of an array, or members of an object
         };
     };
 
@@ -1143,6 +1235,16 @@ private:
         Large   large;      // its kind is always valid
         Short   small;
     };
+
+    /** Set the kind, and all the rest, since moving a value copies all of it. */
+    void
+    setKind (Kind kind) noexcept
+    {
+        m_data.large.kind = kind;
+        m_data.large.flags = 0;
+        m_data.large.size = 0;
+        m_data.large.intValue = 0;
+    }
 
     template<class Int>
     static std::uint64_t
@@ -1180,7 +1282,7 @@ private:
     {
         if (isObject ())
         {
-            Object& object = getObject ();
+            const Object object = getObject ();
             if (std::find (pos, end, static_cast<Char> ('~')) == end)
             {
                 return object.find (BasicStringRef<Char> (pos, static_cast<std::size_t> (end - pos)));
@@ -1199,7 +1301,7 @@ private:
         {
             return nullptr;
         }
-        Array& array = getArray ();
+        const Array array = getArray ();
         const std::size_t index = getIndex (pos, end, array.size ());
         return index < array.size () ? &array[index] : nullptr;
     }
@@ -1277,7 +1379,7 @@ private:
             std::snprintf (msg, sizeof (msg), "the JSON Pointer has a part in %s", getTypeName (getType ()));
             throw JsonException (JsonError::STATE, msg);
         }
-        Array& array = getArray ();
+        const Array array = getArray ();
         if (end - pos == 1 && *pos == '-')
         {
             return nullptr;
@@ -1301,16 +1403,14 @@ private:
         if (isNull ())
         {
             const bool array = end - pos == 1 && (*pos == '-' || *pos == '0');
-            *this = array ? createArray (allocator) : createObject (allocator);
+            *this = array ? createArray () : createObject ();
         }
         if (isObject ())
         {
             std::basic_string<Char> buffer;
-            return getObject ().add (getPartKey (pos, end, buffer), BasicJsonValue ());
+            return getObject ().add (getPartKey (pos, end, buffer), BasicJsonValue (), allocator);
         }
-        Array& array = getArray ();
-        array.push_back (BasicJsonValue ());
-        return array.back ();
+        return getArray ().push_back (BasicJsonValue (), allocator);
     }
 
     /** Check if a key is the one of a part of a JSON Pointer that has a ~. */
@@ -1351,9 +1451,9 @@ private:
             case JsonType::STRING:
                 return getText () == other.getText ();
             case JsonType::ARRAY:
-                return getArray () == other.getArray ();
+                return equalsArray (other);
             case JsonType::OBJECT:
-                return getObject () == other.getObject ();
+                return equalsObject (other);
             default:
                 return m_data.large.kind == other.m_data.large.kind;
         }
@@ -1393,73 +1493,182 @@ private:
                value == std::trunc (value);
     }
 
-    template<class AnyAllocator>
-    static Allocator
-    getCopyAllocator (const AnyAllocator& allocator)
+    bool
+    equalsArray (const BasicJsonValue& other) const
     {
-        return std::allocator_traits<Allocator>::select_on_container_copy_construction (Allocator (allocator));
+        const std::size_t size = m_data.large.size;
+        if (size != other.m_data.large.size)
+        {
+            return false;
+        }
+        const BasicJsonValue* const values = getItems<BasicJsonValue> ();
+        const BasicJsonValue* const otherValues = other.getItems<BasicJsonValue> ();
+        for (std::size_t i = 0; i < size; ++i)
+        {
+            if (!values[i].equals (otherValues[i]))
+            {
+                return false;
+            }
+        }
+        return true;
     }
 
-    /** Create an array or object. */
-    template<class T, class Arg>
-    static Owned<T>*
-    create (const Allocator& allocator, const Arg& arg)
+    bool
+    equalsObject (const BasicJsonValue& other) const
     {
-        typedef std::allocator_traits<RebindAllocator<Owned<T> > > Traits;
-        static_assert (std::is_pointer<typename Traits::pointer>::value, "the allocator must return normal pointers");
+        const std::size_t size = m_data.large.size;
+        if (size != other.m_data.large.size)
+        {
+            return false;
+        }
+        const Member* const members = getItems<Member> ();
+        const Member* const otherMembers = other.getItems<Member> ();
+        std::size_t start = 0;
+        for (; start < size && members[start].getKey () == otherMembers[start].getKey (); ++start)
+        {
+            if (!members[start].m_value.equals (otherMembers[start].m_value))
+            {
+                return false;
+            }
+        }
+        if (start == size)
+        {
+            return true;
+        }
 
-        RebindAllocator<Owned<T> > rebound (allocator);
-        Owned<T>* owned = Traits::allocate (rebound, 1);
-        try
+        // The rest has another order.  One block holds the pointers of both.
+        const std::size_t count = size - start;
+        const std::unique_ptr<void, FreeBlock> block (::operator new (2 * count * sizeof (const Member*)));
+        const Member** const sorted = static_cast<const Member**> (block.get ());
+        const Member** const otherSorted = sorted + count;
+        sortMembers (start, sorted);
+        other.sortMembers (start, otherSorted);
+        for (std::size_t i = 0; i < count; ++i)
         {
-            ::new (static_cast<void*> (owned)) Owned<T> (arg, allocator);
+            if (sorted[i]->getKey () != otherSorted[i]->getKey () ||
+                !sorted[i]->m_value.equals (otherSorted[i]->m_value))
+            {
+                return false;
+            }
         }
-        catch (...)
+        return true;
+    }
+
+    /** Frees memory from operator new. */
+    struct FreeBlock
+    {
+        void
+        operator() (void* block) const noexcept
         {
-            Traits::deallocate (rebound, owned, 1);
-            throw;
+            ::operator delete (block);
         }
-        return owned;
+    };
+
+    /** Sort the members from start by key into sorted, and those with the same key as they are. */
+    void
+    sortMembers (std::size_t start, const Member** sorted) const
+    {
+        const std::size_t count = m_data.large.size - start;
+        const Member* const members = getItems<Member> ();
+        for (std::size_t i = 0; i < count; ++i)
+        {
+            sorted[i] = members + start + i;
+        }
+        std::sort (sorted, sorted + count, [] (const Member* a, const Member* b)
+        {
+            const BasicStringRef<Char> keyA = a->getKey ();
+            const BasicStringRef<Char> keyB = b->getKey ();
+            if (keyA.size () != keyB.size ())
+            {
+                return keyA.size () < keyB.size ();
+            }
+            const int order = std::char_traits<Char>::compare (keyA.data (), keyB.data (), keyA.size ());
+            return order != 0 ? order < 0 : a < b;
+        });
+    }
+
+    // -- memory -------------------------------------------------------------
+
+    template<class T>
+    using Traits = std::allocator_traits<RebindAllocator<T> >;
+
+    template<class T>
+    static T*
+    allocateItems (const Allocator& allocator, std::size_t count)
+    {
+        static_assert (std::is_pointer<typename Traits<T>::pointer>::value, "the allocator must return normal pointers");
+        RebindAllocator<T> rebound (allocator);
+        return Traits<T>::allocate (rebound, count);
     }
 
     template<class T>
     static void
-    destroy (Owned<T>* owned)
+    deallocateItems (const Allocator& allocator, T* items, std::size_t count) noexcept
     {
-        RebindAllocator<Owned<T> > rebound (owned->allocator);
-        owned->~Owned ();
-        std::allocator_traits<RebindAllocator<Owned<T> > >::deallocate (rebound, owned, 1);
+        RebindAllocator<T> rebound (allocator);
+        Traits<T>::deallocate (rebound, items, count);
     }
 
+    /** Throws if a string, array or object cannot have this many items. */
+    static void
+    checkSize (std::size_t size)
+    {
+        if (size > MAX_SIZE)
+        {
+            throw JsonException (JsonError::RANGE, "a string, array or object cannot have more than 2^32 - 1 items");
+        }
+    }
+
+    /** Free the memory of this value, without changing it. */
     void
-    destroy ()
+    freeAll (const Allocator& allocator) noexcept
     {
-        if (m_data.large.kind == KIND_STRING)
+        switch (m_data.large.kind)
         {
-            LongString* string = m_data.large.string;
-            RebindAllocator<LongString> allocator (string->allocator);
-            const std::size_t count = getLongStringCount (string->size);
-            string->~LongString ();
-            std::allocator_traits<RebindAllocator<LongString> >::deallocate (allocator, string, count);
-        }
-        else if (m_data.large.kind == KIND_ARRAY)
-        {
-            destroy (m_data.large.array);
-        }
-        else
-        {
-            destroy (m_data.large.object);
+            case KIND_STRING:
+                deallocateItems (allocator, m_data.large.text, m_data.large.size);
+                break;
+            case KIND_ARRAY:
+                freeItems<BasicJsonValue> (allocator);
+                break;
+            case KIND_OBJECT:
+                freeItems<Member> (allocator);
+                break;
+            default:
+                break;
         }
     }
 
-    /** How many LongStrings have the size of one with its text. */
-    static std::size_t
-    getLongStringCount (std::size_t size)
+    void freeOwn (std::true_type) noexcept { freeAll (Allocator ()); }
+
+    void freeOwn (std::false_type) noexcept {}
+
+    static void freeItem (BasicJsonValue& value, const Allocator& allocator) noexcept { value.freeAll (allocator); }
+
+    static void
+    freeItem (Member& member, const Allocator& allocator) noexcept
     {
-        return 1 + (size * sizeof (Char) + sizeof (LongString) - 1) / sizeof (LongString);
+        member.m_key.freeAll (allocator);
+        member.m_value.freeAll (allocator);
     }
 
-    /** Set the string of a value that has no memory. */
+    template<class T>
+    void
+    freeItems (const Allocator& allocator) noexcept
+    {
+        T* const items = getItems<T> ();
+        if (items == nullptr)
+        {
+            return;
+        }
+        const std::size_t capacity = getCapacity<T> ();
+        for (std::size_t i = 0; i < m_data.large.size; ++i)
+        {
+            freeItem (items[i], allocator);
+        }
+        deallocateItems (allocator, items, capacity);
+    }
+
     void
     setString (const BasicStringRef<Char>& text, const Allocator& allocator)
     {
@@ -1473,15 +1682,19 @@ private:
             }
             return;
         }
-        typedef std::allocator_traits<RebindAllocator<LongString> > Traits;
-        static_assert (std::is_pointer<typename Traits::pointer>::value, "the allocator must return normal pointers");
+        setLongString (text, allocator);
+    }
 
-        RebindAllocator<LongString> rebound (allocator);
-        LongString* string = Traits::allocate (rebound, getLongStringCount (text.size ()));
-        ::new (static_cast<void*> (string)) LongString (text.size (), allocator);
-        std::memcpy (static_cast<void*> (string + 1), text.data (), text.size () * sizeof (Char));
-        m_data.large.string = string;
-        m_data.large.kind = KIND_STRING;
+    /** Out of line, since it allocates anyway, and a long string is rare. */
+    COOKJSON_NOINLINE void
+    setLongString (const BasicStringRef<Char>& text, const Allocator& allocator)
+    {
+        checkSize (text.size ());
+        Char* const copy = allocateItems<Char> (allocator, text.size ());
+        std::memcpy (copy, text.data (), text.size () * sizeof (Char));
+        setKind (KIND_STRING);
+        m_data.large.size = static_cast<std::uint32_t> (text.size ());
+        m_data.large.text = copy;
     }
 
     string_ref_type
@@ -1491,20 +1704,313 @@ private:
         {
             return string_ref_type (m_data.small.text, m_data.small.size);
         }
-        const LongString* string = m_data.large.string;
-        return string_ref_type (reinterpret_cast<const Char*> (string + 1), string->size);
+        return string_ref_type (m_data.large.text, m_data.large.size);
+    }
+
+    /**
+     * Move a value into memory that has no value yet.  A value can be moved
+     * as bytes, and this needs no placement new, which checks for null.
+     */
+    static void
+    relocate (void* to, BasicJsonValue& from) noexcept
+    {
+        std::memcpy (to, static_cast<const void*> (&from), sizeof (BasicJsonValue));
+        from.setKind (KIND_NULL);
+    }
+
+    static void
+    copyItem (BasicJsonValue* to, const BasicJsonValue& from, const Allocator& allocator)
+    {
+        BasicJsonValue copy (from, allocator);
+        relocate (to, copy);
+    }
+
+    static void
+    copyItem (Member* to, const Member& from, const Allocator& allocator)
+    {
+        BasicJsonValue key (from.m_key, allocator);
+        try
+        {
+            BasicJsonValue value (from.m_value, allocator);
+            relocate (&to->m_value, value);
+        }
+        catch (...)
+        {
+            key.destroy (allocator);
+            throw;
+        }
+        relocate (&to->m_key, key);
+    }
+
+    /** Copy a value into this one, which is not constructed yet. */
+    void
+    copy (const BasicJsonValue& other, const Allocator& allocator)
+    {
+        switch (other.m_data.large.kind)
+        {
+            case KIND_STRING:
+                setString (other.getText (), allocator);
+                break;
+            case KIND_ARRAY:
+                copyItems<BasicJsonValue> (other, allocator);
+                break;
+            case KIND_OBJECT:
+                copyItems<Member> (other, allocator);
+                break;
+            default:
+                m_data = other.m_data;
+                break;
+        }
+    }
+
+    template<class T>
+    void
+    copyItems (const BasicJsonValue& other, const Allocator& allocator)
+    {
+        const std::size_t size = other.m_data.large.size;
+        T* items = nullptr;
+        if (size != 0)
+        {
+            items = allocateItems<T> (allocator, size);
+            const T* const from = other.getItems<T> ();
+            std::size_t done = 0;
+            try
+            {
+                for (; done < size; ++done)
+                {
+                    copyItem (items + done, from[done], allocator);
+                }
+            }
+            catch (...)
+            {
+                for (std::size_t i = 0; i < done; ++i)
+                {
+                    freeItem (items[i], allocator);
+                }
+                deallocateItems (allocator, items, size);
+                throw;
+            }
+        }
+        setKind (other.m_data.large.kind);
+        m_data.large.size = static_cast<std::uint32_t> (size);
+        m_data.large.items = items;
+    }
+
+    /**
+     * Make an array or object of items that are moved as bytes, and are not
+     * used afterwards.
+     */
+    template<class T>
+    static BasicJsonValue
+    createFrom (Kind kind, const void* items, std::size_t count, const Allocator& allocator)
+    {
+        BasicJsonValue value;
+        value.m_data.large.kind = kind;
+        value.m_data.large.items = nullptr;
+        if (count != 0)
+        {
+            checkSize (count);
+            T* const block = allocateItems<T> (allocator, count);
+            // Most are short, and a copy of a fixed size needs no call.
+            const char* from = static_cast<const char*> (items);
+            for (std::size_t i = 0; i < count; ++i, from += sizeof (T))
+            {
+                std::memcpy (static_cast<void*> (block + i), from, sizeof (T));
+            }
+            value.m_data.large.items = block;
+            value.m_data.large.size = static_cast<std::uint32_t> (count);
+        }
+        return value;
+    }
+
+    template<class T>
+    T* getItems () const noexcept { return static_cast<T*> (m_data.large.items); }
+
+    template<class T>
+    std::size_t
+    getCapacity () const noexcept
+    {
+        if ((m_data.large.flags & HAS_ROOM) == 0)
+        {
+            return m_data.large.size;
+        }
+        std::size_t capacity;
+        std::memcpy (&capacity, static_cast<const void*> (getItems<T> () + m_data.large.size), sizeof (capacity));
+        return capacity;
+    }
+
+    template<class T>
+    void
+    setSize (std::size_t size, std::size_t capacity) noexcept
+    {
+        static_assert (sizeof (T) >= sizeof (std::size_t), "the capacity must fit in an item");
+        m_data.large.size = static_cast<std::uint32_t> (size);
+        if (size < capacity)
+        {
+            m_data.large.flags |= HAS_ROOM;
+            std::memcpy (static_cast<void*> (getItems<T> () + size), &capacity, sizeof (capacity));
+        }
+        else
+        {
+            m_data.large.flags &= static_cast<unsigned char> (~HAS_ROOM);
+        }
+    }
+
+    template<class T>
+    void
+    reserveItems (std::size_t capacity, const Allocator& allocator)
+    {
+        const std::size_t old = getCapacity<T> ();
+        if (capacity <= old)
+        {
+            return;
+        }
+        checkSize (capacity);
+        T* const items = allocateItems<T> (allocator, capacity);
+        T* const oldItems = getItems<T> ();
+        const std::size_t size = m_data.large.size;
+        if (oldItems != nullptr)
+        {
+            std::memcpy (static_cast<void*> (items), static_cast<const void*> (oldItems), size * sizeof (T));
+            deallocateItems (allocator, oldItems, old);
+        }
+        m_data.large.items = items;
+        setSize<T> (size, capacity);
+    }
+
+    /**
+     * Make room for one more item.
+     *
+     * @return  the capacity, which the caller passes to setSize () after it
+     *          constructs the item.
+     */
+    template<class T>
+    std::size_t
+    makeRoom (const Allocator& allocator)
+    {
+        const std::size_t size = m_data.large.size;
+        std::size_t capacity = getCapacity<T> ();
+        if (size == capacity)
+        {
+            checkSize (size + 1);
+            capacity = (std::min) (size < 4 ? std::size_t (4) : size * 2, std::size_t (MAX_SIZE));
+            reserveItems<T> (capacity, allocator);
+        }
+        return capacity;
+    }
+
+    BasicJsonValue&
+    pushValue (BasicJsonValue value, const Allocator& allocator)
+    {
+        const std::size_t capacity = makeRoom<BasicJsonValue> (allocator);
+        const std::size_t size = m_data.large.size;
+        BasicJsonValue* const slot = getItems<BasicJsonValue> () + size;
+        relocate (slot, value);
+        setSize<BasicJsonValue> (size + 1, capacity);
+        return *slot;
+    }
+
+    BasicJsonValue&
+    addMember (const BasicStringRef<Char>& key, BasicJsonValue value, const Allocator& allocator)
+    {
+        // A copy first, since the key can be in this object.
+        BasicJsonValue keyValue (key, allocator);
+        std::size_t capacity;
+        try
+        {
+            capacity = makeRoom<Member> (allocator);
+        }
+        catch (...)
+        {
+            keyValue.destroy (allocator);
+            throw;
+        }
+        const std::size_t size = m_data.large.size;
+        Member* const slot = getItems<Member> () + size;
+        relocate (&slot->m_key, keyValue);
+        relocate (&slot->m_value, value);
+        setSize<Member> (size + 1, capacity);
+        return slot->m_value;
+    }
+
+    BasicJsonValue*
+    findMember (const BasicStringRef<Char>& key) const noexcept
+    {
+        Member* const members = getItems<Member> ();
+        for (std::size_t i = m_data.large.size; i != 0; --i)
+        {
+            if (members[i - 1].getKey () == key)
+            {
+                return &members[i - 1].m_value;
+            }
+        }
+        return nullptr;
+    }
+
+    /** Remove the items from first to last, and move those after them. */
+    template<class T>
+    void
+    eraseItems (std::size_t first, std::size_t last) noexcept
+    {
+        const std::size_t capacity = getCapacity<T> ();
+        const std::size_t size = m_data.large.size;
+        T* const items = getItems<T> ();
+        for (std::size_t i = first; i < last; ++i)
+        {
+            items[i].~T ();
+        }
+        if (last != size)
+        {
+            std::memmove (static_cast<void*> (items + first), static_cast<const void*> (items + last),
+                          (size - last) * sizeof (T));
+        }
+        setSize<T> (size - (last - first), capacity);
+    }
+
+    bool
+    removeMembers (const BasicStringRef<Char>& key)
+    {
+        // The key can be in a member.
+        const std::basic_string<Char> copy (key.data (), key.size ());
+        const BasicStringRef<Char> wanted (copy.data (), copy.size ());
+        const std::size_t capacity = getCapacity<Member> ();
+        const std::size_t size = m_data.large.size;
+        Member* const members = getItems<Member> ();
+        std::size_t kept = 0;
+        for (std::size_t i = 0; i < size; ++i)
+        {
+            if (members[i].getKey () == wanted)
+            {
+                members[i].~Member ();
+            }
+            else
+            {
+                if (kept != i)
+                {
+                    std::memcpy (static_cast<void*> (members + kept), static_cast<const void*> (members + i),
+                                 sizeof (Member));
+                }
+                ++kept;
+            }
+        }
+        if (kept == size)
+        {
+            return false;
+        }
+        setSize<Member> (kept, capacity);
+        return true;
     }
 
     Data    m_data;
 };
 
 /**
- * A key and its value in an object.
+ * A member of an object: a key and a value.
  *
  * @tparam  Char
  *          char for UTF-8, or char16_t for UTF-16.
  * @tparam  Allocator
- *          a standard allocator for any type.  It is rebound as needed.
+ *          the allocator of the values.
  * @since   1.0
  */
 template<class Char, class Allocator = std::allocator<char> >
@@ -1518,35 +2024,16 @@ public:
      */
     typedef BasicJsonValue<Char, Allocator> Value;
 
-    /**
-     * Constructor.
-     *
-     * @param   key
-     *          the key, which is copied.
-     * @param   value
-     *          the value.
-     * @param   allocator
-     *          the allocator for the key.
-     * @since   1.0
-     */
-    BasicJsonMember (const BasicStringRef<Char>& key, Value value, const Allocator& allocator)
-    : m_key (key, allocator),
-      m_value (std::move (value))
-    {
-    }
+    BasicJsonMember (const BasicJsonMember&) = delete;
+    BasicJsonMember& operator= (const BasicJsonMember&) = delete;
 
     /**
      * Get the key.
      *
-     * @return  the key, which is valid until the object is changed.  It is
-     *          empty for a member that was moved from.
+     * @return  the key.
      * @since   1.0
      */
-    BasicStringRef<Char>
-    getKey () const
-    {
-        return m_key.isString () ? m_key.getString () : BasicStringRef<Char> ();
-    }
+    BasicStringRef<Char> getKey () const noexcept { return m_key.getText (); }
 
     /**
      * Get the value.
@@ -1554,7 +2041,7 @@ public:
      * @return  the value.
      * @since   1.0
      */
-    Value& getValue () { return m_value; }
+    Value& getValue () noexcept { return m_value; }
 
     /**
      * Get the value.
@@ -1562,26 +2049,279 @@ public:
      * @return  the value.
      * @since   1.0
      */
-    const Value& getValue () const { return m_value; }
+    const Value& getValue () const noexcept { return m_value; }
 
 private:
+    // Members are only made in the memory of an object.
+    friend class BasicJsonValue<Char, Allocator>;
+
+    ~BasicJsonMember () = default;
+
     Value   m_key;
     Value   m_value;
 };
 
 /**
- * A JSON object in memory.  The members stay in the order in which they are
- * added.
+ * The view of an array, which BasicJsonValue::getArray () returns.  It is
+ * valid as long as the value is an array and is not moved.  Copying the view
+ * does not copy the array.
  *
- * Finding a key compares it with the others, starting from the last one.
+ * Functions that add values take the allocator, which must be the one of the
+ * values in the array.  Functions that remove values free them only if
+ * BasicJsonValue::FREES_MEMORY is true.  Adding or removing values makes
+ * references and iterators to the values after them invalid, and adding can
+ * make all of them invalid.
  *
- * @tparam  Char
- *          char for UTF-8, or char16_t for UTF-16.
- * @tparam  Allocator
- *          a standard allocator for any type.  It is rebound as needed.
+ * @tparam  V
+ *          a BasicJsonValue, which is const for a view that cannot change the
+ *          array.
  * @since   1.0
  */
-template<class Char, class Allocator = std::allocator<char> >
+template<class V>
+class BasicJsonArray
+{
+public:
+    /**
+     * The type of the values.
+     *
+     * @since   1.0
+     */
+    typedef typename std::remove_const<V>::type     Value;
+
+    /**
+     * The type of the allocator.
+     *
+     * @since   1.0
+     */
+    typedef typename Value::allocator_type          allocator_type;
+
+    /**
+     * The type of an iterator, which is a pointer to a value.
+     *
+     * @since   1.0
+     */
+    typedef V*  iterator;
+
+    /**
+     * Constructor for a view that is const from one that is not.
+     *
+     * @param   other
+     *          the view.
+     * @since   1.0
+     */
+    template<class Other, typename std::enable_if<std::is_same<const Other, V>::value &&
+                                                  !std::is_same<Other, V>::value, int>::type = 0>
+    BasicJsonArray (const BasicJsonArray<Other>& other) noexcept : m_value (other.m_value) {}
+
+    /**
+     * Get the number of values.
+     *
+     * @return  the number of values.
+     * @since   1.0
+     */
+    std::size_t size () const noexcept { return m_value->m_data.large.size; }
+
+    /**
+     * Check if there are no values.
+     *
+     * @return  whether there are no values.
+     * @since   1.0
+     */
+    bool empty () const noexcept { return size () == 0; }
+
+    /**
+     * Get the number of values that fit without more memory.
+     *
+     * @return  the capacity.
+     * @since   1.0
+     */
+    std::size_t capacity () const noexcept { return m_value->template getCapacity<Value> (); }
+
+    /**
+     * Get the first value.
+     *
+     * @return  the iterator to the first value.
+     * @since   1.0
+     */
+    iterator begin () const noexcept { return m_value->template getItems<Value> (); }
+
+    /**
+     * Get the end of the values.
+     *
+     * @return  the iterator after the last value.
+     * @since   1.0
+     */
+    iterator end () const noexcept { return begin () + size (); }
+
+    /**
+     * Get a value, without checking the index.
+     *
+     * @param   index
+     *          the index, which must be smaller than size ().
+     * @return  the value.
+     * @since   1.0
+     */
+    V& operator[] (std::size_t index) const noexcept { return begin ()[index]; }
+
+    /**
+     * Get the first value.  The array must not be empty.
+     *
+     * @return  the value.
+     * @since   1.0
+     */
+    V& front () const noexcept { return begin ()[0]; }
+
+    /**
+     * Get the last value.  The array must not be empty.
+     *
+     * @return  the value.
+     * @since   1.0
+     */
+    V& back () const noexcept { return begin ()[size () - 1]; }
+
+    /**
+     * Add a value at the end.
+     *
+     * @param   value
+     *          the value, which must use the same allocator.
+     * @param   allocator
+     *          the allocator of the array.
+     * @return  the value in the array.
+     * @throws  JsonException
+     *          with JsonError::RANGE if the array would have more than
+     *          BasicJsonValue::MAX_SIZE values.
+     * @since   1.0
+     */
+    V&
+    push_back (Value value, const allocator_type& allocator = allocator_type ()) const
+    {
+        static_assert (!std::is_const<V>::value, "the array is const");
+        return m_value->pushValue (std::move (value), allocator);
+    }
+
+    /**
+     * Make sure that a number of values fit without more memory.
+     *
+     * @param   capacity
+     *          the number of values.
+     * @param   allocator
+     *          the allocator of the array.
+     * @throws  JsonException
+     *          with JsonError::RANGE if the capacity is larger than
+     *          BasicJsonValue::MAX_SIZE.
+     * @since   1.0
+     */
+    void
+    reserve (std::size_t capacity, const allocator_type& allocator = allocator_type ()) const
+    {
+        static_assert (!std::is_const<V>::value, "the array is const");
+        m_value->template reserveItems<Value> (capacity, allocator);
+    }
+
+    /**
+     * Remove the last value.  The array must not be empty.
+     *
+     * @since   1.0
+     */
+    void
+    pop_back () const noexcept
+    {
+        static_assert (!std::is_const<V>::value, "the array is const");
+        m_value->template eraseItems<Value> (size () - 1, size ());
+    }
+
+    /**
+     * Remove a value.
+     *
+     * @param   pos
+     *          the value.
+     * @return  the iterator to the value after it.
+     * @since   1.0
+     */
+    iterator erase (iterator pos) const noexcept { return erase (pos, pos + 1); }
+
+    /**
+     * Remove values.
+     *
+     * @param   first
+     *          the first value.
+     * @param   last
+     *          the end of the values.
+     * @return  the iterator to the value after them.
+     * @since   1.0
+     */
+    iterator
+    erase (iterator first, iterator last) const noexcept
+    {
+        static_assert (!std::is_const<V>::value, "the array is const");
+        const std::size_t index = static_cast<std::size_t> (first - begin ());
+        m_value->template eraseItems<Value> (index, static_cast<std::size_t> (last - begin ()));
+        return begin () + index;
+    }
+
+    /**
+     * Remove all values.  The memory for them is kept.
+     *
+     * @since   1.0
+     */
+    void
+    clear () const noexcept
+    {
+        static_assert (!std::is_const<V>::value, "the array is const");
+        m_value->template eraseItems<Value> (0, size ());
+    }
+
+    /**
+     * Compare two arrays with everything in them, as BasicJsonValue does.
+     *
+     * @param   other
+     *          the other array.
+     * @return  whether they are equal.
+     * @since   1.0
+     */
+    template<class Other>
+    bool operator== (const BasicJsonArray<Other>& other) const { return m_value->equalsArray (*other.m_value); }
+
+    /**
+     * Compare two arrays with everything in them, as BasicJsonValue does.
+     *
+     * @param   other
+     *          the other array.
+     * @return  whether they are not equal.
+     * @since   1.0
+     */
+    template<class Other>
+    bool operator!= (const BasicJsonArray<Other>& other) const { return !m_value->equalsArray (*other.m_value); }
+
+private:
+    friend Value;
+    template<class Other>
+    friend class BasicJsonArray;
+
+    explicit BasicJsonArray (V& value) noexcept : m_value (&value) {}
+
+    V*  m_value;
+};
+
+/**
+ * The view of an object, which BasicJsonValue::getObject () returns.  It is
+ * valid as long as the value is an object and is not moved.  Copying the view
+ * does not copy the object.
+ *
+ * The members are in the order they are added.  A key can be there more than
+ * once, as JSON allows, and find () gets the last one.  Finding a key goes
+ * through all members, which is fast for the small objects JSON usually has.
+ *
+ * Functions that add members take the allocator, which must be the one of the
+ * values in the object.  Functions that remove members free them only if
+ * BasicJsonValue::FREES_MEMORY is true.
+ *
+ * @tparam  V
+ *          a BasicJsonValue, which is const for a view that cannot change the
+ *          object.
+ * @since   1.0
+ */
+template<class V>
 class BasicJsonObject
 {
 public:
@@ -1590,52 +2330,47 @@ public:
      *
      * @since   1.0
      */
-    typedef BasicJsonValue<Char, Allocator>     Value;
+    typedef typename std::remove_const<V>::type     Value;
 
     /**
-     * The type of a key and its value.
+     * The type of the allocator.
      *
      * @since   1.0
      */
-    typedef BasicJsonMember<Char, Allocator>    Member;
+    typedef typename Value::allocator_type          allocator_type;
 
-private:
-    typedef std::vector<Member, typename std::allocator_traits<Allocator>::template rebind_alloc<Member> > Members;
-
-public:
     /**
-     * The type of an iterator to go through the members.
+     * The type of the members, which is const for a view that is const.
      *
      * @since   1.0
      */
-    typedef typename Members::iterator          iterator;
+    typedef typename std::conditional<std::is_const<V>::value, const typename Value::Member,
+                                      typename Value::Member>::type Member;
 
     /**
-     * The type of an iterator to go through members that are const.
+     * The type of an iterator, which is a pointer to a member.
      *
      * @since   1.0
      */
-    typedef typename Members::const_iterator    const_iterator;
+    typedef Member*     iterator;
 
     /**
-     * Constructor for an empty object.
+     * The type of the keys.
      *
-     * @param   allocator
-     *          the allocator for the members and their keys.
      * @since   1.0
      */
-    explicit BasicJsonObject (const Allocator& allocator = Allocator ())
-    : m_members (typename Members::allocator_type (allocator))
-    {
-    }
+    typedef BasicStringRef<typename Value::char_type>   string_ref_type;
 
     /**
-     * Get the allocator.
+     * Constructor for a view that is const from one that is not.
      *
-     * @return  a copy of the allocator.
+     * @param   other
+     *          the view.
      * @since   1.0
      */
-    Allocator getAllocator () const { return Allocator (m_members.get_allocator ()); }
+    template<class Other, typename std::enable_if<std::is_same<const Other, V>::value &&
+                                                  !std::is_same<Other, V>::value, int>::type = 0>
+    BasicJsonObject (const BasicJsonObject<Other>& other) noexcept : m_value (other.m_value) {}
 
     /**
      * Get the number of members.
@@ -1643,120 +2378,71 @@ public:
      * @return  the number of members.
      * @since   1.0
      */
-    std::size_t size () const { return m_members.size (); }
+    std::size_t size () const noexcept { return m_value->m_data.large.size; }
 
     /**
-     * Check if the object is empty.
+     * Check if there are no members.
      *
      * @return  whether there are no members.
      * @since   1.0
      */
-    bool empty () const { return m_members.empty (); }
+    bool empty () const noexcept { return size () == 0; }
 
     /**
-     * Get the start of the members.
+     * Get the number of members that fit without more memory.
      *
-     * @return  the first member.
+     * @return  the capacity.
      * @since   1.0
      */
-    iterator begin () { return m_members.begin (); }
+    std::size_t capacity () const noexcept { return m_value->template getCapacity<typename Value::Member> (); }
+
+    /**
+     * Get the first member.
+     *
+     * @return  the iterator to the first member.
+     * @since   1.0
+     */
+    iterator begin () const noexcept { return m_value->template getItems<typename Value::Member> (); }
 
     /**
      * Get the end of the members.
      *
-     * @return  the position after the last member.
+     * @return  the iterator after the last member.
      * @since   1.0
      */
-    iterator end () { return m_members.end (); }
+    iterator end () const noexcept { return begin () + size (); }
 
     /**
-     * Get the start of the members.
-     *
-     * @return  the first member.
-     * @since   1.0
-     */
-    const_iterator begin () const { return m_members.begin (); }
-
-    /**
-     * Get the end of the members.
-     *
-     * @return  the position after the last member.
-     * @since   1.0
-     */
-    const_iterator end () const { return m_members.end (); }
-
-    /**
-     * Find a value.
+     * Find the value of a key.
      *
      * @param   key
      *          the key.
-     * @return  the value, or nullptr if there is none.  If the key is there
-     *          more than once, this is the last one.
+     * @return  the value, or nullptr if the object does not have the key.  If
+     *          the key is there more than once, this is the last one.
      * @since   1.0
      */
-    Value*
-    find (const BasicStringRef<Char>& key)
-    {
-        for (std::size_t i = m_members.size (); i != 0; --i)
-        {
-            if (m_members[i - 1].getKey () == key)
-            {
-                return &m_members[i - 1].getValue ();
-            }
-        }
-        return nullptr;
-    }
+    V* find (const string_ref_type& key) const noexcept { return m_value->findMember (key); }
 
     /**
-     * Find a value.
+     * Get the value of a key.  This does not add the key.
      *
      * @param   key
      *          the key.
-     * @return  the value, or nullptr if there is none.  If the key is there
-     *          more than once, this is the last one.
-     * @since   1.0
-     */
-    const Value*
-    find (const BasicStringRef<Char>& key) const
-    {
-        return const_cast<BasicJsonObject*> (this)->find (key);
-    }
-
-    /**
-     * Get a value.  This does not add the key.
-     *
-     * @param   key
-     *          the key.
-     * @return  the value.
+     * @return  the value.  If the key is there more than once, this is the
+     *          last one.
      * @throws  JsonException
-     *          with JsonError::NOT_FOUND if there is none.
+     *          with JsonError::NOT_FOUND if the object does not have the key.
      * @since   1.0
      */
-    Value&
-    operator[] (const BasicStringRef<Char>& key)
+    V&
+    operator[] (const string_ref_type& key) const
     {
-        Value* value = find (key);
+        V* const value = find (key);
         if (value == nullptr)
         {
             throwNotFound (key);
         }
         return *value;
-    }
-
-    /**
-     * Get a value.  This does not add the key.
-     *
-     * @param   key
-     *          the key.
-     * @return  the value.
-     * @throws  JsonException
-     *          with JsonError::NOT_FOUND if there is none.
-     * @since   1.0
-     */
-    const Value&
-    operator[] (const BasicStringRef<Char>& key) const
-    {
-        return const_cast<BasicJsonObject&> (*this)[key];
     }
 
     /**
@@ -1766,17 +2452,23 @@ public:
      * @param   key
      *          the key.
      * @param   value
-     *          the new value.
+     *          the new value, which must use the same allocator.
+     * @param   allocator
+     *          the allocator of the object.
      * @return  the value in the object.
+     * @throws  JsonException
+     *          with JsonError::RANGE if the object would have more than
+     *          BasicJsonValue::MAX_SIZE members.
      * @since   1.0
      */
-    Value&
-    set (const BasicStringRef<Char>& key, Value value)
+    V&
+    set (const string_ref_type& key, Value value, const allocator_type& allocator = allocator_type ()) const
     {
-        Value* old = find (key);
+        static_assert (!std::is_const<V>::value, "the object is const");
+        V* const old = find (key);
         if (old == nullptr)
         {
-            return add (key, std::move (value));
+            return add (key, std::move (value), allocator);
         }
         *old = std::move (value);
         return *old;
@@ -1787,33 +2479,42 @@ public:
      * if the key is already there.
      *
      * @param   key
-     *          the key.
+     *          the key, which is copied.
      * @param   value
-     *          the value.
+     *          the value, which must use the same allocator.
+     * @param   allocator
+     *          the allocator of the object.
      * @return  the value in the object.
+     * @throws  JsonException
+     *          with JsonError::RANGE if the object would have more than
+     *          BasicJsonValue::MAX_SIZE members.
      * @since   1.0
      */
-    Value&
-    add (const BasicStringRef<Char>& key, Value value)
+    V&
+    add (const string_ref_type& key, Value value, const allocator_type& allocator = allocator_type ()) const
     {
-        m_members.push_back (Member (key, std::move (value), getAllocator ()));
-        return m_members.back ().getValue ();
+        static_assert (!std::is_const<V>::value, "the object is const");
+        return m_value->addMember (key, std::move (value), allocator);
     }
 
     /**
-     * Add members at the end, without checking if their keys are already there.
-     * As for a std::vector, they must not be members of this object.
+     * Make sure that a number of members fit without more memory.
      *
-     * @tparam  Iterator
-     *          an iterator for members.  A std::move_iterator moves them.
-     * @param   first
-     *          the first member.
-     * @param   last
-     *          the end of the members.
+     * @param   capacity
+     *          the number of members.
+     * @param   allocator
+     *          the allocator of the object.
+     * @throws  JsonException
+     *          with JsonError::RANGE if the capacity is larger than
+     *          BasicJsonValue::MAX_SIZE.
      * @since   1.0
      */
-    template<class Iterator>
-    void addAll (Iterator first, Iterator last) { m_members.insert (m_members.end (), first, last); }
+    void
+    reserve (std::size_t capacity, const allocator_type& allocator = allocator_type ()) const
+    {
+        static_assert (!std::is_const<V>::value, "the object is const");
+        m_value->template reserveItems<typename Value::Member> (capacity, allocator);
+    }
 
     /**
      * Remove a key and its value.
@@ -1824,132 +2525,79 @@ public:
      * @since   1.0
      */
     bool
-    remove (const BasicStringRef<Char>& key)
+    remove (const string_ref_type& key) const
     {
-        // The key can be in a member.
-        const Value copy (key, getAllocator ());
-        const std::size_t size = m_members.size ();
-        std::size_t kept = 0;
-        for (std::size_t i = 0; i < size; ++i)
-        {
-            if (m_members[i].getKey () != copy.getString ())
-            {
-                if (kept != i)
-                {
-                    m_members[kept] = std::move (m_members[i]);
-                }
-                ++kept;
-            }
-        }
-        m_members.erase (m_members.begin () + static_cast<std::ptrdiff_t> (kept), m_members.end ());
-        return kept != size;
+        static_assert (!std::is_const<V>::value, "the object is const");
+        return m_value->removeMembers (key);
     }
 
     /**
-     * Remove all members.
+     * Remove a member.
+     *
+     * @param   pos
+     *          the member.
+     * @return  the iterator to the member after it.
+     * @since   1.0
+     */
+    iterator
+    erase (iterator pos) const noexcept
+    {
+        static_assert (!std::is_const<V>::value, "the object is const");
+        const std::size_t index = static_cast<std::size_t> (pos - begin ());
+        m_value->template eraseItems<typename Value::Member> (index, index + 1);
+        return begin () + index;
+    }
+
+    /**
+     * Remove all members.  The memory for them is kept.
      *
      * @since   1.0
      */
-    void clear () { m_members.clear (); }
+    void
+    clear () const noexcept
+    {
+        static_assert (!std::is_const<V>::value, "the object is const");
+        m_value->template eraseItems<typename Value::Member> (0, size ());
+    }
 
     /**
-     * Compare two objects with everything in them.
+     * Compare two objects with everything in them, as BasicJsonValue does.
      *
-     * The order of the members does not matter, except for those with the same
-     * key.  Comparing is faster if the order is the same.
-     *
-     * @param   a
-     *          an object.
-     * @param   b
+     * @param   other
      *          the other object.
      * @return  whether they are equal.
      * @since   1.0
      */
-    friend bool operator== (const BasicJsonObject& a, const BasicJsonObject& b) { return a.equals (b); }
+    template<class Other>
+    bool operator== (const BasicJsonObject<Other>& other) const { return m_value->equalsObject (*other.m_value); }
 
     /**
-     * Compare two objects with everything in them.
+     * Compare two objects with everything in them, as BasicJsonValue does.
      *
-     * @param   a
-     *          an object.
-     * @param   b
+     * @param   other
      *          the other object.
      * @return  whether they are not equal.
      * @since   1.0
      */
-    friend bool operator!= (const BasicJsonObject& a, const BasicJsonObject& b) { return !a.equals (b); }
+    template<class Other>
+    bool operator!= (const BasicJsonObject<Other>& other) const { return !m_value->equalsObject (*other.m_value); }
 
 private:
-    typedef std::vector<const Member*>  SortedMembers;
+    friend Value;
+    template<class Other>
+    friend class BasicJsonObject;
 
-    bool
-    equals (const BasicJsonObject& other) const
-    {
-        const std::size_t size = m_members.size ();
-        if (size != other.m_members.size ())
-        {
-            return false;
-        }
-        std::size_t start = 0;
-        for (; start < size && m_members[start].getKey () == other.m_members[start].getKey (); ++start)
-        {
-            if (m_members[start].getValue () != other.m_members[start].getValue ())
-            {
-                return false;
-            }
-        }
-        if (start == size)
-        {
-            return true;
-        }
-
-        // The rest has another order.
-        const SortedMembers sorted = sort (start);
-        const SortedMembers otherSorted = other.sort (start);
-        for (std::size_t i = 0; i < sorted.size (); ++i)
-        {
-            if (sorted[i]->getKey () != otherSorted[i]->getKey () ||
-                sorted[i]->getValue () != otherSorted[i]->getValue ())
-            {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    /** Sort the members by key, and those with the same key by position. */
-    SortedMembers
-    sort (std::size_t start) const
-    {
-        SortedMembers sorted;
-        sorted.reserve (m_members.size () - start);
-        for (std::size_t i = start; i < m_members.size (); ++i)
-        {
-            sorted.push_back (&m_members[i]);
-        }
-        std::sort (sorted.begin (), sorted.end (), [] (const Member* a, const Member* b)
-        {
-            const BasicStringRef<Char> keyA = a->getKey ();
-            const BasicStringRef<Char> keyB = b->getKey ();
-            if (keyA.size () != keyB.size ())
-            {
-                return keyA.size () < keyB.size ();
-            }
-            const int order = std::char_traits<Char>::compare (keyA.data (), keyB.data (), keyA.size ());
-            return order != 0 ? order < 0 : a < b;
-        });
-        return sorted;
-    }
+    explicit BasicJsonObject (V& value) noexcept : m_value (&value) {}
 
     [[noreturn]] static void
-    throwNotFound (const BasicStringRef<Char>& key)
+    throwNotFound (const string_ref_type& key)
     {
         // Keys that are long or not ASCII are not shown completely.
         char text[64];
         std::size_t size = 0;
         for (; size < key.size () && size < sizeof (text) - 1; ++size)
         {
-            const Char ch = key.data ()[size];
+            const typename Value::char_type ch = key.data ()[size];
             text[size] = ch >= ' ' && ch < 0x7f ? static_cast<char> (ch) : '?';
         }
         text[size] = '\0';
@@ -1959,50 +2607,59 @@ private:
         throw JsonException (JsonError::NOT_FOUND, msg);
     }
 
-    Members m_members;
+    V*  m_value;
 };
 
+template<class Char, class Allocator>
+const bool BasicJsonValue<Char, Allocator>::FREES_MEMORY;
+
+template<class Char, class Allocator>
+const std::size_t BasicJsonValue<Char, Allocator>::MAX_SIZE;
+
 /**
- * A value with UTF-8 strings.
+ * A JSON value with UTF-8 strings and std::allocator.
  *
  * @since   1.0
  */
 typedef BasicJsonValue<char>        JsonValue;
 
 /**
- * An array of values with UTF-8 strings.
+ * The view of an array of a JsonValue.
  *
  * @since   1.0
  */
 typedef JsonValue::Array            JsonArray;
 
 /**
- * An object with UTF-8 strings.
+ * The view of an object of a JsonValue.
  *
  * @since   1.0
  */
-typedef BasicJsonObject<char>       JsonObject;
+typedef JsonValue::Object           JsonObject;
 
 /**
- * A value with UTF-16 strings.
+ * A JSON value with UTF-16 strings and std::allocator.
  *
  * @since   1.0
  */
 typedef BasicJsonValue<char16_t>    Utf16JsonValue;
 
 /**
- * An array of values with UTF-16 strings.
+ * The view of an array of a Utf16JsonValue.
  *
  * @since   1.0
  */
 typedef Utf16JsonValue::Array       Utf16JsonArray;
 
 /**
- * An object with UTF-16 strings.
+ * The view of an object of a Utf16JsonValue.
  *
  * @since   1.0
  */
-typedef BasicJsonObject<char16_t>   Utf16JsonObject;
+typedef Utf16JsonValue::Object      Utf16JsonObject;
+
+static_assert (sizeof (JsonValue) == 16 && sizeof (Utf16JsonValue) == 16, "a value must be 16 bytes");
+static_assert (sizeof (JsonValue::Member) == 2 * sizeof (JsonValue), "a member must be two values");
 
 }   // namespace cookjson
 

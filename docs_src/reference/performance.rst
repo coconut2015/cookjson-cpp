@@ -173,15 +173,18 @@ Reading values into memory
 ^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 Building a ``JsonValue``, going through it and freeing it is faster than with the ``Document``
-of RapidJSON on 8 of the 18 documents, and on 4 if RapidJSON uses SIMD instructions. Both have
+of RapidJSON on 12 of the 18 documents, and on 5 if RapidJSON uses SIMD instructions. Both have
 exact numbers.
 
 - cookjson-cpp is much faster with long strings, and RapidJSON with small nested arrays (about
-  5 times). With records, RapidJSON is about 10% faster.
+  3 times). With records, they are about the same.
 - RapidJSON takes memory in large blocks, and frees it only when the whole document is
   destroyed. With an allocator that can free single values, as in cookjson-cpp, cookjson-cpp
-  is faster on 13 of the 18.
-- cookjson-cpp needs less memory for most documents, but twice as much for small nested arrays.
+  is faster on 14 of the 18, and on 12 with SIMD.
+- With a context of cookmem that is freed at once, see :doc:`../guide/allocators`, cookjson-cpp
+  is about 1.3 times as fast as RapidJSON with records, and half as fast with small nested
+  arrays.
+- cookjson-cpp needs less memory for most documents, also for small nested arrays.
 
 .. _performance-writer:
 

@@ -206,7 +206,7 @@ The DOM of RapidJSON needs no callbacks, but has surprises of its own:
 | `GetInt ()` of `3000000000` or `2.5` | `getInt<int> ()` throws | an `assert`, and a wrong number in a release build |
 | `value["key"]` without that key | throws | an `assert` |
 | Adding a value | `array.push_back (1)` | `array.PushBack (1, document.GetAllocator ())` |
-| Arrays | a `std::vector` | its own class |
+| The memory of a value | freed by the value with `std::allocator`, or all at once with a context of cookmem | freed all at once with its default allocator |
 | Exact `double` | always | with `kParseFullPrecisionFlag` |
 
 ## Performance
@@ -245,12 +245,14 @@ of documents on which cookjson-cpp is faster is
 
 | | RapidJSON | RapidJSON with SIMD |
 | --- | ---: | ---: |
-| its default allocator | 8 of 18 | 4 of 18 |
-| `CrtAllocator`, which can free single values | 13 of 18 | 8 of 18 |
+| its default allocator | 12 of 18 | 5 of 18 |
+| `CrtAllocator`, which can free single values | 14 of 18 | 12 of 18 |
 
-Without SIMD in RapidJSON, cookjson-cpp is much faster with long strings, and RapidJSON is about
-10% faster with records.  RapidJSON is about 5 times as fast with small nested arrays.
-cookjson-cpp needs less memory for most documents.
+Without SIMD in RapidJSON, cookjson-cpp is much faster with long strings, and about the same
+with records.  RapidJSON is about 3 times as fast with small nested arrays, because its default
+allocator never frees single values.  With a context of [cookmem](https://github.com/coconut2015/cookmem)
+that is freed at once, cookjson-cpp is faster with records too, and half as fast with small nested
+arrays.  cookjson-cpp needs less memory for most documents.
 
 ### Writer
 
@@ -298,8 +300,13 @@ root["tags"].getArray ().push_back ("blue");
   `removePointer ()` removes one.
 * `==` compares values with everything in them.  The order of the keys does not matter.
 * Reading a value as the wrong type throws.  `getType ()`, `isString ()` and such tell the type.
-* A `JsonArray` is a `std::vector`.  A `JsonObject` keeps the order of its keys, and compares
-  them one by one to find one.
+* `getArray ()` and `getObject ()` return views with `size ()`, `[]`, `begin ()`,
+  `push_back ()` and such.  Each array and object is one block of memory.  A `JsonObject` keeps
+  the order of its keys, and compares them one by one to find one.
+* As in RapidJSON, a value does not keep its allocator, so that it stays 16 bytes.  With
+  `std::allocator` nothing changes.  With an allocator that has state, such as
+  [cookmem](https://github.com/coconut2015/cookmem), functions that need memory take it as the
+  last argument, and the memory is freed all at once.
 * Integers that fit in 64 bits are exact, signed or not.  Other numbers are the closest `double`.
 * At most 1000 arrays and objects can be inside of each other.  `readValue (reader, maxDepth)`
   changes this.

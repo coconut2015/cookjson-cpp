@@ -55,13 +55,12 @@ one:
    :end-before: // [release end]
 
 ``create ()`` puts the root value into the context too. ``releaseAll ()`` then frees it with
-everything in it, without calling destructors, and the next document uses the same memory again.
-Nothing that uses the context can be used after that, which is why the reader is inside of
-``parse ()``.
+everything in it, and the next document uses the same memory again. Nothing that uses the
+context can be used after that, which is why the reader is inside of ``parse ()``.
 
-On an Apple M6, this makes parsing a document into memory and freeing it 1.2 to 1.5 times as
-fast as ``std::allocator`` for most documents with objects, and 2.4 times for small nested
-arrays. It makes no difference for long arrays of numbers.
+On an Apple M6, this makes parsing a document into memory and freeing it about 1.4 times as
+fast as ``std::allocator`` for records, and 2.1 times for small nested arrays. It is then faster
+than the ``Document`` of RapidJSON with records.
 
 Limit the memory
 ^^^^^^^^^^^^^^^^
@@ -97,17 +96,33 @@ such as finding leaks and memory statistics.
 Values in memory
 ----------------
 
-``readValue ()`` uses the allocator of the reader for the :doc:`values <dom>`. Each long string
-and empty array or object is one allocation, and other arrays and objects are two. Numbers and
-short strings need none.
+``readValue ()`` uses the allocator of the reader for the :doc:`values <dom>`. Each long string,
+array and object is one allocation, of exactly its size. Numbers, short strings and empty arrays
+and objects need none.
 
-A copy uses the allocator that a copy of a ``std::vector`` would. With cookmem, this is the same
-context. Values that you create, such as ``JsonValue ("a long string")``, take the allocator as
-an optional last argument.
+As in RapidJSON, a value does not keep its allocator, so that it stays 16 bytes. Functions that
+need memory take it as the last argument, which is ``Allocator ()`` by default:
 
-Moving a value moves its memory too. It still belongs to the allocator that it came from, also
-after moving it into an array or object with another one. So the memory, such as a context, must
-not end before the value does.
+.. code-block:: cpp
+
+   Value text ("a string that is not short", allocator);
+   root["tags"].getArray ().push_back (std::move (text), allocator);
+   root.getObject ().add ("count", Value (2), allocator);
+   root.setPointer ("/size/width", Value (10), allocator);
+
+All memory of a value must come from the same allocator. How it is freed depends on the
+allocator:
+
+- An allocator without state, such as ``std::allocator``, can be made again when it is needed.
+  A value then frees its memory itself, and ``=`` copies it. ``Value::FREES_MEMORY`` is true.
+- With an allocator that has state, such as ``cookmem::Allocator``, a value cannot know it, and
+  frees nothing by itself. Its memory is freed with that of the allocator, as ``releaseAll ()``
+  does, or with ``value.destroy (allocator)``. Values that are removed from an array or object
+  are not freed either. A copy is made with ``Value copy (other, allocator)``, and ``=`` of a
+  value that is not moved does not compile.
+
+Moving a value only moves the pointer to its memory, so the memory, such as a context, must not
+end before the value does.
 
 Writing
 -------

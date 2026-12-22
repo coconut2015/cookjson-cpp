@@ -957,24 +957,30 @@ testPointerEdits ()
         typedef cookjson::BasicJsonValue<char, TestAllocator<int> > Value;
         Heap heap = { 0, 0, 0 };
         const TestAllocator<int> allocator (heap);
-        int failures = 0;
-        for (bool failed = true; failed; heap.limit += 8)
+        const char* const pointer = "/a key that is not short/0/another long key/b";
+        for (const bool null : { false, true })
         {
-            Value root = Value::createObject ();
-            try
+            const Value before = null ? Value () : Value::createObject ();
+            int failures = 0;
+            heap.limit = 0;
+            for (bool failed = true; failed; heap.limit += 8)
             {
-                root.createPointer ("/a key that is not short/0/another long key/b", allocator);
-                failed = false;
+                Value root (before, allocator);
+                try
+                {
+                    root.createPointer (pointer, allocator);
+                    failed = false;
+                }
+                catch (const std::bad_alloc&)
+                {
+                    ++failures;
+                    ASSERT_TRUE (root == before && heap.count == 0);
+                }
+                root.destroy (allocator);
+                ASSERT_TRUE (heap.count == 0 && heap.bytes == 0);
             }
-            catch (const std::bad_alloc&)
-            {
-                ++failures;
-                ASSERT_TRUE (root.size () == 0 && heap.count == 0);
-            }
-            root.destroy (allocator);
-            ASSERT_TRUE (heap.count == 0 && heap.bytes == 0);
+            ASSERT_TRUE (failures > 5);
         }
-        ASSERT_TRUE (failures > 5);
     }
 
     // UTF-16, and an allocator for the new values

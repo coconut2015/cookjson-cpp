@@ -1003,7 +1003,7 @@ public:
      * array if the next part is 0 or -, and an object otherwise.  A null on
      * the way is replaced in the same way.
      *
-     * Nothing is changed if this throws a JsonException.
+     * Nothing is changed if this throws.
      *
      * @param   pointer
      *          the pointer.
@@ -1049,6 +1049,7 @@ public:
         const Char* const firstEnd = std::find (first, pointer.end (), static_cast<Char> ('/'));
         BasicJsonValue rest;
         BasicJsonValue* created = nullptr;      // in the memory of rest
+        const bool wasNull = value->isNull ();
         try
         {
             for (pos = firstEnd; pos != pointer.end ();)
@@ -1062,6 +1063,10 @@ public:
         catch (...)
         {
             rest.destroy (allocator);
+            if (wasNull)
+            {
+                value->setKind (KIND_NULL);     // it can be an empty object or array now
+            }
             throw;
         }
         *value = std::move (rest);
@@ -1072,7 +1077,7 @@ public:
      * Set a value in this one with a JSON Pointer (RFC 6901), and create the
      * objects and arrays on the way to it as createPointer () does.
      *
-     * Nothing is changed if this throws a JsonException.
+     * Nothing is changed if this throws.
      *
      * @param   pointer
      *          the pointer.

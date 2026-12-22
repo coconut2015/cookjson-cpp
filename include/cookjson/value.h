@@ -1038,14 +1038,34 @@ public:
             value = part;
             pos = next;
         }
-        // Create the rest.
-        while (pos != pointer.end ())
+        if (pos == pointer.end ())
         {
-            const Char* const begin = pos + 1;
-            pos = std::find (begin, pointer.end (), static_cast<Char> ('/'));
-            value = &value->createPart (begin, pos, allocator);
+            return *value;
         }
-        return *value;
+        // The pointer can be a string in this value, which may move once a
+        // part is added.  So what is after the first new part is created on
+        // its own, and moved into that part at the end.
+        const Char* const first = pos + 1;
+        const Char* const firstEnd = std::find (first, pointer.end (), static_cast<Char> ('/'));
+        BasicJsonValue rest;
+        BasicJsonValue* created = nullptr;      // in the memory of rest
+        try
+        {
+            for (pos = firstEnd; pos != pointer.end ();)
+            {
+                const Char* const begin = pos + 1;
+                pos = std::find (begin, pointer.end (), static_cast<Char> ('/'));
+                created = &(created == nullptr ? rest : *created).createPart (begin, pos, allocator);
+            }
+            value = &value->createPart (first, firstEnd, allocator);
+        }
+        catch (...)
+        {
+            rest.destroy (allocator);
+            throw;
+        }
+        *value = std::move (rest);
+        return created == nullptr ? *value : *created;
     }
 
     /**

@@ -932,6 +932,51 @@ testPointerEdits ()
     ASSERT_TRUE (getError ([&] { root.removePointer (""); }) == JsonError::STATE);
     ASSERT_TRUE (root == parseJson ("{\"a\": [2, null, null], \"s\": \"x\", \"n\": {}, \"m~n\": 4}"));
 
+    // The pointer can be a string in the value that is changed, which moves
+    // when it grows.
+    for (const std::string pointer : { "/a/b", "/x", "/0/0/c", "/a~1b/~0", "/a key that is not short/b" })
+    {
+        const std::string json = "{\"p\":\"" + pointer + "\"}";
+        JsonValue expected = parseJson (json);
+        expected.setPointer (pointer, 1);
+        JsonValue self = parseJson (json);
+        JsonValue& created = self.createPointer (self["p"].getString ());
+        ASSERT_TRUE (created.isNull () && &created == self.findPointer (pointer));
+        created = 1;
+        ASSERT_TRUE (self == expected);
+        self = parseJson (json);
+        self.setPointer (self["p"].getString (), 1);
+        ASSERT_TRUE (self == expected);
+    }
+    JsonValue list = parseJson ("[\"/-/a/b\"]");
+    list.setPointer (list[0].getString (), 1);
+    ASSERT_TRUE (list == parseJson ("[\"/-/a/b\",{\"a\":{\"b\":1}}]"));
+
+    // Nothing is lost if the memory is not enough, at any point.
+    {
+        typedef cookjson::BasicJsonValue<char, TestAllocator<int> > Value;
+        Heap heap = { 0, 0, 0 };
+        const TestAllocator<int> allocator (heap);
+        int failures = 0;
+        for (bool failed = true; failed; heap.limit += 8)
+        {
+            Value root = Value::createObject ();
+            try
+            {
+                root.createPointer ("/a key that is not short/0/another long key/b", allocator);
+                failed = false;
+            }
+            catch (const std::bad_alloc&)
+            {
+                ++failures;
+                ASSERT_TRUE (root.size () == 0 && heap.count == 0);
+            }
+            root.destroy (allocator);
+            ASSERT_TRUE (heap.count == 0 && heap.bytes == 0);
+        }
+        ASSERT_TRUE (failures > 5);
+    }
+
     // UTF-16, and an allocator for the new values
     Utf16JsonValue wide;
     wide.setPointer (u"/a~1b/-", Utf16JsonValue (u"\u00e9"));

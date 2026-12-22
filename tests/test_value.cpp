@@ -397,6 +397,38 @@ testContainers ()
     ASSERT_EQ (twice["a"].getInt (), 3);
     ASSERT_TRUE (twice.getObject ().remove ("a") && twice.size () == 1);
 
+    // The key can be in any member that is removed or moved, as a key or a
+    // value, and in the object or in its own memory.
+    for (const std::string name : { "k", "a key that is not short" })
+    {
+        const std::string key = "\"" + name + "\"";
+        const std::string json = "{\"a\":0," + key + ":1,\"b\":" + key + "," + key + ":" + key + "," + key +
+                                 ":[2],\"c\":3," + key + ":4,\"d\":" + key + "}";
+        const JsonValue expected = parseJson ("{\"a\":0,\"b\":" + key + ",\"c\":3,\"d\":" + key + "}");
+        for (std::size_t i = 0; i < 8; ++i)
+        {
+            JsonValue many = parseJson (json);
+            const JsonObject members = many.getObject ();
+            const auto& member = members.begin ()[i];
+            if (member.getKey () == name)
+            {
+                ASSERT_TRUE (members.remove (member.getKey ()));
+                ASSERT_TRUE (toJson (many) == toJson (expected));
+                many = parseJson (json);
+            }
+            const auto& other = many.getObject ().begin ()[i];
+            if (other.getValue ().isString ())
+            {
+                ASSERT_TRUE (many.getObject ().remove (other.getValue ().getString ()));
+                ASSERT_TRUE (toJson (many) == toJson (expected));
+            }
+        }
+        JsonValue many = parseJson (json);
+        ASSERT_TRUE (many.removePointer ("/" + name));
+        ASSERT_TRUE (toJson (many) == toJson (expected));
+        ASSERT_TRUE (!many.removePointer ("/" + name) && !many.removePointer ("/~0"));
+    }
+
     // Long keys and keys that are not ASCII are cut in the message.
     JsonValue empty = JsonValue::createObject ();
     try
@@ -591,6 +623,32 @@ testMemory ()
     }
     ASSERT_EQ (heap.count, 0u);
     ASSERT_EQ (heap.bytes, 0u);
+
+    // A key with escapes is written into the memory of the object, which is
+    // all that is allocated, and is freed if the object cannot grow.
+    {
+        const std::string text = "~a/key that is not short~";
+        const char* const pointer = "/~0a~1key that is not short~0";
+        Value root = Value::createObject ();
+        other.limit = text.size ();
+        bool failed = false;
+        try
+        {
+            root.createPointer (pointer, Allocator (other));
+        }
+        catch (const std::bad_alloc&)
+        {
+            failed = true;
+        }
+        ASSERT_TRUE (failed && root.size () == 0 && other.count == 0);
+        other.limit = 1000000;
+        root.createPointer (pointer, Allocator (other));
+        ASSERT_EQ (other.count, 2u);
+        ASSERT_TRUE (root.getObject ().begin ()->getKey () == text);
+        root.destroy (Allocator (other));
+        ASSERT_EQ (other.count, 0u);
+        ASSERT_EQ (other.bytes, 0u);
+    }
 
     // Nothing is lost if the memory is not enough, at any point.
     int failures = 0;

@@ -168,7 +168,7 @@ public:
      * @since   1.0
      */
     friend bool
-    operator== (const BasicStringRef& a, const BasicStringRef& b)
+    operator== (const BasicStringRef& a, const BasicStringRef& b) noexcept
     {
         // The data of empty strings can be nullptr, which memcmp () does not allow.
         return a.m_size == b.m_size &&
@@ -186,7 +186,7 @@ public:
      * @since   1.0
      */
     friend bool
-    operator!= (const BasicStringRef& a, const BasicStringRef& b)
+    operator!= (const BasicStringRef& a, const BasicStringRef& b) noexcept
     {
         return !(a == b);
     }

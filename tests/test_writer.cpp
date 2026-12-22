@@ -823,9 +823,9 @@ testEscapeNonAscii ()
     // The escapes are read as the same text.
     const JsonValue value = parseJson (json);
     ASSERT_EQ (value["caf\xc3\xa9"].getString (), "\xe4\xb8\xad \xf0\x9f\x98\x80\n\"\\\x01/\x7f");
-    for (const unsigned char ch : json)
+    for (const char ch : json)
     {
-        ASSERT_TRUE (ch < 0x80 || json.find ("\"c\"") < json.find (static_cast<char> (ch)));
+        ASSERT_TRUE (static_cast<unsigned char> (ch) < 0x80 || json.find ("\"c\"") < json.find (ch));
     }
 
     std::u16string wide;

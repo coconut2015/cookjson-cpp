@@ -1003,7 +1003,7 @@ public:
      * array if the next part is 0 or -, and an object otherwise.  A null on
      * the way is replaced in the same way.
      *
-     * Nothing is changed if this throws a JsonException.
+     * Nothing is changed if this throws.
      *
      * @param   pointer
      *          the pointer.
@@ -1038,21 +1038,46 @@ public:
             value = part;
             pos = next;
         }
-        // Create the rest.
-        while (pos != pointer.end ())
+        if (pos == pointer.end ())
         {
-            const Char* const begin = pos + 1;
-            pos = std::find (begin, pointer.end (), static_cast<Char> ('/'));
-            value = &value->createPart (begin, pos, allocator);
+            return *value;
         }
-        return *value;
+        // The pointer can be a string in this value, which may move once a
+        // part is added.  So what is after the first new part is created on
+        // its own, and moved into that part at the end.
+        const Char* const first = pos + 1;
+        const Char* const firstEnd = std::find (first, pointer.end (), static_cast<Char> ('/'));
+        BasicJsonValue rest;
+        BasicJsonValue* created = nullptr;      // in the memory of rest
+        const bool wasNull = value->isNull ();
+        try
+        {
+            for (pos = firstEnd; pos != pointer.end ();)
+            {
+                const Char* const begin = pos + 1;
+                pos = std::find (begin, pointer.end (), static_cast<Char> ('/'));
+                created = &(created == nullptr ? rest : *created).createPart (begin, pos, allocator);
+            }
+            value = &value->createPart (first, firstEnd, allocator);
+        }
+        catch (...)
+        {
+            rest.destroy (allocator);
+            if (wasNull)
+            {
+                value->setKind (KIND_NULL);     // it can be an empty object or array now
+            }
+            throw;
+        }
+        *value = std::move (rest);
+        return created == nullptr ? *value : *created;
     }
 
     /**
      * Set a value in this one with a JSON Pointer (RFC 6901), and create the
      * objects and arrays on the way to it as createPointer () does.
      *
-     * Nothing is changed if this throws a JsonException.
+     * Nothing is changed if this throws.
      *
      * @param   pointer
      *          the pointer.

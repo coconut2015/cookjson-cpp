@@ -18,7 +18,8 @@
 
 #include <cstddef>
 #include <cstring>
-#include <vector>
+#include <memory>
+#include <type_traits>
 
 // COOKJSON_INLINE is for the code of every event, which the compilers do not
 // always inline.
@@ -37,6 +38,134 @@ namespace cookjson
 {
 
 /**
+ * A block of memory for simple items, such as characters, which it does not
+ * construct or destroy.  It is used in place of std::vector.
+ */
+template<class T, class Allocator>
+class Block : private Allocator     // which takes no space if it is empty
+{
+    static_assert (std::is_trivially_copyable<T>::value && std::is_trivially_destructible<T>::value,
+                   "Block is only for simple items");
+    typedef std::allocator_traits<Allocator>    Traits;
+
+public:
+    /** Constructor for an empty block. */
+    explicit Block (const Allocator& allocator) noexcept
+    : Allocator (allocator),
+      m_data (nullptr),
+      m_size (0)
+    {
+    }
+
+    /** Constructor for a block of a number of items, which are not set.  The number must not be 0. */
+    Block (std::size_t size, const Allocator& allocator)
+    : Allocator (allocator),
+      m_data (nullptr),
+      m_size (0)
+    {
+        resize (size, 0);
+    }
+
+    Block (const Block&) = delete;
+    Block& operator = (const Block&) = delete;
+
+    /** Destructor. */
+    ~Block () { release (); }
+
+    /** @return  the items. */
+    T* data () noexcept { return m_data; }
+    /** @return  the items. */
+    const T* data () const noexcept { return m_data; }
+    /** @return  the number of items. */
+    std::size_t size () const noexcept { return m_size; }
+    /** @return  a copy of the allocator. */
+    Allocator getAllocator () const { return *this; }
+
+    /**
+     * Change the number of items.
+     *
+     * @param   size
+     *          the new number of items, which must not be 0.
+     * @param   keep
+     *          the number of the first items to keep, which is at most both
+     *          sizes.  The rest are not set.
+     */
+    void
+    resize (std::size_t size, std::size_t keep)
+    {
+        T* const data = Traits::allocate (*this, size);
+        if (keep != 0)
+        {
+            std::memcpy (static_cast<void*> (data), static_cast<const void*> (m_data), keep * sizeof (T));
+        }
+        release ();
+        m_data = data;
+        m_size = size;
+    }
+
+private:
+    void
+    release () noexcept
+    {
+        if (m_data != nullptr)
+        {
+            Traits::deallocate (*this, m_data, m_size);
+        }
+    }
+
+    T*          m_data;
+    std::size_t m_size;
+};
+
+/**
+ * A stack of simple items, which is used in place of std::vector.
+ */
+template<class T, class Allocator>
+class Stack
+{
+public:
+    /** Constructor. */
+    explicit Stack (const Allocator& allocator) noexcept
+    : m_block (allocator),
+      m_end (nullptr),
+      m_limit (nullptr)
+    {
+    }
+
+    /** @return  the number of items. */
+    std::size_t size () const noexcept { return static_cast<std::size_t> (m_end - m_block.data ()); }
+    /** @return  the last item, which must exist. */
+    const T& back () const noexcept { return m_end[-1]; }
+    /** Remove the last item, which must exist. */
+    void pop () noexcept { --m_end; }
+
+    /** Add an item at the end. */
+    void
+    push (const T& item)
+    {
+        if (m_end == m_limit)
+        {
+            grow ();
+        }
+        *m_end++ = item;
+    }
+
+private:
+    COOKJSON_NOINLINE void
+    grow ()
+    {
+        const std::size_t size = this->size ();
+        m_block.resize (size == 0 ? 16 : size * 2, size);
+        m_end = m_block.data () + size;
+        m_limit = m_block.data () + m_block.size ();
+    }
+
+    Block<T, Allocator> m_block;
+    T*                  m_end;      // after the last item
+    T*                  m_limit;    // the end of the block
+};
+
+/**
  * A buffer to assemble a string in.  Adding to it is inlined, unlike for
  * std::basic_string.
  */
@@ -45,7 +174,7 @@ class Buffer
 {
 public:
     /** Constructor. */
-    explicit Buffer (const Allocator& allocator)
+    explicit Buffer (const Allocator& allocator) noexcept
     : m_storage (allocator),
       m_size (0)
     {
@@ -60,7 +189,7 @@ public:
     /** Remove the content, but keep the memory. */
     void clear () { m_size = 0; }
     /** @return  a copy of the allocator. */
-    Allocator getAllocator () const { return m_storage.get_allocator (); }
+    Allocator getAllocator () const { return m_storage.getAllocator (); }
 
     /**
      * Make space at the end of the buffer.
@@ -105,17 +234,17 @@ private:
     COOKJSON_NOINLINE void
     grow (std::size_t extra)
     {
-        std::size_t size = m_storage.empty () ? 64 : m_storage.size () * 2;
+        std::size_t size = m_storage.size () == 0 ? 64 : m_storage.size () * 2;
         if (size - m_size < extra)
         {
             size = m_size + extra;
         }
-        m_storage.resize (size);
+        m_storage.resize (size, m_size);
     }
 
     // All of its characters can be used, and m_size of them are.
-    std::vector<Char, Allocator>    m_storage;
-    std::size_t                     m_size;
+    Block<Char, Allocator>  m_storage;
+    std::size_t             m_size;
 };
 
 }   // namespace cookjson

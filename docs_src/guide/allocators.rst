@@ -15,6 +15,10 @@ The reader allocates memory for
 Everything else refers to the memory of the source. Many documents are parsed from
 memory without any allocation.
 
+Each of these is one block of memory from the allocator, which doubles when it is full. As in
+RapidJSON, nothing in the library uses ``std::vector``: not the reader, the writer, the sources or
+the DOM.
+
 Your own allocator
 ------------------
 
@@ -127,8 +131,8 @@ end before the value does.
 Writing
 -------
 
-``JsonWriter`` allocates one byte for each object and array that is open. Its buffer of 1024
-characters is in the writer. The allocator is again the second template parameter and the last
+``JsonWriter`` keeps one byte for each object and array that is open, in a block that starts
+with 16 bytes. Its buffer of 1024 characters is in the writer. The allocator is again the second template parameter and the last
 argument of the constructor:
 
 .. code-block:: cpp

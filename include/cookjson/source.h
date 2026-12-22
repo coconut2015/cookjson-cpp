@@ -20,8 +20,8 @@
 #include <cstdio>
 #include <istream>
 #include <memory>
-#include <vector>
 
+#include "buffer.h"
 #include "exception.h"
 #include "string.h"
 
@@ -164,7 +164,7 @@ public:
     explicit FileSource (std::FILE* file,
                          std::size_t bufferSize = DEFAULT_READ_SIZE,
                          const Allocator& allocator = Allocator ())
-    : m_buffer (bufferSize, '\0', CharAllocator (allocator)),
+    : m_buffer (bufferSize, CharAllocator (allocator)),
       m_file (file)
     {
     }
@@ -200,7 +200,7 @@ public:
 private:
     typedef typename std::allocator_traits<Allocator>::template rebind_alloc<char>  CharAllocator;
 
-    std::vector<char, CharAllocator>    m_buffer;
+    Block<char, CharAllocator>          m_buffer;
     std::FILE*                          m_file;
 };
 
@@ -229,7 +229,7 @@ public:
     explicit StreamSource (std::istream& stream,
                            std::size_t bufferSize = DEFAULT_READ_SIZE,
                            const Allocator& allocator = Allocator ())
-    : m_buffer (bufferSize, '\0', CharAllocator (allocator)),
+    : m_buffer (bufferSize, CharAllocator (allocator)),
       m_stream (stream)
     {
     }
@@ -267,7 +267,7 @@ public:
 private:
     typedef typename std::allocator_traits<Allocator>::template rebind_alloc<char>  CharAllocator;
 
-    std::vector<char, CharAllocator>    m_buffer;
+    Block<char, CharAllocator>          m_buffer;
     std::istream&                       m_stream;
 };
 
@@ -297,7 +297,7 @@ class Utf16ReadBuffer
 public:
     /** Constructor.  The size is in bytes. */
     Utf16ReadBuffer (std::size_t size, const Allocator& allocator)
-    : m_units (size / 2 + (size < 2), u'\0', UnitAllocator (allocator)),
+    : m_units (size / 2 + (size < 2), UnitAllocator (allocator)),
       m_started (false),
       m_swap (false),
       m_restSize (0),
@@ -366,7 +366,7 @@ public:
 private:
     typedef typename std::allocator_traits<Allocator>::template rebind_alloc<char16_t>  UnitAllocator;
 
-    std::vector<char16_t, UnitAllocator>    m_units;
+    Block<char16_t, UnitAllocator>          m_units;
     bool                                    m_started;
     bool                                    m_swap;
     std::size_t                             m_restSize; // 1 if the last code unit is not complete

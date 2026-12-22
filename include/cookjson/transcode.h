@@ -21,8 +21,8 @@
 #include <cstdio>
 #include <cstring>
 #include <memory>
-#include <vector>
 
+#include "buffer.h"
 #include "exception.h"
 #include "source.h"
 
@@ -417,7 +417,7 @@ public:
                               std::size_t bufferSize = DEFAULT_READ_SIZE,
                               const Allocator& allocator = Allocator ())
     : m_source (source),
-      m_buffer (bufferSize < 16 ? 16 : bufferSize, Char (), CharAllocator (allocator)),
+      m_buffer (bufferSize < 16 ? 16 : bufferSize, CharAllocator (allocator)),
       m_pos (nullptr),
       m_end (nullptr),
       m_savedPos (nullptr),
@@ -586,7 +586,7 @@ private:
     }
 
     ByteSource&                         m_source;
-    std::vector<Char, CharAllocator>    m_buffer;
+    Block<Char, CharAllocator>          m_buffer;
     const unsigned char*    m_pos;          // the bytes that are not read yet
     const unsigned char*    m_end;
     const unsigned char*    m_savedPos;     // the rest of a chunk, after m_head

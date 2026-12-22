@@ -24,7 +24,6 @@
 #include <memory>
 #include <string>
 #include <type_traits>
-#include <vector>
 
 #include "buffer.h"
 #include "encoding.h"
@@ -998,7 +997,7 @@ private:
     {
         if (m_depth % 64 == 0 && m_depth != 0)
         {
-            m_outerLevels.push_back (m_levels);
+            m_outerLevels.push (m_levels);
         }
         m_levels = (m_levels << 1) | (isObject ? 1 : 0);
         ++m_depth;
@@ -1013,7 +1012,7 @@ private:
         if (m_depth % 64 == 0 && m_depth != 0)
         {
             m_levels = m_outerLevels.back ();
-            m_outerLevels.pop_back ();
+            m_outerLevels.pop ();
         }
     }
 
@@ -1653,7 +1652,7 @@ private:
 
     // A bit for each open structure, which is 1 for objects.  The current one
     // is the lowest bit of m_levels.  Each 64 outer ones are in m_outerLevels.
-    std::vector<std::uint64_t, RebindAllocator<std::uint64_t> >     m_outerLevels;
+    Stack<std::uint64_t, RebindAllocator<std::uint64_t> >           m_outerLevels;
     std::uint64_t       m_levels;
     std::size_t         m_depth;
 

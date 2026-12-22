@@ -24,8 +24,8 @@
 #include <memory>
 #include <string>
 #include <type_traits>
-#include <vector>
 
+#include "buffer.h"
 #include "encoding.h"
 #include "exception.h"
 #include "format.h"
@@ -911,7 +911,7 @@ private:
         const unsigned char level = static_cast<unsigned char> (static_cast<unsigned char> (m_state) |
                                                                (ch == '[' ? m_arrayLine : 0));
         m_state = State::FAILED;        // stays if there is not enough memory
-        m_levels.push_back (level);
+        m_levels.push (level);
         *out = static_cast<char_type> (ch);
         m_pos = out + 1;
         m_state = state;
@@ -927,7 +927,7 @@ private:
         const unsigned char level = m_levels.back ();
         const bool sameLine = m_state == first || (level & SINGLE_LINE) != 0;
         m_state = static_cast<State> (level & ~SINGLE_LINE);
-        m_levels.pop_back ();
+        m_levels.pop ();
         char_type* const out = reserve (m_indent == 0 || sameLine ? m_pos : startLine (m_pos), 1);
         *out = static_cast<char_type> (ch);
         m_pos = out + 1;
@@ -1187,7 +1187,7 @@ private:
 
     Output&     m_output;
     // The state after each object and array that is not ended, and SINGLE_LINE
-    std::vector<unsigned char, RebindAllocator<unsigned char> > m_levels;
+    Stack<unsigned char, RebindAllocator<unsigned char> >   m_levels;
     char_type*      m_pos;          // the end of the used part of the buffer
     unsigned int    m_indent;
     State           m_state;

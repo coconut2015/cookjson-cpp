@@ -64,10 +64,10 @@ static std::string g_input;     // for the message of a failure
 fail (const char* condition, int line)
 {
     std::cerr << "fuzz.cpp:" << line << ": failed: " << condition << "\ninput (" << g_input.size () << " bytes):";
-    for (const unsigned char ch : g_input)
+    for (const char ch : g_input)
     {
         char hex[4];
-        std::snprintf (hex, sizeof (hex), " %02x", ch);
+        std::snprintf (hex, sizeof (hex), " %02x", static_cast<unsigned int> (static_cast<unsigned char> (ch)));
         std::cerr << hex;
     }
     std::cerr << std::endl;
@@ -253,7 +253,8 @@ checkDocument (const std::string& json, const Options& options)
 {
     MemorySource whole (json);
     const std::string expected = describe (whole, options, true);
-    for (const std::size_t size : { 1, 2, 3, 7, 64 })
+    const std::size_t sizes[] = { 1, 2, 3, 7, 64 };
+    for (const std::size_t size : sizes)
     {
         ChunkSource<char> chunks (json, size);
         CHECK (describe (chunks, options, true) == expected);

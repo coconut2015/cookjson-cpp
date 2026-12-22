@@ -1109,8 +1109,13 @@ public:
         }
         if (parent->isObject ())
         {
-            std::basic_string<Char> buffer;
-            return parent->getObject ().remove (getPartKey (last + 1, pointer.end (), buffer));
+            const Member* const member = parent->findPartMember (last + 1, pointer.end ());
+            if (member == nullptr)
+            {
+                return false;
+            }
+            parent->removeMembers (member->getKey ());
+            return true;
         }
         if (!parent->isArray ())
         {
@@ -1276,26 +1281,32 @@ private:
         }
     }
 
+    /** Find the last member of an object for a part of a JSON Pointer that is valid. */
+    Member*
+    findPartMember (const Char* pos, const Char* end) const noexcept
+    {
+        const BasicStringRef<Char> part (pos, static_cast<std::size_t> (end - pos));
+        const bool escaped = std::find (pos, end, static_cast<Char> ('~')) != end;
+        Member* const members = getItems<Member> ();
+        for (std::size_t i = m_data.large.size; i != 0; --i)
+        {
+            const BasicStringRef<Char> key = members[i - 1].getKey ();
+            if (escaped ? isPart (key, pos, end) : key == part)
+            {
+                return &members[i - 1];
+            }
+        }
+        return nullptr;
+    }
+
     /** Find the value for a part of a JSON Pointer that is valid. */
     BasicJsonValue*
     findPart (const Char* pos, const Char* end)
     {
         if (isObject ())
         {
-            const Object object = getObject ();
-            if (std::find (pos, end, static_cast<Char> ('~')) == end)
-            {
-                return object.find (BasicStringRef<Char> (pos, static_cast<std::size_t> (end - pos)));
-            }
-            BasicJsonValue* value = nullptr;
-            for (auto& member : object)
-            {
-                if (isPart (member.getKey (), pos, end))
-                {
-                    value = &member.getValue ();
-                }
-            }
-            return value;
+            Member* const member = findPartMember (pos, end);
+            return member == nullptr ? nullptr : &member->m_value;
         }
         if (!isArray ())
         {
@@ -1333,26 +1344,21 @@ private:
         return index;
     }
 
-    /** Get the key of a part of a JSON Pointer that is valid. */
-    static BasicStringRef<Char>
-    getPartKey (const Char* pos, const Char* end, std::basic_string<Char>& buffer)
+    /** Make this value, which is null, the key for a part of a JSON Pointer that is valid. */
+    void
+    setPartKey (const Char* pos, const Char* end, const Allocator& allocator)
     {
-        if (std::find (pos, end, static_cast<Char> ('~')) == end)
+        const std::size_t escapes = static_cast<std::size_t> (std::count (pos, end, static_cast<Char> ('~')));
+        Char* text = createText (static_cast<std::size_t> (end - pos) - escapes, allocator);
+        while (pos != end)
         {
-            return BasicStringRef<Char> (pos, static_cast<std::size_t> (end - pos));
-        }
-        for (; pos != end; ++pos)
-        {
-            if (*pos == '~')
+            Char ch = *pos++;
+            if (ch == '~')
             {
-                buffer.push_back (*++pos == '0' ? '~' : '/');
+                ch = *pos++ == '0' ? '~' : '/';
             }
-            else
-            {
-                buffer.push_back (*pos);
-            }
+            *text++ = ch;
         }
-        return BasicStringRef<Char> (buffer.data (), buffer.size ());
     }
 
     /**
@@ -1407,8 +1413,9 @@ private:
         }
         if (isObject ())
         {
-            std::basic_string<Char> buffer;
-            return getObject ().add (getPartKey (pos, end, buffer), BasicJsonValue (), allocator);
+            BasicJsonValue key;
+            key.setPartKey (pos, end, allocator);
+            return addMember (std::move (key), BasicJsonValue (), allocator);
         }
         return getArray ().push_back (BasicJsonValue (), allocator);
     }
@@ -1689,12 +1696,35 @@ private:
     COOKJSON_NOINLINE void
     setLongString (const BasicStringRef<Char>& text, const Allocator& allocator)
     {
-        checkSize (text.size ());
-        Char* const copy = allocateItems<Char> (allocator, text.size ());
-        std::memcpy (copy, text.data (), text.size () * sizeof (Char));
+        std::memcpy (createLongText (text.size (), allocator), text.data (), text.size () * sizeof (Char));
+    }
+
+    /**
+     * Make this a string, which is not constructed yet or has no memory.
+     *
+     * @return  where to write its characters.
+     */
+    Char*
+    createText (std::size_t size, const Allocator& allocator)
+    {
+        if (size > MAX_SHORT)
+        {
+            return createLongText (size, allocator);
+        }
+        m_data.small.kind = KIND_SHORT_STRING;
+        m_data.small.size = static_cast<unsigned char> (size);
+        return m_data.small.text;
+    }
+
+    Char*
+    createLongText (std::size_t size, const Allocator& allocator)
+    {
+        checkSize (size);
+        Char* const text = allocateItems<Char> (allocator, size);
         setKind (KIND_STRING);
-        m_data.large.size = static_cast<std::uint32_t> (text.size ());
-        m_data.large.text = copy;
+        m_data.large.size = static_cast<std::uint32_t> (size);
+        m_data.large.text = text;
+        return text;
     }
 
     string_ref_type
@@ -1914,7 +1944,13 @@ private:
     addMember (const BasicStringRef<Char>& key, BasicJsonValue value, const Allocator& allocator)
     {
         // A copy first, since the key can be in this object.
-        BasicJsonValue keyValue (key, allocator);
+        return addMember (BasicJsonValue (key, allocator), std::move (value), allocator);
+    }
+
+    /** Add a member with a key that is a string for this object, and is freed if this throws. */
+    BasicJsonValue&
+    addMember (BasicJsonValue keyValue, BasicJsonValue value, const Allocator& allocator)
+    {
         std::size_t capacity;
         try
         {
@@ -1967,17 +2003,27 @@ private:
         setSize<T> (size - (last - first), capacity);
     }
 
+    /** Remove all members with a key, which can be in one of them. */
     bool
-    removeMembers (const BasicStringRef<Char>& key)
+    removeMembers (const BasicStringRef<Char>& key) noexcept
     {
-        // The key can be in a member.
-        const std::basic_string<Char> copy (key.data (), key.size ());
-        const BasicStringRef<Char> wanted (copy.data (), copy.size ());
         const std::size_t capacity = getCapacity<Member> ();
         const std::size_t size = m_data.large.size;
         Member* const members = getItems<Member> ();
-        std::size_t kept = 0;
-        for (std::size_t i = 0; i < size; ++i)
+        std::size_t first = 0;
+        while (first < size && members[first].getKey () != key)
+        {
+            ++first;
+        }
+        if (first == size)
+        {
+            return false;
+        }
+        // The key may be gone once a member is removed or moved.  The first
+        // member has the same one, so it is removed last.
+        const BasicStringRef<Char> wanted = members[first].getKey ();
+        std::size_t kept = first + 1;
+        for (std::size_t i = kept; i < size; ++i)
         {
             if (members[i].getKey () == wanted)
             {
@@ -1993,11 +2039,8 @@ private:
                 ++kept;
             }
         }
-        if (kept == size)
-        {
-            return false;
-        }
         setSize<Member> (kept, capacity);
+        eraseItems<Member> (first, first + 1);
         return true;
     }
 

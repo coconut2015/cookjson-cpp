@@ -1077,7 +1077,7 @@ public:
      * Set a value in this one with a JSON Pointer (RFC 6901), and create the
      * objects and arrays on the way to it as createPointer () does.
      *
-     * Nothing is changed if this throws.
+     * Nothing is changed if this throws, but the new value is freed.
      *
      * @param   pointer
      *          the pointer.
@@ -1094,9 +1094,18 @@ public:
     BasicJsonValue&
     setPointer (const BasicStringRef<Char>& pointer, BasicJsonValue value, const Allocator& allocator = Allocator ())
     {
-        BasicJsonValue& target = createPointer (pointer, allocator);
-        target = std::move (value);
-        return target;
+        BasicJsonValue* target;
+        try
+        {
+            target = &createPointer (pointer, allocator);
+        }
+        catch (...)
+        {
+            value.destroy (allocator);
+            throw;
+        }
+        *target = std::move (value);
+        return *target;
     }
 
     /**
@@ -1440,7 +1449,7 @@ private:
         {
             BasicJsonValue key;
             key.setPartKey (pos, end, allocator);
-            return addMember (std::move (key), BasicJsonValue (), allocator);
+            return addNull (key, allocator);
         }
         return getArray ().push_back (BasicJsonValue (), allocator);
     }
@@ -1954,10 +1963,20 @@ private:
         return capacity;
     }
 
+    /** Add a value, which is freed if this throws. */
     BasicJsonValue&
     pushValue (BasicJsonValue value, const Allocator& allocator)
     {
-        const std::size_t capacity = makeRoom<BasicJsonValue> (allocator);
+        std::size_t capacity;
+        try
+        {
+            capacity = makeRoom<BasicJsonValue> (allocator);
+        }
+        catch (...)
+        {
+            value.destroy (allocator);
+            throw;
+        }
         const std::size_t size = m_data.large.size;
         BasicJsonValue* const slot = getItems<BasicJsonValue> () + size;
         relocate (slot, value);
@@ -1965,16 +1984,30 @@ private:
         return *slot;
     }
 
+    /** Add a member with a copy of the key.  The value is freed if this throws. */
     BasicJsonValue&
     addMember (const BasicStringRef<Char>& key, BasicJsonValue value, const Allocator& allocator)
     {
-        // A copy first, since the key can be in this object.
-        return addMember (BasicJsonValue (key, allocator), std::move (value), allocator);
+        BasicJsonValue keyValue;
+        std::size_t capacity;
+        try
+        {
+            // A copy first, since the key can be in this object.
+            keyValue.setString (key, allocator);
+            capacity = makeRoom<Member> (allocator);
+        }
+        catch (...)
+        {
+            keyValue.destroy (allocator);
+            value.destroy (allocator);
+            throw;
+        }
+        return appendMember (keyValue, value, capacity);
     }
 
-    /** Add a member with a key that is a string for this object, and is freed if this throws. */
+    /** Add a null with a key that is a string for this object, and is freed if this throws. */
     BasicJsonValue&
-    addMember (BasicJsonValue keyValue, BasicJsonValue value, const Allocator& allocator)
+    addNull (BasicJsonValue& keyValue, const Allocator& allocator)
     {
         std::size_t capacity;
         try
@@ -1986,6 +2019,14 @@ private:
             keyValue.destroy (allocator);
             throw;
         }
+        BasicJsonValue value;
+        return appendMember (keyValue, value, capacity);
+    }
+
+    /** Move a member to the end, where makeRoom () made room for it. */
+    BasicJsonValue&
+    appendMember (BasicJsonValue& keyValue, BasicJsonValue& value, std::size_t capacity) noexcept
+    {
         const std::size_t size = m_data.large.size;
         Member* const slot = getItems<Member> () + size;
         relocate (&slot->m_key, keyValue);
@@ -2248,7 +2289,8 @@ public:
     V& back () const noexcept { return begin ()[size () - 1]; }
 
     /**
-     * Add a value at the end.
+     * Add a value at the end.  The array does not change if this throws, but
+     * the value is freed.
      *
      * @param   value
      *          the value, which must use the same allocator.
@@ -2515,7 +2557,8 @@ public:
 
     /**
      * Set the value of a key.  This replaces the value that find () returns,
-     * or adds the key at the end.
+     * or adds the key at the end.  The object does not change if this throws,
+     * but the value is freed.
      *
      * @param   key
      *          the key.
@@ -2544,7 +2587,8 @@ public:
 
     /**
      * Add a member at the end.  This is faster than set (), but does not check
-     * if the key is already there.
+     * if the key is already there.  The object does not change if this throws,
+     * but the value is freed.
      *
      * @param   key
      *          the key, which is copied.

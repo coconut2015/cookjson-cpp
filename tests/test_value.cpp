@@ -736,6 +736,105 @@ testMemory ()
     ASSERT_EQ (heap.count, 0u);
 }
 
+// A value that is passed to a function is freed if the function throws, since
+// the caller does not have it any more.
+template<class Function>
+static void
+checkValueFreed (const char* json, Function function)
+{
+    typedef TestAllocator<int> Allocator;
+    typedef cookjson::BasicJsonValue<char, Allocator> Value;
+    Heap heap = { 0, 0, 1000000 };
+    const Allocator allocator (heap);
+    MemorySource source (json);
+    JsonReader<MemorySource, Allocator> reader (source, allocator);
+    Value root = readValue (reader);
+    Value before (root, allocator);
+    Value list = Value::createArray ();
+    list.getArray ().push_back (Value ("a string that is not short", allocator), allocator);
+    const std::size_t listCount = heap.count;
+    int failures = 0;
+    for (std::size_t room = 0; ; room += 8)
+    {
+        Value value (list, allocator);
+        const std::size_t count = heap.count;
+        ASSERT_TRUE (count > listCount);
+        heap.limit = heap.bytes + room;
+        bool failed = false;
+        try
+        {
+            function (root, std::move (value), allocator);
+        }
+        catch (const std::bad_alloc&)
+        {
+            failed = true;
+        }
+        heap.limit = 1000000;
+        if (!failed)
+        {
+            ASSERT_TRUE (root != before && heap.count >= count);
+            break;
+        }
+        ++failures;
+        ASSERT_TRUE (value.isNull () && root == before);
+        ASSERT_EQ (heap.count, listCount);
+    }
+    ASSERT_TRUE (failures > 0);
+    root.destroy (allocator);
+    list.destroy (allocator);
+    before.destroy (allocator);
+    ASSERT_EQ (heap.count, 0u);
+    ASSERT_EQ (heap.bytes, 0u);
+}
+
+static void
+testValueFreed ()
+{
+    typedef TestAllocator<int> Allocator;
+    typedef cookjson::BasicJsonValue<char, Allocator> Value;
+    checkValueFreed ("[]", [] (Value& root, Value&& value, const Allocator& allocator)
+    {
+        root.getArray ().push_back (std::move (value), allocator);
+    });
+    checkValueFreed ("{}", [] (Value& root, Value&& value, const Allocator& allocator)
+    {
+        root.getObject ().add ("a key that is not short", std::move (value), allocator);
+    });
+    checkValueFreed ("{}", [] (Value& root, Value&& value, const Allocator& allocator)
+    {
+        root.getObject ().set ("a key that is not short", std::move (value), allocator);
+    });
+    checkValueFreed ("{}", [] (Value& root, Value&& value, const Allocator& allocator)
+    {
+        root.setPointer ("/a key that is not short/0", std::move (value), allocator);
+    });
+
+    // A pointer that cannot be set.
+    Heap heap = { 0, 0, 1000000 };
+    const Allocator allocator (heap);
+    Value root = Value::createObject ();
+    root.setPointer ("/number", Value (1), allocator);
+    root.setPointer ("/list/0", Value (2), allocator);
+    const std::size_t count = heap.count;
+    for (const char* const pointer : { "number", "/number/a", "/list/7" })
+    {
+        bool failed = false;
+        try
+        {
+            root.setPointer (pointer, Value ("a string that is not short", allocator), allocator);
+        }
+        catch (const JsonException&)
+        {
+            failed = true;
+        }
+        ASSERT_TRUE (failed);
+        ASSERT_EQ (heap.count, count);
+    }
+    root.destroy (allocator);
+    ASSERT_EQ (heap.count, 0u);
+    ASSERT_EQ (heap.bytes, 0u);
+}
+
 // The most items in a string, array or object.
 static void
 testLimits ()
@@ -1147,6 +1246,7 @@ main (int argc, const char* argv[])
     testReadValue ();
     testStatelessMemory ();
     testMemory ();
+    testValueFreed ();
     testMovedMembers ();
     testLimits ();
     testLongContainers ();

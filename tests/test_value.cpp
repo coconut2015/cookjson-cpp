@@ -763,7 +763,7 @@ checkValueFreed (const char* json, Function function)
         bool failed = false;
         try
         {
-            function (root, std::move (value), allocator);
+            ASSERT_TRUE (function (root, std::move (value), allocator) == list);
         }
         catch (const std::bad_alloc&)
         {
@@ -792,21 +792,21 @@ testValueFreed ()
 {
     typedef TestAllocator<int> Allocator;
     typedef cookjson::BasicJsonValue<char, Allocator> Value;
-    checkValueFreed ("[]", [] (Value& root, Value&& value, const Allocator& allocator)
+    checkValueFreed ("[]", [] (Value& root, Value&& value, const Allocator& allocator) -> Value&
     {
-        root.getArray ().push_back (std::move (value), allocator);
+        return root.getArray ().push_back (std::move (value), allocator);
     });
-    checkValueFreed ("{}", [] (Value& root, Value&& value, const Allocator& allocator)
+    checkValueFreed ("{}", [] (Value& root, Value&& value, const Allocator& allocator) -> Value&
     {
-        root.getObject ().add ("a key that is not short", std::move (value), allocator);
+        return root.getObject ().add ("a key that is not short", std::move (value), allocator);
     });
-    checkValueFreed ("{}", [] (Value& root, Value&& value, const Allocator& allocator)
+    checkValueFreed ("{}", [] (Value& root, Value&& value, const Allocator& allocator) -> Value&
     {
-        root.getObject ().set ("a key that is not short", std::move (value), allocator);
+        return root.getObject ().set ("a key that is not short", std::move (value), allocator);
     });
-    checkValueFreed ("{}", [] (Value& root, Value&& value, const Allocator& allocator)
+    checkValueFreed ("{}", [] (Value& root, Value&& value, const Allocator& allocator) -> Value&
     {
-        root.setPointer ("/a key that is not short/0", std::move (value), allocator);
+        return root.setPointer ("/a key that is not short/0", std::move (value), allocator);
     });
 
     // A pointer that cannot be set.

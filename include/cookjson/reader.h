@@ -419,7 +419,7 @@ public:
      * Get the current event.
      *
      * @return  the current event, or Event::NONE before the first one, after
-     *          finish () and after an error.
+     *          finish () and after an error of the input.
      * @since   1.0
      */
     Event getEvent () const { return m_event; }

@@ -25,7 +25,8 @@ namespace cookjson
 
 /**
  * A position in the JSON input.  Columns and offsets count the characters of
- * the source: bytes for UTF-8, and 16-bit code units for UTF-16.
+ * the source: bytes for UTF-8, and 16-bit code units for UTF-16.  Only \\n ends
+ * a line.  A byte order mark counts for the offset, but not for the column.
  *
  * @since   1.0
  */

@@ -18,6 +18,7 @@
 
 #include <cstddef>
 #include <cstdio>
+#include <exception>
 #include <ostream>
 #include <string>
 
@@ -206,7 +207,16 @@ public:
     void
     write (const Char* text, std::size_t size)
     {
-        m_stream.write (reinterpret_cast<const char*> (text), static_cast<std::streamsize> (size * sizeof (Char)));
+        try
+        {
+            m_stream.write (reinterpret_cast<const char*> (text), static_cast<std::streamsize> (size * sizeof (Char)));
+        }
+        catch (const std::exception&)     // GCOV_EXCL_BR_LINE: others do not get here
+        {
+            // With exceptions () of the stream, or of one that is tied to it and
+            // is flushed first.  Then the state of this one does not change.
+            throw JsonException (JsonError::IO, "cannot write the output stream");
+        }
         if (!m_stream)
         {
             throw JsonException (JsonError::IO, "cannot write the output stream");

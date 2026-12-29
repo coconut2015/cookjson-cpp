@@ -25,6 +25,8 @@
 #include <memory>
 #include <new>
 #include <sstream>
+#include <stdexcept>
+#include <streambuf>
 #include <string>
 
 #include <cookjson.h>
@@ -1544,6 +1546,79 @@ testUtf16Bytes ()
     ASSERT_EQ (describe (missingSource, false), "error cannot read the input stream\n");
 }
 
+// The buffer of a stream that breaks after some text.
+struct BrokenBuffer : std::streambuf
+{
+    explicit BrokenBuffer (std::string& text) { setg (&text[0], &text[0], &text[0] + text.size ()); }
+
+    int_type underflow () override { throw std::runtime_error ("broken"); }
+};
+
+// Streams can throw their own exceptions, also at the end of the input.
+static void
+testStreamExceptions ()
+{
+    const std::string json = "[1, \"caf\\u00e9\"]";
+    const std::string bytes = toBytes (u"[1, \"caf\\u00e9\"]", false);
+    MemorySource memory (json.data (), json.size ());
+    const std::string expected = describe (memory, true);
+    // The first ones end with a full buffer, and the last one does not.
+    for (const std::size_t size : { std::size_t (1), std::size_t (2), json.size (), bytes.size (), std::size_t (1000) })
+    {
+        std::istringstream stream (json);
+        stream.exceptions (std::ios::failbit | std::ios::badbit | std::ios::eofbit);
+        cookjson::StreamSource<> source (stream, size);
+        ASSERT_EQ (describe (source, true), expected);
+
+        std::istringstream stream16 (bytes);
+        stream16.exceptions (std::ios::failbit | std::ios::badbit);
+        cookjson::Utf16StreamSource<> source16 (stream16, size);
+        ASSERT_EQ (describe (source16, true), expected);
+    }
+
+    for (const bool throws : { false, true })
+    {
+        std::string text = "[1, ";
+        BrokenBuffer buffer (text);
+        std::istream stream (&buffer);
+        if (throws)
+        {
+            stream.exceptions (std::ios::failbit | std::ios::badbit);
+        }
+        cookjson::StreamSource<> source (stream);
+        const std::string result = describe (source, false);
+        const std::string error = "error cannot read the input stream\n";
+        ASSERT_TRUE (result.size () >= error.size ());
+        ASSERT_EQ (result.substr (result.size () - error.size ()), error);
+    }
+}
+
+// The buffer of a stream that throws something else.
+struct NumberBuffer : std::streambuf
+{
+    int_type underflow () override { throw 5; }
+};
+
+static void
+testOtherException ()
+{
+    NumberBuffer buffer;
+    std::istream stream (&buffer);
+    stream.exceptions (std::ios::badbit);
+    cookjson::StreamSource<> source (stream);
+    JsonReader<cookjson::StreamSource<> > reader (source);
+    int thrown = 0;
+    try
+    {
+        reader.next ();
+    }
+    catch (int number)
+    {
+        thrown = number;
+    }
+    ASSERT_EQ (thrown, 5);
+}
+
 // Parse the files of the cookjson repository.
 static void
 testFiles (const std::string& dir)
@@ -1650,6 +1725,8 @@ main (int argc, const char* argv[])
     testReadError<cookjson::FileSource<> > ();
     testReadError<cookjson::Utf16FileSource<> > ();
     testUtf16Bytes ();
+    testStreamExceptions ();
+    testOtherException ();
     testFiles (argv[1]);
     std::cout << "All tests passed." << std::endl;
     return 0;

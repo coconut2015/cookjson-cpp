@@ -42,7 +42,7 @@ namespace cookjson
  *
  * The output gets the last part in finish (), so always call it at the end.
  * After an exception from the output or the allocator, the writer cannot be used
- * anymore.
+ * anymore, and its functions throw an exception with JsonError::STATE.
  *
  * @tparam  Output
  *          the type of the output, such as StringOutput.  It also decides
@@ -188,8 +188,9 @@ public:
      * Numbers are rounded, with halfway cases to even digits, as printf ()
      * does.  A number that is rounded to 0 is written as 0.0, or -0.0 if it is
      * negative.  Small numbers that are written with an exponent are rounded
-     * as well, so 1.04e-10 is 1e-10 with 10 places.  Integers are not
-     * changed.
+     * as well, so 1.04e-10 is 1e-10 with 10 places.  With 0 places, 3.4 is
+     * 3.0, since a floating point number always has a fraction or an exponent.
+     * Integers are not changed.
      *
      * @param   places
      *          the number of digits, or a negative number for no limit.
@@ -740,9 +741,10 @@ public:
      * output.
      *
      * @throws  JsonException
-     *          with JsonError::STATE if there is no value, or if an object or
-     *          array was not ended.  Errors of the output also come through,
-     *          here and from all functions that write something.
+     *          with JsonError::STATE if there is no value, if an object or
+     *          array was not ended, or if the output or the allocator has
+     *          thrown before.  Errors of the output also come through, here and
+     *          from all functions that write something.
      * @since   1.0
      */
     void
@@ -750,7 +752,8 @@ public:
     {
         if (m_state != State::DONE)
         {
-            throw JsonException (JsonError::STATE, "the document is not complete");
+            throw JsonException (JsonError::STATE, m_state == State::FAILED ? "the writer has failed before"
+                                                                            : "the document is not complete");
         }
         flush (m_pos);
     }
@@ -805,9 +808,19 @@ private:
         m_pos = m_buffer;
         if (end != m_buffer)
         {
-            m_output.write (m_buffer, static_cast<std::size_t> (end - m_buffer));
+            writeOutput (m_buffer, static_cast<std::size_t> (end - m_buffer));
         }
         return m_buffer;
+    }
+
+    /** Give characters to the output.  If it throws, the writer has failed. */
+    void
+    writeOutput (const char_type* text, std::size_t size)
+    {
+        const State state = m_state;
+        m_state = State::FAILED;
+        m_output.write (text, size);
+        m_state = state;
     }
 
     /** Add a byte order mark in UTF-8. */
@@ -898,8 +911,10 @@ private:
         }
         else
         {
-            throw JsonException (JsonError::STATE, m_state == State::DONE ? "the document is already complete"
-                                                                          : "a value in an object needs a key");
+            throw JsonException (JsonError::STATE,
+                                 m_state == State::DONE     ? "the document is already complete"
+                                 : m_state == State::FAILED ? "the writer has failed before"
+                                                            : "a value in an object needs a key");
         }
         return reserve (m_pos, size);
     }
@@ -1036,7 +1051,7 @@ private:
         out = reserve (out, size);
         if (size > BUFFER_SIZE)
         {
-            m_output.write (pos, size);     // without a copy
+            writeOutput (pos, size);        // without a copy
         }
         else if (size != 0)
         {

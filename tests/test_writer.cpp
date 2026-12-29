@@ -24,6 +24,7 @@
 #include <limits>
 #include <random>
 #include <sstream>
+#include <streambuf>
 #include <string>
 #include <type_traits>
 #include <utility>
@@ -919,6 +920,23 @@ struct LimitedOutput
     std::size_t left;
 };
 
+// The buffer of a stream that accepts nothing.
+struct FullBuffer : std::streambuf
+{
+};
+
+// The buffer of a stream that cannot be flushed.
+struct UnflushedBuffer : std::streambuf
+{
+    int sync () override { return -1; }
+};
+
+// The buffer of a stream that throws something that is not a std::exception.
+struct NumberBuffer : std::streambuf
+{
+    int_type overflow (int_type) override { throw 5; }
+};
+
 template<class Output, class File>
 static void
 writeFile (File& file, const std::basic_string<typename Output::char_type>& text)
@@ -995,6 +1013,58 @@ testOutputs ()
             writer.write (parseJson (expected));
             writer.finish ();
         }) == JsonError::IO);
+        // The rest is lost, so it must not look complete later.
+        output.left = 1000000;
+        ASSERT_TRUE (getError ([&] { writer.finish (); }) == JsonError::STATE);
+        ASSERT_TRUE (getError ([&] { writer.write (1); }) == JsonError::STATE);
+        ASSERT_TRUE (getError ([&] { writer.endArray (); }) == JsonError::STATE);
+    }
+    // The same for a string that is given to the output without a copy, and
+    // for the last part.
+    for (const std::string& value : { text, std::string ("x") })
+    {
+        LimitedOutput output = { 1 };
+        JsonWriter<LimitedOutput> writer (output);
+        ASSERT_TRUE (getError ([&]
+        {
+            writer.write (value);
+            writer.finish ();
+        }) == JsonError::IO);
+        output.left = 1000000;
+        ASSERT_TRUE (getError ([&] { writer.finish (); }) == JsonError::STATE);
+    }
+
+    // A stream that throws its own exceptions
+    {
+        FullBuffer full;
+        std::ostream stream (&full);
+        stream.exceptions (std::ios::failbit | std::ios::badbit);
+        ASSERT_TRUE (getError ([&] { writeFile<cookjson::StreamOutput> (stream, text); }) == JsonError::IO);
+    }
+    // A tied stream is flushed first.  If it throws, the text is not written,
+    // but the state of the stream does not change.
+    {
+        UnflushedBuffer unflushed;
+        std::ostream tied (&unflushed);
+        tied.exceptions (std::ios::failbit | std::ios::badbit);
+        std::ostringstream stream;
+        stream.tie (&tied);
+        ASSERT_TRUE (getError ([&] { writeFile<cookjson::StreamOutput> (stream, text); }) == JsonError::IO);
+    }
+    {
+        NumberBuffer buffer;
+        std::ostream stream (&buffer);
+        stream.exceptions (std::ios::badbit);
+        int thrown = 0;
+        try
+        {
+            writeFile<cookjson::StreamOutput> (stream, text);
+        }
+        catch (int number)
+        {
+            thrown = number;
+        }
+        ASSERT_EQ (thrown, 5);
     }
 }
 

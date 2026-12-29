@@ -122,8 +122,9 @@ allocator:
 - With an allocator that has state, such as ``cookmem::Allocator``, a value cannot know it, and
   frees nothing by itself. Its memory is freed with that of the allocator, as ``releaseAll ()``
   does, or with ``value.destroy (allocator)``. Values that are removed from an array or object
-  are not freed either. A copy is made with ``Value copy (other, allocator)``, and ``=`` of a
-  value that is not moved does not compile.
+  are not freed either. A value that is passed to a function that adds or sets it, such as
+  ``push_back ()``, is freed if the function throws. A copy is made with
+  ``Value copy (other, allocator)``, and ``=`` of a value that is not moved does not compile.
 
 Moving a value only moves the pointer to its memory, so the memory, such as a context, must not
 end before the value does.

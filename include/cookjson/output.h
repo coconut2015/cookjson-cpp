@@ -213,8 +213,9 @@ public:
         }
         catch (const std::exception&)     // GCOV_EXCL_BR_LINE: others do not get here
         {
-            // With m_stream.exceptions (), it throws at an error.  Its state is
-            // set as without.
+            // With exceptions () of the stream, or of one that is tied to it and
+            // is flushed first.  Then the state of this one does not change.
+            throw JsonException (JsonError::IO, "cannot write the output stream");
         }
         if (!m_stream)
         {

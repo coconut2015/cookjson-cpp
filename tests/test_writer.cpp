@@ -925,6 +925,12 @@ struct FullBuffer : std::streambuf
 {
 };
 
+// The buffer of a stream that cannot be flushed.
+struct UnflushedBuffer : std::streambuf
+{
+    int sync () override { return -1; }
+};
+
 // The buffer of a stream that throws something that is not a std::exception.
 struct NumberBuffer : std::streambuf
 {
@@ -1033,6 +1039,16 @@ testOutputs ()
         FullBuffer full;
         std::ostream stream (&full);
         stream.exceptions (std::ios::failbit | std::ios::badbit);
+        ASSERT_TRUE (getError ([&] { writeFile<cookjson::StreamOutput> (stream, text); }) == JsonError::IO);
+    }
+    // A tied stream is flushed first.  If it throws, the text is not written,
+    // but the state of the stream does not change.
+    {
+        UnflushedBuffer unflushed;
+        std::ostream tied (&unflushed);
+        tied.exceptions (std::ios::failbit | std::ios::badbit);
+        std::ostringstream stream;
+        stream.tie (&tied);
         ASSERT_TRUE (getError ([&] { writeFile<cookjson::StreamOutput> (stream, text); }) == JsonError::IO);
     }
     {

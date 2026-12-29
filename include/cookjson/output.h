@@ -18,6 +18,7 @@
 
 #include <cstddef>
 #include <cstdio>
+#include <exception>
 #include <ostream>
 #include <string>
 
@@ -206,7 +207,15 @@ public:
     void
     write (const Char* text, std::size_t size)
     {
-        m_stream.write (reinterpret_cast<const char*> (text), static_cast<std::streamsize> (size * sizeof (Char)));
+        try
+        {
+            m_stream.write (reinterpret_cast<const char*> (text), static_cast<std::streamsize> (size * sizeof (Char)));
+        }
+        catch (const std::exception&)
+        {
+            // With m_stream.exceptions (), it throws at an error.  Its state is
+            // set as without.
+        }
         if (!m_stream)
         {
             throw JsonException (JsonError::IO, "cannot write the output stream");

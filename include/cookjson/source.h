@@ -18,6 +18,7 @@
 
 #include <cstddef>
 #include <cstdio>
+#include <exception>
 #include <istream>
 #include <memory>
 
@@ -205,6 +206,34 @@ private:
 };
 
 /**
+ * Read bytes from a stream.
+ *
+ * @return  the number of bytes, or 0 at the end of the stream.
+ * @throws  JsonException
+ *          with JsonError::IO if the stream cannot be read.
+ */
+inline std::size_t
+readStream (std::istream& stream, char* data, std::size_t size)
+{
+    try
+    {
+        stream.read (data, static_cast<std::streamsize> (size));
+    }
+    catch (const std::exception&)
+    {
+        // With stream.exceptions (), it can throw at an error and at the end.
+        // Its state and gcount () are set as without.
+    }
+    const std::size_t count = static_cast<std::size_t> (stream.gcount ());
+    // A stream that could not be opened has failbit without eofbit.
+    if (count == 0 && !stream.eof ())
+    {
+        throw JsonException (JsonError::IO, "cannot read the input stream");
+    }
+    return count;
+}
+
+/**
  * Reads UTF-8 from a std::istream.
  *
  * @tparam  Allocator
@@ -252,13 +281,7 @@ public:
     bool
     read (const char*& begin, const char*& end)
     {
-        m_stream.read (m_buffer.data (), static_cast<std::streamsize> (m_buffer.size ()));
-        const std::size_t size = static_cast<std::size_t> (m_stream.gcount ());
-        // A stream that could not be opened has failbit without eofbit.
-        if (size == 0 && !m_stream.eof ())
-        {
-            throw JsonException (JsonError::IO, "cannot read the input stream");
-        }
+        const std::size_t size = readStream (m_stream, m_buffer.data (), m_buffer.size ());
         begin = m_buffer.data ();
         end = begin + size;
         return size > 0;
@@ -505,14 +528,7 @@ public:
     read (const char16_t*& begin, const char16_t*& end)
     {
         char* const space = m_buffer.getSpace ();
-        m_stream.read (space, static_cast<std::streamsize> (m_buffer.getSpaceSize ()));
-        const std::size_t size = static_cast<std::size_t> (m_stream.gcount ());
-        // A stream that could not be opened has failbit without eofbit.
-        if (size == 0 && !m_stream.eof ())
-        {
-            throw JsonException (JsonError::IO, "cannot read the input stream");
-        }
-        return m_buffer.read (size, begin, end);
+        return m_buffer.read (readStream (m_stream, space, m_buffer.getSpaceSize ()), begin, end);
     }
 
 private:

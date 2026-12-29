@@ -17,6 +17,7 @@
 #define COOKJSON_TEST_ALLOCATOR_H
 
 #include <cstddef>
+#include <cstdint>
 #include <memory>
 #include <new>
 
@@ -79,5 +80,25 @@ operator!= (const TestAllocator<T>& a, const TestAllocator<U>& b)
 {
     return a.heap != b.heap;
 }
+
+// An allocator that cannot count more than 65535 items.
+template<class T>
+struct SmallAllocator
+{
+    typedef T               value_type;
+    typedef std::uint16_t   size_type;
+
+    SmallAllocator () {}
+    template<class U>
+    SmallAllocator (const SmallAllocator<U>&) {}
+
+    T* allocate (size_type size) { return std::allocator<T> ().allocate (size); }
+    void deallocate (T* ptr, size_type size) { std::allocator<T> ().deallocate (ptr, size); }
+
+    template<class U>
+    bool operator== (const SmallAllocator<U>&) const { return true; }
+    template<class U>
+    bool operator!= (const SmallAllocator<U>&) const { return false; }
+};
 
 #endif  // COOKJSON_TEST_ALLOCATOR_H

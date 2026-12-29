@@ -159,7 +159,7 @@ private:
         }
         const std::size_t capacity = m_capacity < 16 ? 16 : m_capacity * 2;
         StackAllocator allocator (m_allocator);
-        Value* const stack = std::allocator_traits<StackAllocator>::allocate (allocator, capacity);
+        Value* const stack = cookjson::allocateItems (allocator, capacity);
         // The values are only moved as bytes.  The first time, there are none,
         // and copy_n () does nothing.
         std::copy_n (reinterpret_cast<const unsigned char*> (m_stack), m_size * sizeof (Value),
@@ -175,7 +175,8 @@ private:
         if (m_stack != nullptr)
         {
             StackAllocator allocator (m_allocator);
-            std::allocator_traits<StackAllocator>::deallocate (allocator, m_stack, m_capacity);
+            typedef std::allocator_traits<StackAllocator> Traits;
+            Traits::deallocate (allocator, m_stack, static_cast<typename Traits::size_type> (m_capacity));
         }
     }
 

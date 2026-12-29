@@ -2,8 +2,8 @@ Errors
 ======
 
 Every error is a ``cookjson::JsonException``, which derives from ``std::exception``. The
-only other exceptions are those of your allocator, such as ``std::bad_alloc``, and of
-your own source or output.
+only other exceptions are ``std::bad_alloc``, if there is not enough memory or your allocator
+cannot allocate that much, and those of your own allocator, source or output.
 
 .. literalinclude:: ../../tests/docs/errors.cpp
    :language: cpp

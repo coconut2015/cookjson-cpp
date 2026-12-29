@@ -13,12 +13,18 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+#include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <iostream>
+#include <limits>
+#include <memory>
+#include <new>
 #include <string>
 
 #include <cookjson.h>
 
+#include "test_allocator.h"
 #include "unittest.h"
 
 using cookjson::JsonError;
@@ -136,6 +142,86 @@ testDocument ()
     ASSERT_EQ (toUtf8 (cookjson::toJson (value)), json);
 }
 
+// An allocator that must not be used, since the size is checked first.
+struct UnusedAllocator
+{
+    typedef char value_type;
+
+    char* allocate (std::size_t) { std::cerr << "allocated" << std::endl; std::exit (1); }
+    void deallocate (char*, std::size_t) {}
+    std::size_t max_size () const { return (std::numeric_limits<std::size_t>::max) (); }
+};
+
+// A size that is too large for a std::size_t must not become a small one.
+static void
+testBufferSize ()
+{
+    const std::string text = "a text that has to stay";
+    cookjson::Buffer<char, std::allocator<char> > buffer ((std::allocator<char> ()));
+    buffer.append (text.data (), text.size ());
+    // These add up to 0, and to less than what is in the buffer.
+    const std::size_t max = (std::numeric_limits<std::size_t>::max) ();
+    for (const std::size_t extra : { max - text.size () + 1, max })
+    {
+        bool failed = false;
+        try
+        {
+            buffer.prepare (extra);
+        }
+        catch (const std::bad_alloc&)
+        {
+            failed = true;
+        }
+        ASSERT_TRUE (failed);
+        ASSERT_EQ (std::string (buffer.data (), buffer.size ()), text);
+    }
+    buffer.append (text.data (), text.size ());
+    ASSERT_EQ (std::string (buffer.data (), buffer.size ()), text + text);
+
+    // Pointers in a larger block could not be subtracted.
+    UnusedAllocator unused;
+    bool rejected = false;
+    try
+    {
+        cookjson::allocateItems (unused, max / 2 + 1);
+    }
+    catch (const std::bad_alloc&)
+    {
+        rejected = true;
+    }
+    ASSERT_TRUE (rejected);
+
+    // The same for the size_type of the allocator, when the size is doubled.
+    cookjson::Buffer<char, SmallAllocator<char> > small ((SmallAllocator<char> ()));
+    cookjson::Stack<char, SmallAllocator<char> > stack ((SmallAllocator<char> ()));
+    std::size_t failures = 0;
+    try
+    {
+        for (int i = 0; i < 70000; ++i)
+        {
+            small.push ('a');
+        }
+    }
+    catch (const std::bad_alloc&)
+    {
+        ++failures;
+    }
+    try
+    {
+        for (int i = 0; i < 70000; ++i)
+        {
+            stack.push ('b');
+        }
+    }
+    catch (const std::bad_alloc&)
+    {
+        ++failures;
+    }
+    ASSERT_EQ (failures, 2u);
+    ASSERT_EQ (std::string (small.data (), small.size ()), std::string (32768, 'a'));
+    ASSERT_TRUE (stack.size () == 32768 && stack.back () == 'b');
+}
+
 int
 main ()
 {
@@ -143,6 +229,7 @@ main ()
     testCodePoints ();
     testInvalid ();
     testDocument ();
+    testBufferSize ();
     std::cout << "All tests passed." << std::endl;
     return 0;
 }

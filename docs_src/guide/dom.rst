@@ -88,7 +88,9 @@ Comparing
    :lines: 17-18
 
 - Numbers are equal if they have the same value, so ``2`` and ``2.0`` are.
-- The order of the keys of an object does not matter. If it is the same, comparing is faster.
+- The order of the keys of an object does not matter, except for those that are the same:
+  ``{"a":1,"a":2}`` and ``{"a":2,"a":1}`` are not equal. If all keys are in the same order,
+  comparing is faster.
 
 Files, and parts of a document
 ------------------------------

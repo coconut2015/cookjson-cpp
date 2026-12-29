@@ -298,7 +298,8 @@ root["tags"].getArray ().push_back ("blue");
 * `root.findPointer ("/items/0/id")` finds a value with a JSON Pointer (RFC 6901), or returns
   `nullptr`.  `setPointer ()` sets one and creates what is missing on the way, and
   `removePointer ()` removes one.
-* `==` compares values with everything in them.  The order of the keys does not matter.
+* `==` compares values with everything in them.  The order of the keys does not matter, except
+  for those that are the same.
 * Reading a value as the wrong type throws.  `getType ()`, `isString ()` and such tell the type.
 * `getArray ()` and `getObject ()` return views with `size ()`, `[]`, `begin ()`,
   `push_back ()` and such.  Each array and object is one block of memory.  A `JsonObject` keeps

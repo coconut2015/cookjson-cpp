@@ -17,6 +17,7 @@
 #include <cstdint>
 #include <cstring>
 #include <fstream>
+#include <functional>
 #include <iterator>
 #include <limits>
 #include <memory>
@@ -835,6 +836,50 @@ testValueFreed ()
     ASSERT_EQ (heap.bytes, 0u);
 }
 
+// An allocator that cannot count as many items as a std::size_t.
+static void
+testSmallAllocator ()
+{
+    typedef cookjson::BasicJsonValue<char, SmallAllocator<char> > Value;
+    const auto isOutOfMemory = [] (const std::function<void ()>& function)
+    {
+        try
+        {
+            function ();
+        }
+        catch (const std::bad_alloc&)
+        {
+            return true;
+        }
+        return false;
+    };
+    const std::string text (65535, 'a');
+    const std::string longer (65536 + 100, 'a');
+    ASSERT_TRUE (Value (text).getString () == text);
+    ASSERT_TRUE (isOutOfMemory ([&] { Value value (longer); }));
+
+    Value list = Value::createArray ();
+    list.getArray ().push_back (1);
+    ASSERT_TRUE (isOutOfMemory ([&] { list.getArray ().reserve (65536 + 1); }));
+    ASSERT_TRUE (isOutOfMemory ([&] { for (;;) { list.getArray ().push_back (2); } }));
+    ASSERT_TRUE (list.size () > 1000 && list[0].getInt () == 1);
+    ASSERT_TRUE (list[list.size () - 1].getInt () == 2);
+
+    // The stack of the values that are read
+    std::string json = "[0";
+    for (int i = 0; i < 70000; ++i)
+    {
+        json += ",0";
+    }
+    json += ']';
+    ASSERT_TRUE (isOutOfMemory ([&]
+    {
+        MemorySource source (json);
+        JsonReader<MemorySource, SmallAllocator<char> > reader (source);
+        readValue (reader);
+    }));
+}
+
 // The most items in a string, array or object.
 static void
 testLimits ()
@@ -1247,6 +1292,7 @@ main (int argc, const char* argv[])
     testStatelessMemory ();
     testMemory ();
     testValueFreed ();
+    testSmallAllocator ();
     testMovedMembers ();
     testLimits ();
     testLongContainers ();

@@ -16,7 +16,6 @@
 #ifndef COOKJSON_BUFFER_H
 #define COOKJSON_BUFFER_H
 
-#include <algorithm>
 #include <cstddef>
 #include <cstring>
 #include <limits>
@@ -54,7 +53,8 @@ allocateItems (Allocator& allocator, std::size_t count)
     typedef std::allocator_traits<Allocator>    Traits;
     const std::size_t max = static_cast<std::size_t> ((std::numeric_limits<std::ptrdiff_t>::max) ()) /
                             sizeof (typename Traits::value_type);
-    if (count > (std::min<std::size_t>) (max, Traits::max_size (allocator)))
+    const std::size_t allocatorMax = Traits::max_size (allocator);
+    if (count > max || count > allocatorMax)
     {
         throw std::bad_alloc ();
     }

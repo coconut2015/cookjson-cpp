@@ -39,6 +39,16 @@
 namespace cookjson
 {
 
+/** Throws std::bad_alloc if a number of items is more than one of the limits. */
+inline void
+checkItemCount (std::size_t count, std::size_t max, std::size_t allocatorMax)
+{
+    if (count > max || count > allocatorMax)
+    {
+        throw std::bad_alloc ();
+    }
+}
+
 /**
  * Allocate memory for items, which are not constructed.
  *
@@ -53,11 +63,7 @@ allocateItems (Allocator& allocator, std::size_t count)
     typedef std::allocator_traits<Allocator>    Traits;
     const std::size_t max = static_cast<std::size_t> ((std::numeric_limits<std::ptrdiff_t>::max) ()) /
                             sizeof (typename Traits::value_type);
-    const std::size_t allocatorMax = Traits::max_size (allocator);
-    if (count > max || count > allocatorMax)
-    {
-        throw std::bad_alloc ();
-    }
+    checkItemCount (count, max, Traits::max_size (allocator));
     return Traits::allocate (allocator, static_cast<typename Traits::size_type> (count));
 }
 

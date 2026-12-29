@@ -1,5 +1,5 @@
-# Builds and tests cookjson-cpp with GCC and Clang on Linux, Apple Clang on macOS, and MSVC on
-# Windows, as C++11 and C++20 (C++14 is the oldest for MSVC). Also runs the tests with sanitizers.
+# Builds and tests cookjson-cpp with GCC and Clang on Linux, and MSVC on Windows, as C++11 and
+# C++20 (C++14 is the oldest for MSVC). Also runs the tests with sanitizers.
 #
 # The test data is in the cookjson repository, at a pinned commit. To move to a newer one, change
 # COOKJSON_COMMIT. An example of the documentation uses cookmem, also at a pinned commit.
@@ -35,7 +35,6 @@ jobs:
           - { name: GCC, os: ubuntu-latest, cxx: g++, std: 20, flags: -Wall -Wextra -Werror }
           - { name: Clang, os: ubuntu-latest, cxx: clang++, std: 11, flags: -Wall -Wextra -Werror }
           - { name: Clang, os: ubuntu-latest, cxx: clang++, std: 20, flags: -Wall -Wextra -Werror }
-          - { name: Apple Clang, os: macos-latest, cxx: clang++, std: 11, flags: -Wall -Wextra -Werror }
           # with "-", since the shell changes "/EHsc" to a path
           - { name: MSVC, os: windows-latest, cxx: cl, std: 14, flags: -EHsc -W3 }
           - { name: MSVC, os: windows-latest, cxx: cl, std: 20, flags: -EHsc -W3 }

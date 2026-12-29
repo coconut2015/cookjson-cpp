@@ -15,6 +15,7 @@
  */
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <iostream>
 #include <limits>
 #include <memory>
@@ -141,6 +142,16 @@ testDocument ()
     ASSERT_EQ (toUtf8 (cookjson::toJson (value)), json);
 }
 
+// An allocator that must not be used, since the size is checked first.
+struct UnusedAllocator
+{
+    typedef char value_type;
+
+    char* allocate (std::size_t) { std::cerr << "allocated" << std::endl; std::exit (1); }
+    void deallocate (char*, std::size_t) {}
+    std::size_t max_size () const { return (std::numeric_limits<std::size_t>::max) (); }
+};
+
 // A size that is too large for a std::size_t must not become a small one.
 static void
 testBufferSize ()
@@ -166,6 +177,19 @@ testBufferSize ()
     }
     buffer.append (text.data (), text.size ());
     ASSERT_EQ (std::string (buffer.data (), buffer.size ()), text + text);
+
+    // Pointers in a larger block could not be subtracted.
+    UnusedAllocator unused;
+    bool rejected = false;
+    try
+    {
+        cookjson::allocateItems (unused, max / 2 + 1);
+    }
+    catch (const std::bad_alloc&)
+    {
+        rejected = true;
+    }
+    ASSERT_TRUE (rejected);
 
     // The same for the size_type of the allocator, when the size is doubled.
     cookjson::Buffer<char, SmallAllocator<char> > small ((SmallAllocator<char> ()));

@@ -124,7 +124,7 @@ public:
         {
             throw std::bad_alloc ();
         }
-        T* const data = allocateItems (static_cast<Allocator&> (*this), size);
+        T* const data = cookjson::allocateItems (static_cast<Allocator&> (*this), size);
         if (keep != 0)
         {
             std::memcpy (static_cast<void*> (data), static_cast<const void*> (m_data), keep * sizeof (T));

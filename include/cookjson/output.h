@@ -211,7 +211,7 @@ public:
         {
             m_stream.write (reinterpret_cast<const char*> (text), static_cast<std::streamsize> (size * sizeof (Char)));
         }
-        catch (const std::exception&)
+        catch (const std::exception&)     // GCOV_EXCL_BR_LINE: others do not get here
         {
             // With m_stream.exceptions (), it throws at an error.  Its state is
             // set as without.

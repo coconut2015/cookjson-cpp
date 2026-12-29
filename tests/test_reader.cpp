@@ -1593,6 +1593,32 @@ testStreamExceptions ()
     }
 }
 
+// The buffer of a stream that throws something else.
+struct NumberBuffer : std::streambuf
+{
+    int_type underflow () override { throw 5; }
+};
+
+static void
+testOtherException ()
+{
+    NumberBuffer buffer;
+    std::istream stream (&buffer);
+    stream.exceptions (std::ios::badbit);
+    cookjson::StreamSource<> source (stream);
+    JsonReader<cookjson::StreamSource<> > reader (source);
+    int thrown = 0;
+    try
+    {
+        reader.next ();
+    }
+    catch (int number)
+    {
+        thrown = number;
+    }
+    ASSERT_EQ (thrown, 5);
+}
+
 // Parse the files of the cookjson repository.
 static void
 testFiles (const std::string& dir)
@@ -1700,6 +1726,7 @@ main (int argc, const char* argv[])
     testReadError<cookjson::Utf16FileSource<> > ();
     testUtf16Bytes ();
     testStreamExceptions ();
+    testOtherException ();
     testFiles (argv[1]);
     std::cout << "All tests passed." << std::endl;
     return 0;

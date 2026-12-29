@@ -925,6 +925,12 @@ struct FullBuffer : std::streambuf
 {
 };
 
+// The buffer of a stream that throws something that is not a std::exception.
+struct NumberBuffer : std::streambuf
+{
+    int_type overflow (int_type) override { throw 5; }
+};
+
 template<class Output, class File>
 static void
 writeFile (File& file, const std::basic_string<typename Output::char_type>& text)
@@ -1028,6 +1034,21 @@ testOutputs ()
         std::ostream stream (&full);
         stream.exceptions (std::ios::failbit | std::ios::badbit);
         ASSERT_TRUE (getError ([&] { writeFile<cookjson::StreamOutput> (stream, text); }) == JsonError::IO);
+    }
+    {
+        NumberBuffer buffer;
+        std::ostream stream (&buffer);
+        stream.exceptions (std::ios::badbit);
+        int thrown = 0;
+        try
+        {
+            writeFile<cookjson::StreamOutput> (stream, text);
+        }
+        catch (int number)
+        {
+            thrown = number;
+        }
+        ASSERT_EQ (thrown, 5);
     }
 }
 

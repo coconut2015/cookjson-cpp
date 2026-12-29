@@ -219,7 +219,7 @@ readStream (std::istream& stream, char* data, std::size_t size)
     {
         stream.read (data, static_cast<std::streamsize> (size));
     }
-    catch (const std::exception&)
+    catch (const std::exception&)     // GCOV_EXCL_BR_LINE: others do not get here
     {
         // With stream.exceptions (), it can throw at an error and at the end.
         // Its state and gcount () are set as without.

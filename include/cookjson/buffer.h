@@ -16,9 +16,12 @@
 #ifndef COOKJSON_BUFFER_H
 #define COOKJSON_BUFFER_H
 
+#include <algorithm>
 #include <cstddef>
 #include <cstring>
+#include <limits>
 #include <memory>
+#include <new>
 #include <type_traits>
 
 // COOKJSON_INLINE is for the code of every event, which the compilers do not
@@ -36,6 +39,27 @@
 
 namespace cookjson
 {
+
+/**
+ * Allocate memory for items, which are not constructed.
+ *
+ * @throws  std::bad_alloc
+ *          also if the size does not fit in the size_type of the allocator,
+ *          which can be smaller than std::size_t, or in std::ptrdiff_t.
+ */
+template<class Allocator>
+inline typename std::allocator_traits<Allocator>::pointer
+allocateItems (Allocator& allocator, std::size_t count)
+{
+    typedef std::allocator_traits<Allocator>    Traits;
+    const std::size_t max = static_cast<std::size_t> ((std::numeric_limits<std::ptrdiff_t>::max) ()) /
+                            sizeof (typename Traits::value_type);
+    if (count > (std::min<std::size_t>) (max, Traits::max_size (allocator)))
+    {
+        throw std::bad_alloc ();
+    }
+    return Traits::allocate (allocator, static_cast<typename Traits::size_type> (count));
+}
 
 /**
  * A block of memory for simple items, such as characters, which it does not
@@ -89,11 +113,18 @@ public:
      * @param   keep
      *          the number of the first items to keep, which is at most both
      *          sizes.  The rest are not set.
+     * @throws  std::bad_alloc
+     *          if there is not enough memory, or if size is less than keep,
+     *          since the caller made it too large for a std::size_t.
      */
     void
     resize (std::size_t size, std::size_t keep)
     {
-        T* const data = Traits::allocate (*this, size);
+        if (size < keep)
+        {
+            throw std::bad_alloc ();
+        }
+        T* const data = allocateItems (static_cast<Allocator&> (*this), size);
         if (keep != 0)
         {
             std::memcpy (static_cast<void*> (data), static_cast<const void*> (m_data), keep * sizeof (T));
@@ -109,7 +140,7 @@ private:
     {
         if (m_data != nullptr)
         {
-            Traits::deallocate (*this, m_data, m_size);
+            Traits::deallocate (*this, m_data, static_cast<typename Traits::size_type> (m_size));
         }
     }
 

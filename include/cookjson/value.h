@@ -1639,7 +1639,7 @@ private:
     {
         static_assert (std::is_pointer<typename Traits<T>::pointer>::value, "the allocator must return normal pointers");
         RebindAllocator<T> rebound (allocator);
-        return Traits<T>::allocate (rebound, count);
+        return cookjson::allocateItems (rebound, count);
     }
 
     template<class T>
@@ -1647,7 +1647,7 @@ private:
     deallocateItems (const Allocator& allocator, T* items, std::size_t count) noexcept
     {
         RebindAllocator<T> rebound (allocator);
-        Traits<T>::deallocate (rebound, items, count);
+        Traits<T>::deallocate (rebound, items, static_cast<typename Traits<T>::size_type> (count));
     }
 
     /** Throws if a string, array or object cannot have this many items. */

@@ -442,8 +442,8 @@ public:
     /**
      * Get the encoding of the input.
      *
-     * @return  the encoding, which is known after the first read ().  It is
-     *          UNKNOWN before.
+     * @return  the encoding, which is known after the first read () that does
+     *          not fail.  It is UNKNOWN before.
      * @since   1.0
      */
     Encoding getEncoding () const { return m_encoding; }

@@ -77,7 +77,7 @@ public:
      *          the first bytes.
      * @param   size
      *          the number of them, which is 4 unless the document is shorter,
-     *          or the first 2 are enough.
+     *          or fewer are enough.
      * @param   bomSize
      *          set to the size of the byte order mark, or 0.
      * @return  the encoding.
@@ -431,6 +431,7 @@ public:
       m_eof (false),
       m_passOn (false),
       m_units (false),
+      m_headSize (0),
       m_restSize (0)
     {
     }
@@ -554,40 +555,45 @@ private:
     void
     start ()
     {
-        m_started = true;
-        std::size_t size = 0;
-        while (size < 4 && fetch ())
+        // If the source throws, the next read () goes on from here.
+        while (m_headSize < 4 && fetch ())
         {
-            while (size < 4 && m_pos != m_end)
+            while (m_headSize < 4 && m_pos != m_end)
             {
-                m_head[size++] = *m_pos++;
+                m_head[m_headSize++] = *m_pos++;
             }
-            if (isAscii (size))
+            if (isEncodingCertain ())
             {
                 break;
             }
         }
+        m_started = true;
         // The rest of the last chunk comes after the first bytes.
         m_savedPos = m_pos;
         m_savedEnd = m_end;
 
         std::size_t bomSize;
-        m_encoding = Transcoder::detect (m_head, size, bomSize);
+        m_encoding = Transcoder::detect (m_head, m_headSize, bomSize);
         m_pos = m_head + bomSize;
-        m_end = m_head + size;
+        m_end = m_head + m_headSize;
         const bool utf16 = m_encoding != Encoding::UTF8;
         m_passOn = m_encoding == Encoding::UTF8 && sizeof (Char) == 1;
         m_units = utf16 && sizeof (Char) == 2;
     }
 
     /**
-     * Check if the first two bytes show that this is UTF-8.  More are not
-     * needed then, and there may be no more yet, such as after [].
+     * Check if more bytes cannot change the encoding.  Then they are not read
+     * yet, since the source may have to wait for them, such as after [].
      */
     bool
-    isAscii (std::size_t size) const
+    isEncodingCertain () const
     {
-        return size >= 2 && m_head[0] != 0 && m_head[0] < 0x80 && m_head[1] != 0;
+        if (m_headSize < 2 || m_head[0] >= 0x80)
+        {
+            return false;       // It can be a byte order mark.
+        }
+        // UTF-8 or UTF-16BE, or UTF-16LE
+        return m_head[1] != 0 || (m_headSize > 2 && m_head[0] != 0 && m_head[2] != 0);
     }
 
     /** Get the next chunk of bytes that is not empty. */
@@ -632,6 +638,7 @@ private:
     bool                    m_units;        // UTF-16 to UTF-16
     unsigned char           m_head[4];      // the first bytes
     unsigned char           m_rest[4];      // a character that is not complete
+    std::size_t             m_headSize;
     std::size_t             m_restSize;
 };
 

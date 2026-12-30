@@ -80,12 +80,13 @@ be little or big endian, and there can be a byte order mark or not:
    :language: text
 
 - The encoding is found from the byte order mark. Without one, it is found from the zeros in the
-  first 4 bytes, since JSON starts with an ASCII character.
+  first bytes, at most 4, since JSON starts with an ASCII character.
 - ``getEncoding ()`` tells the encoding after the first ``read ()``. Before, it is
   ``Encoding::UNKNOWN``, which is also the value of ``Encoding ()``.
 - UTF-8 is passed on to a reader of UTF-8 as it is, and UTF-16 to a reader of UTF-16 only gets
   its bytes in the right order. Everything else is converted, and has to be valid, or there is an
-  exception with ``JsonError::SYNTAX``.
+  exception with ``JsonError::SYNTAX``, or ``JsonError::UNEXPECTED_EOF`` if the input ends inside
+  of a character.
 - Columns and offsets count the characters that the reader gets, so they are for the converted
   text, and do not include the byte order mark. Text that cannot be converted has no position.
 

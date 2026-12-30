@@ -76,7 +76,8 @@ public:
      * @param   bytes
      *          the first bytes.
      * @param   size
-     *          the number of them, which is 4 unless the document is shorter.
+     *          the number of them, which is 4 unless the document is shorter,
+     *          or the first 2 are enough.
      * @param   bomSize
      *          set to the size of the byte order mark, or 0.
      * @return  the encoding.
@@ -380,6 +381,9 @@ private:
  * order of its bytes changed.  These are not checked, as with other sources.
  * Text that has to be converted has to be valid.
  *
+ * Columns and offsets of the reader count the characters that it gets, so the
+ * byte order mark does not count.
+ *
  * @tparam  Char
  *          char for UTF-8, or char16_t for UTF-16.
  * @tparam  ByteSource
@@ -479,48 +483,64 @@ public:
             return true;
         }
 
-        Char* out = m_buffer.data ();
-        Char* const last = out + m_buffer.size () - 4;
-        while (out <= last)
+        Char* const first = m_buffer.data ();
+        Char* const last = first + m_buffer.size () - 4;
+        Char* out = first;
+        try
         {
-            std::uint32_t code;
-            if (m_restSize != 0)
+            while (out <= last)
             {
-                // Complete the character at the end of the last chunk.
-                if (m_pos == m_end && !fetch ())
+                // Text that is converted is given to the reader before more is
+                // read, since the reader may not need more, and the source may
+                // have to wait for it.
+                if (m_pos == m_end && (out != first || !fetch ()))
                 {
-                    throw JsonException (JsonError::UNEXPECTED_EOF, "the input ends inside of a character");
-                }
-                // The byte counts only once it is decoded, so that after an
-                // exception the next read () throws it again.  4 bytes are
-                // always enough to decode.
-                m_rest[m_restSize] = *m_pos;
-                const std::size_t restSize = m_restSize + 1;
-                const std::size_t decoded = Transcoder::decode (m_encoding, m_units, m_rest, m_rest + restSize, code);
-                ++m_pos;
-                m_restSize = decoded == 0 ? restSize : 0;
-                if (decoded == 0)
-                {
-                    continue;
-                }
-            }
-            else
-            {
-                if (m_pos == m_end && !fetch ())
-                {
+                    if (out == first && m_restSize != 0)
+                    {
+                        throw JsonException (JsonError::UNEXPECTED_EOF, "the input ends inside of a character");
+                    }
                     break;
                 }
-                const std::size_t size = Transcoder::decode (m_encoding, m_units, m_pos, m_end, code);
-                if (size == 0)
+                std::uint32_t code;
+                if (m_restSize != 0)
                 {
-                    m_restSize = static_cast<std::size_t> (m_end - m_pos);
-                    std::memcpy (m_rest, m_pos, m_restSize);
-                    m_pos = m_end;
-                    continue;
+                    // Complete the character at the end of the last chunk.  The
+                    // byte counts only once it is decoded, so that after an
+                    // exception the next read () throws it again.  4 bytes are
+                    // always enough to decode.
+                    m_rest[m_restSize] = *m_pos;
+                    const std::size_t restSize = m_restSize + 1;
+                    const std::size_t decoded = Transcoder::decode (m_encoding, m_units, m_rest, m_rest + restSize, code);
+                    ++m_pos;
+                    m_restSize = decoded == 0 ? restSize : 0;
+                    if (decoded == 0)
+                    {
+                        continue;
+                    }
                 }
-                m_pos += size;
+                else
+                {
+                    const std::size_t size = Transcoder::decode (m_encoding, m_units, m_pos, m_end, code);
+                    if (size == 0)
+                    {
+                        m_restSize = static_cast<std::size_t> (m_end - m_pos);
+                        std::memcpy (m_rest, m_pos, m_restSize);
+                        m_pos = m_end;
+                        continue;
+                    }
+                    m_pos += size;
+                }
+                out = Transcoder::encode (code, out);
             }
-            out = Transcoder::encode (code, out);
+        }
+        catch (...)
+        {
+            // The text before the error comes first.  The next read () throws
+            // the error again.
+            if (out == first)
+            {
+                throw;
+            }
         }
         begin = m_buffer.data ();
         end = out;
@@ -536,7 +556,7 @@ private:
     {
         m_started = true;
         std::size_t size = 0;
-        while (size < 4 && fetch ())
+        while (size < 4 && !isAscii (size) && fetch ())
         {
             while (size < 4 && m_pos != m_end)
             {
@@ -554,6 +574,16 @@ private:
         const bool utf16 = m_encoding != Encoding::UTF8;
         m_passOn = m_encoding == Encoding::UTF8 && sizeof (Char) == 1;
         m_units = utf16 && sizeof (Char) == 2;
+    }
+
+    /**
+     * Check if the first two bytes show that this is UTF-8.  More are not
+     * needed then, and there may be no more yet, such as after [].
+     */
+    bool
+    isAscii (std::size_t size) const
+    {
+        return size >= 2 && m_head[0] != 0 && m_head[0] < 0x80 && m_head[1] != 0;
     }
 
     /** Get the next chunk of bytes that is not empty. */

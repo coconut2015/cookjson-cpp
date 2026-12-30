@@ -86,6 +86,8 @@ be little or big endian, and there can be a byte order mark or not:
 - UTF-8 is passed on to a reader of UTF-8 as it is, and UTF-16 to a reader of UTF-16 only gets
   its bytes in the right order. Everything else is converted, and has to be valid, or there is an
   exception with ``JsonError::SYNTAX``.
+- Columns and offsets count the characters that the reader gets, so they are for the converted
+  text, and do not include the byte order mark. Text that cannot be converted has no position.
 
 ``EncodedOutput<>`` and ``Utf16EncodedOutput<>`` do the opposite for a writer of UTF-8 or UTF-16.
 They write the bytes of the encoding that is given to an output of bytes. With the ``writeBOM``

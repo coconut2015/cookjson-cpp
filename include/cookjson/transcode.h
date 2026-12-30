@@ -556,11 +556,15 @@ private:
     {
         m_started = true;
         std::size_t size = 0;
-        while (size < 4 && !isAscii (size) && fetch ())
+        while (size < 4 && fetch ())
         {
             while (size < 4 && m_pos != m_end)
             {
                 m_head[size++] = *m_pos++;
+            }
+            if (isAscii (size))
+            {
+                break;
             }
         }
         // The rest of the last chunk comes after the first bytes.

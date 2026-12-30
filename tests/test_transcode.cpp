@@ -408,6 +408,12 @@ testReader ()
         ASSERT_TRUE (cookjson::readValue (reader16) == cookjson::parseJson (cookjson::toUtf16 (utf8)));
     }
 
+    // A document that is shorter than the bytes to find the encoding
+    cookjson::MemorySource digit ("1");
+    AutoSource<cookjson::MemorySource> digitSource (digit);
+    JsonReader<AutoSource<cookjson::MemorySource> > digitReader (digitSource);
+    ASSERT_EQ (cookjson::readValue (digitReader).getInt<int> (), 1);
+
     // Errors of the reader are found after the conversion.
     const std::string bad = encode (U"[1,]", Encoding::UTF16BE, false);
     ASSERT_EQ (getError ([&]

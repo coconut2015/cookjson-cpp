@@ -19,6 +19,7 @@
 #include <iostream>
 #include <sstream>
 #include <string>
+#include <vector>
 
 #include <cookjson.h>
 
@@ -196,15 +197,18 @@ template<class Char>
 static int
 readError (const std::string& bytes)
 {
-    return getError ([&]
+    int errors[2];
+    for (int i = 0; i < 2; ++i)
     {
-        for (const std::size_t chunk : std::initializer_list<std::size_t> { 1, 1000 })
+        errors[i] = getError ([&]
         {
-            ChunkSource chunks (bytes, chunk);
+            ChunkSource chunks (bytes, i == 0 ? 1 : 1000);
             cookjson::BasicAutoSource<Char, ChunkSource> source (chunks);
             readAll (source);
-        }
-    });
+        });
+    }
+    ASSERT_EQ (errors[0], errors[1]);
+    return errors[0];
 }
 
 static const int SYNTAX = static_cast<int> (JsonError::SYNTAX);
@@ -407,6 +411,12 @@ testReader ()
         ASSERT_TRUE (cookjson::readValue (reader16) == cookjson::parseJson (cookjson::toUtf16 (utf8)));
     }
 
+    // A document that is shorter than the bytes to find the encoding
+    cookjson::MemorySource digit ("1");
+    AutoSource<cookjson::MemorySource> digitSource (digit);
+    JsonReader<AutoSource<cookjson::MemorySource> > digitReader (digitSource);
+    ASSERT_EQ (cookjson::readValue (digitReader).getInt<int> (), 1);
+
     // Errors of the reader are found after the conversion.
     const std::string bad = encode (U"[1,]", Encoding::UTF16BE, false);
     ASSERT_EQ (getError ([&]
@@ -514,6 +524,126 @@ testWrite ()
     swapped.write (lone, 1);
 }
 
+// Gives chunks, and then fails, as a connection that is lost.
+struct LostSource
+{
+    explicit LostSource (std::initializer_list<std::string> list) : chunks (list), count (0) {}
+
+    bool
+    read (const char*& begin, const char*& end)
+    {
+        if (count == chunks.size ())
+        {
+            throw JsonException (JsonError::IO, "lost");
+        }
+        begin = chunks[count].data ();
+        end = begin + chunks[count].size ();
+        ++count;
+        return true;
+    }
+
+    std::vector<std::string>    chunks;
+    std::size_t                 count;
+};
+
+// Read a value, and get the error of what follows.
+template<class Char>
+static int
+readBeforeError (LostSource& source, const std::string& expected)
+{
+    typedef cookjson::BasicAutoSource<Char, LostSource> Source;
+    Source converted (source);
+    JsonReader<Source> reader (converted);
+    std::basic_string<Char> text;
+    text = cookjson::toJson (cookjson::readValue (reader));
+    ASSERT_TRUE (text == toChars<Char> (expected));
+    ASSERT_EQ (source.count, source.chunks.size ());
+    return getError ([&] { reader.finish (); });
+}
+
+// A source is not read before its text is needed, and an error comes after the
+// text before it.
+static void
+testReadAhead ()
+{
+    const int io = static_cast<int> (JsonError::IO);
+    for (const Encoding encoding : ENCODINGS)
+    {
+        const std::string first = encode (U"[\"\u4e2d", encoding, false);
+        const std::string second = encode (U"\", 12]", encoding, false);
+        const std::string expected = "[\"\xe4\xb8\xad\",12]";
+        LostSource source8 = LostSource ({ first, second });
+        ASSERT_EQ (readBeforeError<char> (source8, expected), io);
+        LostSource source16 = LostSource ({ first, second });
+        ASSERT_EQ (readBeforeError<char16_t> (source16, expected), io);
+
+        // A chunk that ends inside of a character
+        LostSource split = LostSource ({ (first + second).substr (0, first.size () - 1),
+                                         (first + second).substr (first.size () - 1) });
+        ASSERT_EQ (readBeforeError<char16_t> (split, expected), io);
+    }
+
+    // Fewer than 4 bytes can be enough to find the encoding.
+    LostSource small = LostSource ({ "[", "]" });
+    ASSERT_EQ (readBeforeError<char> (small, "[]"), io);
+    LostSource small16 = LostSource ({ "[]" });
+    ASSERT_EQ (readBeforeError<char16_t> (small16, "[]"), io);
+
+    for (const std::string& start : { std::string ("\0[", 2), std::string ("[\0]", 3) })
+    {
+        LostSource lost = LostSource ({ start });
+        AutoSource<LostSource> converted (lost);
+        JsonReader<AutoSource<LostSource> > startReader (converted);
+        ASSERT_TRUE (startReader.next () == cookjson::Event::START_ARRAY);
+    }
+    // All combinations of the bytes that matter give the encoding of 4 bytes.
+    const std::string values ("\0[\xef\xbb\xbf\xfe\xff", 7);
+    for (std::size_t i = 0; i < 7 * 7 * 7 * 7; ++i)
+    {
+        const std::string head = { values[i % 7], values[i / 7 % 7], values[i / 49 % 7], values[i / 343] };
+        std::size_t bomSize;
+        const Encoding expected =
+            cookjson::Transcoder::detect (reinterpret_cast<const unsigned char*> (head.data ()), 4, bomSize);
+        ChunkSource bytes (head, 1);
+        AutoSource<ChunkSource> converted (bytes);
+        getError ([&] { readAll (converted); });
+        ASSERT_TRUE (converted.getEncoding () == expected);
+    }
+
+    // A source that fails before the encoding is known can be read again.
+    LostSource retried = LostSource ({ "[" });
+    AutoSource<LostSource> retriedSource (retried);
+    const char* begin;
+    const char* end;
+    ASSERT_EQ (getError ([&] { retriedSource.read (begin, end); }), io);
+    ASSERT_EQ (getError ([&] { retriedSource.read (begin, end); }), io);
+    retried.chunks.push_back ("]");
+    ASSERT_TRUE (retriedSource.read (begin, end));
+    ASSERT_EQ (std::string (begin, end), "[]");
+
+    // Text after the value that is not valid, or not complete
+    LostSource invalid = LostSource ({ "[1, 2] \xff" });
+    Utf16AutoSource<LostSource> invalidSource (invalid);
+    JsonReader<Utf16AutoSource<LostSource> > invalidReader (invalidSource);
+    ASSERT_TRUE (cookjson::toJson (cookjson::readValue (invalidReader)) == u"[1,2]");
+    try
+    {
+        invalidReader.finish ();
+        ASSERT_TRUE (false);
+    }
+    catch (const JsonException& ex)
+    {
+        // This is from the conversion, and not from the reader.
+        ASSERT_EQ (std::string (ex.what ()), "the input is not valid UTF-8");
+    }
+    const std::string cut = "[1, 2] \xe4\xb8";
+    ChunkSource chunks (cut, 100);
+    Utf16AutoSource<ChunkSource> source (chunks);
+    JsonReader<Utf16AutoSource<ChunkSource> > reader (source);
+    ASSERT_TRUE (cookjson::toJson (cookjson::readValue (reader)) == u"[1,2]");
+    ASSERT_EQ (getError ([&] { reader.finish (); }), EOF_ERROR);
+}
+
 int
 main ()
 {
@@ -521,6 +651,7 @@ main ()
     testInvalid ();
     testUnsupported ();
     testReader ();
+    testReadAhead ();
     testWrite ();
     std::cout << "All tests passed." << std::endl;
     return 0;

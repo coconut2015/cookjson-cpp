@@ -615,6 +615,21 @@ testErrors ()
                "START_ARRAY@1:1:0\n"
                "VALUE_NUMBER@1:2:1=1\n"
                "error line 1, column 3, offset 2: unexpected end of input\n");
+
+    // The position is the character that should be the second half of a
+    // surrogate pair, or the end of an escape sequence that is the wrong half.
+    const std::string unpaired = ": unpaired surrogate in a \\u escape sequence\n";
+    ASSERT_EQ (parse ("\"\\ud800x\""), "error line 1, column 8, offset 7" + unpaired);
+    ASSERT_EQ (parse ("\"\\ud800\""), "error line 1, column 8, offset 7" + unpaired);
+    ASSERT_EQ (parse ("\"\\ud800\n\""), "error line 1, column 8, offset 7" + unpaired);
+    ASSERT_EQ (parse ("\"\\ud800\\q\""), "error line 1, column 9, offset 8" + unpaired);
+    ASSERT_EQ (parse ("[\n\"\\ud800\\n\"]"),
+               "START_ARRAY@1:1:0\n"
+               "error line 2, column 9, offset 10" + unpaired);
+    ASSERT_EQ (parse ("\"\\ud800\\u0041\""), "error line 1, column 13, offset 12" + unpaired);
+    ASSERT_EQ (parse ("\"\\udc00\""), "error line 1, column 7, offset 6" + unpaired);
+    ASSERT_EQ (parse ("\"\\ud800"), "error line 1, column 8, offset 7: unexpected end of input\n");
+    ASSERT_EQ (parse ("\"\\ud800\\"), "error line 1, column 9, offset 8: unexpected end of input\n");
 }
 
 static void

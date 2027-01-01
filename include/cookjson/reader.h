@@ -770,6 +770,9 @@ private:
         throwSyntaxError (msg);
     }
 
+    /**
+     * Throw the exception for the last character that was read.
+     */
     [[noreturn]] COOKJSON_NOINLINE void
     throwSyntaxError (const char* msg) const
     {
@@ -1556,7 +1559,7 @@ private:
     void
     expectSurrogateChar (char expected)
     {
-        const int ch = peek ();
+        const int ch = get ();
         if (ch == END)
         {
             throwUnexpected (ch);
@@ -1565,7 +1568,6 @@ private:
         {
             throwSyntaxError ("unpaired surrogate in a \\u escape sequence");
         }
-        ++m_pos;
     }
 
     /**
